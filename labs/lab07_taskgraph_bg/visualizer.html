@@ -1,0 +1,1929 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 07 · Persistent DAG TaskGraph &amp; Non-Blocking Background Tasks</title>
+  <style>
+    /* =========================================================================
+       Design Tokens (Consistent across all Labs · Self-Contained · Zero CDN)
+       ========================================================================= */
+    :root,
+    [data-theme="dark"] {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-subtle: #11161d;
+      --border: #30363d;
+      --border-subtle: #21262d;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --code: #c9d1d9;
+      --primary: #58a6ff;
+      --primary-fg: #0d1117;
+      --success: #3fb950;
+      --warning: #d29922;
+      --error: #f85149;
+      --purple: #bc8cff;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    [data-theme="light"] {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-subtle: #f3f6f9;
+      --border: #d0d7de;
+      --border-subtle: #e5e9ef;
+      --text: #1f2328;
+      --text-muted: #59636e;
+      --code: #24292f;
+      --primary: #0969da;
+      --primary-fg: #ffffff;
+      --success: #1a7f37;
+      --warning: #9a6700;
+      --error: #cf222e;
+      --purple: #8250df;
+      --shadow: 0 1px 3px rgba(31, 35, 40, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; background-color: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .container { max-width: 1360px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+    .card { background-color: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+
+    .tint-primary { background-color: color-mix(in srgb, var(--primary) 12%, transparent); border-color: color-mix(in srgb, var(--primary) 45%, transparent); color: var(--primary); }
+    .tint-success { background-color: color-mix(in srgb, var(--success) 13%, transparent); border-color: color-mix(in srgb, var(--success) 45%, transparent); color: var(--success); }
+    .tint-warning { background-color: color-mix(in srgb, var(--warning) 14%, transparent); border-color: color-mix(in srgb, var(--warning) 48%, transparent); color: var(--warning); }
+    .tint-error   { background-color: color-mix(in srgb, var(--error) 14%, transparent);   border-color: color-mix(in srgb, var(--error) 50%, transparent);   color: var(--error); }
+    .tint-purple  { background-color: color-mix(in srgb, var(--purple) 14%, transparent);  border-color: color-mix(in srgb, var(--purple) 48%, transparent);  color: var(--purple); }
+    .tint-muted   { background-color: var(--surface-subtle); border-color: var(--border-subtle); color: var(--text-muted); }
+
+    .header-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    h2, h3 { margin: 0; font-size: 14px; font-weight: 600; }
+    .subtitle { margin: 6px 0 0; font-size: 12.5px; color: var(--text-muted); }
+
+    .badge { display: inline-flex; align-items: center; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); background-color: var(--surface-subtle); }
+    .badge-rect { display: inline-flex; align-items: center; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border-subtle); }
+
+    .util-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .lang-switch { display: inline-flex; align-items: center; background-color: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px; }
+    .lang-btn { border: none; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; }
+    .lang-btn.active { background-color: var(--primary); color: var(--primary-fg); }
+    .lang-btn:not(.active):hover { color: var(--text); }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text); cursor: pointer; transition: all 0.15s ease; white-space: nowrap; }
+    .btn:hover:not(:disabled) { border-color: var(--primary); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn-primary { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+    .btn-primary:hover:not(:disabled) { opacity: 0.92; }
+    .btn-muted { color: var(--text-muted); }
+    .btn-muted:hover:not(:disabled) { color: var(--text); }
+
+    .mode-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    .mode-pill { font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text-muted); cursor: pointer; transition: all 0.15s ease; }
+    .mode-pill:hover { color: var(--text); border-color: var(--primary); }
+    .mode-pill.active { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+
+    .playback-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    .playback-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    select.speed-select { font-size: 12px; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text); cursor: pointer; }
+    .kbd-hint { font-size: 12px; color: var(--text-muted); }
+
+    .timeline-strip { display: flex; align-items: center; gap: 6px; overflow-x: auto; margin-top: 12px; padding-bottom: 2px; }
+    .timeline-dot { flex-shrink: 0; font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); color: var(--text-muted); cursor: pointer; transition: all 0.15s ease; }
+    .timeline-dot:hover { border-color: var(--primary); color: var(--text); }
+
+    .main-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; align-items: start; }
+    .col-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    @media (max-width: 1060px) { .main-grid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 640px) { .container { padding: 10px; gap: 12px; } .card { padding: 12px; } .kbd-hint { display: none; } }
+
+    .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+
+    /* SVG Architecture */
+    .svg-wrap { width: 100%; overflow-x: auto; border-radius: 10px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); }
+    svg#arch-svg { width: 100%; min-width: 580px; height: auto; display: block; user-select: none; }
+
+    @keyframes pulseRing { 0%, 100% { opacity: 0.92; transform: scale(1); } 50% { opacity: 0.30; transform: scale(1.016); } }
+    @keyframes dashFlow { to { stroke-dashoffset: -28; } }
+    @keyframes fadeSlideIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+    .active-edge { stroke-dasharray: 7 7; animation: dashFlow 0.8s linear infinite; }
+    .node-box { cursor: pointer; }
+    .node-box:hover .node-card-rect { stroke: var(--primary); }
+    .node-pulse { transform-box: fill-box; transform-origin: center; animation: pulseRing 1.6s ease-in-out infinite; }
+    .anim-in { animation: fadeSlideIn 0.24s ease-out both; }
+
+    .inspector-box { margin-top: 10px; padding: 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); font-size: 12.5px; }
+    .inspector-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+    .inspector-desc { margin: 0; color: var(--text-muted); line-height: 1.55; }
+
+    .narration-desc { margin: 6px 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.6; }
+    .callout { margin-top: 12px; padding: 10px 12px; border-radius: 8px; border: 1px solid transparent; font-size: 12.5px; line-height: 1.55; color: var(--text); }
+    .code-box { margin-top: 12px; padding: 12px; border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); overflow-x: auto; }
+    .code-box pre { margin: 0; font-size: 12px; line-height: 1.6; color: var(--code); white-space: pre; }
+
+    /* KPI Strip */
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .kpi-tile { border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); padding: 8px 10px; font-size: 11.5px; }
+    .kpi-val { font-size: 15px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+    /* 3-Tab Right Inspector */
+    .view-tabs {
+      display: inline-flex; flex-wrap: wrap; gap: 4px; background-color: var(--surface-subtle);
+      border: 1px solid var(--border); border-radius: 8px; padding: 3px; margin-bottom: 10px;
+    }
+    .view-tab {
+      border: none; background: transparent; color: var(--text-muted); font-size: 11.5px;
+      font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;
+    }
+    .view-tab.active { background-color: var(--primary); color: var(--primary-fg); }
+
+    .view-panel {
+      border-radius: 8px; border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle); padding: 10px; max-height: 270px; overflow-y: auto; font-size: 12px;
+    }
+    .view-panel pre { margin: 0; white-space: pre-wrap; word-break: break-word; line-height: 1.55; color: var(--code); font-size: 11.5px; }
+
+    .dag-card, .job-card {
+      display: flex; flex-direction: column; gap: 4px;
+      padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-subtle);
+      background-color: var(--surface); margin-bottom: 8px;
+    }
+    .dag-card:last-child, .job-card:last-child { margin-bottom: 0; }
+    .dag-row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .dag-meta { font-size: 11px; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .queue-box {
+      margin-top: 8px; padding: 8px 10px; border-radius: 8px;
+      border: 1px dashed var(--border); background-color: var(--surface);
+      font-size: 11.5px;
+    }
+
+    .console-box { border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); padding: 12px; font-size: 12px; line-height: 1.6; max-height: 175px; overflow-y: auto; color: var(--code); }
+    .console-line { white-space: pre-wrap; word-break: break-all; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header -->
+    <header class="card">
+      <div class="header-top">
+        <div style="min-width: 0; flex: 1;">
+          <div class="title-row">
+            <h1 id="ui-title">Lab 07 · 持久化 DAG 任务图与非阻塞后台任务调度</h1>
+            <span class="badge mono">labs/lab07_taskgraph_bg/</span>
+          </div>
+          <p id="ui-subtitle" class="subtitle"></p>
+        </div>
+
+        <div class="util-controls">
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button id="lang-zh" class="lang-btn active" data-lang="zh">中文</button>
+            <button id="lang-en" class="lang-btn" data-lang="en">EN</button>
+          </div>
+          <button id="btn-theme" class="btn btn-muted" title="Toggle Dark/Light Theme">
+            <span id="theme-icon">☀</span>
+            <span id="ui-theme-label">浅色</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 Walkthrough Modes -->
+      <div class="mode-bar" role="tablist" aria-label="Walkthrough Modes">
+        <button class="mode-pill active" data-mode="dag_unlock" id="tab-dag_unlock"></button>
+        <button class="mode-pill" data-mode="cycle_guard" id="tab-cycle_guard"></button>
+        <button class="mode-pill" data-mode="bg_async" id="tab-bg_async"></button>
+        <button class="mode-pill" data-mode="raii_kill" id="tab-raii_kill"></button>
+      </div>
+
+      <!-- Playback Bar -->
+      <div class="playback-bar">
+        <div class="playback-group">
+          <button id="btn-play" class="btn btn-primary">
+            <svg id="icon-play" width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.8v10.4L13 8 4 2.8z"/></svg>
+            <svg id="icon-pause" width="13" height="13" viewBox="0 0 16 16" fill="currentColor" class="hidden"><path d="M3.5 2.5h3v11h-3v-11zm6 0h3v11h-3v-11z"/></svg>
+            <span id="ui-play-label">自动播放</span>
+          </button>
+          <button id="btn-prev" class="btn"></button>
+          <button id="btn-next" class="btn"></button>
+          <button id="btn-reset" class="btn btn-muted"></button>
+        </div>
+
+        <div class="playback-group">
+          <span id="ui-kbd-hint" class="kbd-hint"></span>
+          <label class="kbd-hint" for="speed-select" id="ui-speed-label"></label>
+          <select id="speed-select" class="speed-select mono">
+            <option value="4400" id="opt-slow"></option>
+            <option value="2900" id="opt-med" selected></option>
+            <option value="1700" id="opt-fast"></option>
+          </select>
+          <span id="step-counter" class="badge-rect mono tint-muted">Step 1 / 4</span>
+        </div>
+      </div>
+
+      <div id="timeline-dots" class="timeline-strip"></div>
+    </header>
+
+    <!-- Main Grid -->
+    <div class="main-grid">
+
+      <!-- Left Column: Zero-Crossing SVG Architecture + Narration & Code -->
+      <div class="col-stack">
+        <section class="card">
+          <div class="section-head">
+            <div class="title-row">
+              <span id="turn-badge" class="badge-rect mono tint-primary">STEP</span>
+              <h2 id="stage-title"></h2>
+            </div>
+            <span id="ui-click-hint" style="font-size: 12px; color: var(--text-muted);"></span>
+          </div>
+
+          <div class="svg-wrap">
+            <svg id="arch-svg" viewBox="0 0 768 380" role="img" aria-label="Lab 07 DAG TaskGraph & Background Tasks Architecture">
+              <defs>
+                <marker id="arrow-idle" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--text-muted)" opacity="0.45"></path>
+                </marker>
+                <marker id="arrow-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--primary)"></path>
+                </marker>
+                <marker id="arrow-success" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--success)"></path>
+                </marker>
+                <marker id="arrow-warning" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--warning)"></path>
+                </marker>
+                <marker id="arrow-error" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--error)"></path>
+                </marker>
+                <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--purple)"></path>
+                </marker>
+              </defs>
+
+              <!-- Zones -->
+              <rect x="12" y="10" width="472" height="358" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-host" x="24" y="28" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="524" y="10" width="232" height="172" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-disk" x="536" y="28" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="524" y="192" width="232" height="176" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-os" x="536" y="209" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <!-- Zero-Crossing Edges -->
+              <g id="edges-layer" fill="none" stroke-width="2" stroke-linecap="round">
+                <path id="edge-kernel_to_task"  d="M 115 130 C 115 74, 185 74, 264 74" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-task_to_kernel"  d="M 268 104 C 202 104, 155 110, 155 130" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-task_to_dag"     d="M 462 74 L 534 74" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-dag_to_task"     d="M 538 104 L 466 104" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-kernel_to_bg"    d="M 206 176 L 264 176" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-bg_to_kernel"    d="M 268 204 L 210 204" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-bg_to_event"     d="M 365 232 L 365 250" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-kernel_to_event" d="M 115 250 C 115 294, 185 294, 264 294" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-bg_to_proc"      d="M 462 178 C 500 178, 500 242, 534 242" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-proc_to_queue"   d="M 640 274 L 640 296" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-queue_to_bg"     d="M 538 326 C 498 326, 498 214, 466 214" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+              </g>
+
+              <!-- Node 1: Lab 05 AgentKernel -->
+              <g id="node-kernel" class="node-box" data-node="kernel">
+                <rect id="ring-kernel" x="20" y="128" width="190" height="124" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="24" y="132" width="182" height="116" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="36" y="156" font-size="13" font-weight="700" fill="var(--text)">AgentKernel</text>
+                <text x="36" y="175" font-size="11.5" class="mono" fill="var(--code)">Lab 05 loop.py (0 edits)</text>
+                <text id="svg-sub-kernel" x="36" y="198" font-size="11.5" fill="var(--text-muted)"></text>
+                <text id="kernel-status-text" x="36" y="228" font-size="11" class="mono" fill="var(--text-muted)">RAII Scopes Active</text>
+              </g>
+
+              <!-- Node 2: TaskGraph Plugin -->
+              <g id="node-task_plugin" class="node-box" data-node="task_plugin">
+                <rect id="ring-task_plugin" x="264" y="40" width="202" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="44" width="194" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="280" y="67" font-size="13" font-weight="700" fill="var(--text)">TaskGraph Plugin</text>
+                <text x="280" y="86" font-size="11.5" class="mono" fill="var(--code)">plugins.py · 4 Tools</text>
+                <text id="task-plugin-status" x="280" y="109" font-size="11.5" class="mono" fill="var(--text-muted)">provide("task_graph_store")</text>
+              </g>
+
+              <!-- Node 3: Background Tasks Plugin -->
+              <g id="node-bg_plugin" class="node-box" data-node="bg_plugin">
+                <rect id="ring-bg_plugin" x="264" y="144" width="202" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="148" width="194" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="280" y="171" font-size="13" font-weight="700" fill="var(--text)">BG Tasks Plugin</text>
+                <text x="280" y="190" font-size="11.5" class="mono" fill="var(--code)">Seam 3 &amp; 1 · RAII</text>
+                <text id="bg-plugin-status" x="280" y="213" font-size="11.5" class="mono" fill="var(--text-muted)">3 Tools · 0 Active</text>
+              </g>
+
+              <!-- Node 4: EventStore & Prefix KV Cache -->
+              <g id="node-event_store" class="node-box" data-node="event_store">
+                <rect id="ring-event_store" x="264" y="248" width="202" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="252" width="194" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="280" y="275" font-size="13" font-weight="700" fill="var(--text)">EventStore &amp; KV</text>
+                <text x="280" y="294" font-size="11.5" class="mono" fill="var(--code)">events.jsonl · Append</text>
+                <text id="event-store-status" x="280" y="317" font-size="11.5" class="mono" fill="var(--text-muted)">Prefix Frozen 100%</text>
+              </g>
+
+              <!-- Node 5: TaskGraphStore (Disk DAG) -->
+              <g id="node-dag_store" class="node-box" data-node="dag_store">
+                <rect id="ring-dag_store" x="534" y="40" width="212" height="124" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="44" width="204" height="116" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="550" y="68" font-size="13" font-weight="700" fill="var(--text)">TaskGraphStore</text>
+                <text x="550" y="88" font-size="11.5" class="mono" fill="var(--code)">task_graph.json</text>
+                <text x="550" y="109" font-size="11.5" class="mono" fill="var(--text-muted)">DFS Cycle · blocked_by</text>
+                <text id="dag-store-status" x="550" y="137" font-size="11.5" class="mono" fill="var(--text-muted)">READY: T1, T2</text>
+              </g>
+
+              <!-- Node 6: OS Subprocess + Watcher Thread -->
+              <g id="node-proc" class="node-box" data-node="proc">
+                <rect id="ring-proc" x="534" y="212" width="212" height="66" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="216" width="204" height="58" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="550" y="238" font-size="12.5" font-weight="700" fill="var(--text)">OS Subprocess + Watcher</text>
+                <text id="proc-status" x="550" y="259" font-size="11.5" class="mono" fill="var(--text-muted)">Popen · Standby</text>
+              </g>
+
+              <!-- Node 7: Notification Queue -->
+              <g id="node-queue" class="node-box" data-node="queue">
+                <rect id="ring-queue" x="534" y="294" width="212" height="66" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="298" width="204" height="58" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="550" y="320" font-size="12.5" font-weight="700" fill="var(--text)">Notification Queue</text>
+                <text id="queue-status" x="550" y="341" font-size="11.5" class="mono" fill="var(--text-muted)">queue.Queue (len=0)</text>
+              </g>
+
+              <!-- Animated Data Packet -->
+              <g id="packet-group" opacity="0">
+                <circle id="packet-halo" cx="0" cy="0" r="11" fill="var(--primary)" opacity="0.22"/>
+                <circle id="packet-dot" cx="0" cy="0" r="5.5" fill="var(--primary)"/>
+                <g id="packet-tag">
+                  <rect id="packet-tag-bg" x="-72" y="-14" width="144" height="22" rx="6" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.2"/>
+                  <text id="packet-tag-text" x="0" y="1" text-anchor="middle" font-size="11" class="mono" font-weight="600" fill="var(--text)">msg</text>
+                </g>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Click-to-Inspect Module Drawer -->
+          <div id="node-inspector" class="inspector-box hidden anim-in">
+            <div class="inspector-head">
+              <strong id="ni-title"></strong>
+              <button id="ni-close" class="btn btn-muted" style="padding: 2px 8px;"></button>
+            </div>
+            <p id="ni-desc" class="inspector-desc"></p>
+          </div>
+        </section>
+
+        <!-- Narration & Source Code -->
+        <section class="card">
+          <div class="section-head" style="align-items: flex-start; margin-bottom: 0;">
+            <div style="min-width: 0; flex: 1;">
+              <h3 id="step-heading"></h3>
+              <p id="step-desc" class="narration-desc"></p>
+            </div>
+            <span id="step-lines" class="badge-rect mono tint-muted" style="flex-shrink: 0;"></span>
+          </div>
+
+          <div id="step-callout" class="callout hidden"></div>
+
+          <div class="code-box">
+            <pre id="step-code" class="mono"></pre>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: KPIs + 3-Tab Live Inspector + Live Console -->
+      <div class="col-stack">
+
+        <!-- Panel 1: Live KPIs -->
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-kpi-title"></h2>
+            <span id="kpi-badge" class="badge-rect mono tint-primary">LIVE</span>
+          </div>
+          <div class="kpi-grid mono">
+            <div class="kpi-tile"><div id="kpi-l1" style="color:var(--text-muted);">Metric 1</div><div id="kpi-v1" class="kpi-val">—</div></div>
+            <div class="kpi-tile"><div id="kpi-l2" style="color:var(--text-muted);">Metric 2</div><div id="kpi-v2" class="kpi-val">—</div></div>
+            <div class="kpi-tile"><div id="kpi-l3" style="color:var(--text-muted);">Metric 3</div><div id="kpi-v3" class="kpi-val">—</div></div>
+          </div>
+        </section>
+
+        <!-- Panel 2: 3-Tab Live Inspector (DAG Board / BG Queue / JSON & Wire) -->
+        <section class="card">
+          <div class="section-head" style="margin-bottom: 8px;">
+            <h2 id="ui-insp-title"></h2>
+          </div>
+
+          <div class="view-tabs" role="tablist">
+            <button class="view-tab active" data-vtab="board" id="vtab-board"></button>
+            <button class="view-tab" data-vtab="bg" id="vtab-bg"></button>
+            <button class="view-tab" data-vtab="wire" id="vtab-wire"></button>
+          </div>
+
+          <div id="panel-board" class="view-panel"></div>
+          <div id="panel-bg" class="view-panel hidden"></div>
+          <div id="panel-wire" class="view-panel hidden"><pre id="wire-pre" class="mono"></pre></div>
+        </section>
+
+        <!-- Panel 3: Execution Console -->
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-console-title"></h2>
+            <span class="badge mono">demo_runner.py</span>
+          </div>
+          <div id="console-box" class="console-box mono"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const I18N = {
+        zh: {
+          title: "Lab 07 · 持久化 DAG 任务图与非阻塞后台任务调度",
+          subtitle: "Phase 2A 第一章：零修改挂载到 Lab 05 AgentKernel — 持久化 FGraphEventRef 风格 DAG（DFS 防环 + 自动解锁）+ 毫秒级非阻塞后台子进程 + 双接缝通知回流 + RAII 零孤儿清理",
+          themeLight: "浅色",
+          themeDark: "深色",
+          play: "自动播放",
+          pause: "暂停播放",
+          prev: "← 上一步",
+          next: "下一步 →",
+          reset: "重置",
+          kbdHint: "快捷键：← / → 单步 · Space 播放",
+          speedLabel: "速度",
+          slow: "慢速",
+          med: "中速",
+          fast: "快速",
+          clickHint: "点击架构图任意模块查看源码职责",
+          close: "关闭",
+          kpiTitle: "实时调度遥测",
+          inspTitle: "DAG 看板 · 后台队列 · 持久化 / 回流帧",
+          consoleTitle: "运行日志控制台",
+          vtabBoard: "DAG 任务看板",
+          vtabBg: "后台任务与队列",
+          vtabWire: "JSON 落盘 / 回流帧",
+          zoneHost: "宿主进程 · Lab 05 AgentKernel（loop.py 零改动）",
+          zoneDisk: "磁盘持久化 · TaskGraph",
+          zoneOs: "OS 子进程与线程安全通知队列",
+          subKernel: "5 大标准生命周期接缝",
+          modes: {
+            dag_unlock: "1. DAG 依赖图与自动解锁",
+            cycle_guard: "2. DFS 成环拦截与阻塞守卫",
+            bg_async: "3. 非阻塞后台与双接缝回流",
+            raii_kill: "4. RAII 卸载零孤儿清理"
+          }
+        },
+        en: {
+          title: "Lab 07 · Persistent DAG TaskGraph & Non-Blocking Background Tasks",
+          subtitle: "Phase 2A Lab 1: Zero-edit plugins on Lab 05 AgentKernel — Persistent FGraphEventRef-style DAG (DFS cycle guard + auto-unlock), non-blocking Popen workers, dual-seam notification drain & RAII zero-orphan teardown",
+          themeLight: "Light",
+          themeDark: "Dark",
+          play: "Auto Play",
+          pause: "Pause",
+          prev: "← Prev",
+          next: "Next →",
+          reset: "Reset",
+          kbdHint: "Keys: ← / → Step · Space Play",
+          speedLabel: "Speed",
+          slow: "Slow",
+          med: "Med",
+          fast: "Fast",
+          clickHint: "Click any module node to inspect its source role",
+          close: "Close",
+          kpiTitle: "Live Scheduling Telemetry",
+          inspTitle: "DAG Board · BG Queue · Disk / Drain Payload",
+          consoleTitle: "Execution Console",
+          vtabBoard: "DAG Task Board",
+          vtabBg: "BG Jobs & Queue",
+          vtabWire: "Disk JSON / Drain Wire",
+          zoneHost: "Host Process · Lab 05 AgentKernel (0 loop.py edits)",
+          zoneDisk: "Disk Persistence · TaskGraph",
+          zoneOs: "OS Subprocess & Thread-Safe Queue",
+          subKernel: "5 Standard Lifecycle Seams",
+          modes: {
+            dag_unlock: "1. DAG Auto-Unlock",
+            cycle_guard: "2. DFS Cycle & Block Guard",
+            bg_async: "3. Non-Blocking BG & Dual Drain",
+            raii_kill: "4. RAII Zero-Orphan Teardown"
+          }
+        }
+      };
+
+      const NODE_INFO = {
+        kernel: {
+          zh: { title: "Lab 05 AgentKernel（内核零改动）", desc: "直接复用 Lab 05 的 Cordis RAII 微内核与 KernelAgentLoop。Lab 07 的全部新能力仅通过 kernel.mount() 注册工具、Service、Seam 钩子和 LIFO 清理效应，loop.py 保持 0 行修改。" },
+          en: { title: "Lab 05 AgentKernel (Zero Loop Edits)", desc: "Directly reuses Lab 05's Cordis RAII microkernel and KernelAgentLoop. All Lab 07 features attach via kernel.mount() (tools, services, seams, LIFO effects) with zero edits to loop.py." }
+        },
+        task_plugin: {
+          zh: { title: "TaskGraph Plugin (plugins.py:L29-L130)", desc: "向微内核注册 task_create / task_list / task_claim / task_complete 四个防呆工具，并通过 scope.provide('task_graph_store', store) 暴露共享服务供 Lab 09 多 Agent 团队直接注入复用。" },
+          en: { title: "TaskGraph Plugin (plugins.py:L29-L130)", desc: "Registers task_create / task_list / task_claim / task_complete and exports scope.provide('task_graph_store', store) so Lab 09 Agent Teams can share the same persistent board." }
+        },
+        bg_plugin: {
+          zh: { title: "Background Tasks Plugin (plugins.py:L133-L261)", desc: "注册 bg_run_python / bg_status / bg_wait 三个工具，挂载 Seam 3 (after_tool_call) 主回流 + Seam 1 (before_model_call) 兜底回流，并注册 RAII scope.effect 保证卸载时秒杀残留进程。" },
+          en: { title: "Background Tasks Plugin (plugins.py:L133-L261)", desc: "Registers bg_run_python / bg_status / bg_wait, hooks Seam 3 (after_tool_call) + Seam 1 (before_model_call) notification drains, and binds a RAII scope.effect to kill stray processes on dispose." }
+        },
+        event_store: {
+          zh: { title: "EventStore & DeepSeek Prefix KV Cache", desc: "Seam 3 将后台完成摘要追加到工具返回末尾，被 EventStore 永久记录且绝不修改 system 前缀或工具声明顺序，实现 100% DeepSeek Prefix KV Cache 命中率。" },
+          en: { title: "EventStore & DeepSeek Prefix KV Cache", desc: "Seam 3 appends completed background notifications to the tail of the current tool result — persisted in EventStore while keeping system prompt & tools[] byte-identical for 100% KV Cache reuse." }
+        },
+        dag_store: {
+          zh: { title: "TaskGraphStore (task_graph.py:L40-L190)", desc: "持久化到 task_graph.json 的有向无环图存储（类比 UE FGraphEventRef）。内置 DFS _creates_cycle() 环检测、unmet_blockers() 阻塞守卫与 complete_task() 差分自动解锁。" },
+          en: { title: "TaskGraphStore (task_graph.py:L40-L190)", desc: "Disk-persisted DAG store (task_graph.json, analogous to UE FGraphEventRef) featuring DFS _creates_cycle(), unmet_blockers() claim guard, and set-diff auto-unlock on complete_task()." }
+        },
+        proc: {
+          zh: { title: "OS Subprocess + Daemon Watcher (bg_runner.py:L67-L139)", desc: "start_job() 用 subprocess.Popen 非阻塞启动独立子进程并拉起守护线程 _watch_job()；等待退出或超时强杀后，将输出裁剪至 <=1200 字符。" },
+          en: { title: "OS Subprocess + Daemon Watcher (bg_runner.py:L67-L139)", desc: "start_job() launches a non-blocking subprocess.Popen + daemon _watch_job() thread that enforces timeouts, trims output tail to <=1200 chars, and emits a compact notification." }
+        },
+        queue: {
+          zh: { title: "Thread-Safe Notification Queue (bg_runner.py:L65, L162-L169)", desc: "标准库 queue.Queue 无锁阻塞式解耦：守护线程放入 BackgroundNotification，主循环通过 drain_notifications() 一次性无阻塞排空并投递给模型。" },
+          en: { title: "Thread-Safe Notification Queue (bg_runner.py:L65, L162-L169)", desc: "Thread-safe queue.Queue decoupling background watcher threads from the main Agent loop; drain_notifications() empties all finished items without blocking." }
+        }
+      };
+
+      const COLOR_VAR = {
+        primary: "var(--primary)",
+        success: "var(--success)",
+        warning: "var(--warning)",
+        error: "var(--error)",
+        purple: "var(--purple)",
+        muted: "var(--border)"
+      };
+
+      const SCENARIOS = {
+        dag_unlock: {
+          focusTab: "board",
+          steps: [
+            {
+              turn: "STEP 1",
+              color: "primary",
+              edge: "edge-task_to_dag",
+              packet: "create_task(T1,T2,T3)",
+              activeNodes: ["kernel", "task_plugin", "dag_store"],
+              statuses: {
+                kernel: "Mounted task_graph",
+                task_plugin: "4 tools + Service ✓",
+                bg_plugin: "3 Tools · 0 Active",
+                event_store: "Prefix Frozen 100%",
+                dag_store: "3 nodes saved JSON",
+                proc: "Popen · Standby",
+                queue: "queue.Queue (len=0)"
+              },
+              kpis: [
+                { l: { zh: "DAG 节点状态", en: "DAG Nodes" }, v: "2 READY / 1 BLK", c: "primary" },
+                { l: { zh: "已完成 / 总计", en: "Done / Total" }, v: "0 / 3", c: "muted" },
+                { l: { zh: "loop.py 改动", en: "loop.py Edits" }, v: "0 lines ✓", c: "success" }
+              ],
+              title: { zh: "挂载插件并持久化 3 节点 DAG（T3 依赖 T1 & T2）", en: "Mount TaskGraph Plugin & Persist 3-Node DAG" },
+              desc: {
+                zh: "向 Lab 05 AgentKernel 挂载 task_graph 插件后，模型通过 task_create 创建并行上游任务 T1（C++ 编译）和 T2（资产表校验），以及汇合任务 T3（blocked_by=['T1','T2']）。状态即时原子落盘到 task_graph.json，跨进程重启与 Context Compaction 永不丢失。",
+                en: "After mounting task_graph onto Lab 05 AgentKernel, the agent creates parallel roots T1 (C++ compile) and T2 (asset validation), plus join node T3 (blocked_by=['T1','T2']). Every mutation persists to task_graph.json — surviving restarts and context compaction."
+              },
+              callout: {
+                tone: "primary",
+                zh: "UE / C++ 映射：T1/T2 → T3 等价于 Unreal TaskGraph 的 FGraphEventRef 前置依赖图，但状态被物化在磁盘 JSON 中供概率模型反复自查。",
+                en: "UE / C++ Analogy: T1/T2 → T3 mirrors Unreal's FGraphEventRef prerequisite graph, materialized on disk so the probabilistic LLM cannot hallucinate task completion order."
+              },
+              lines: "task_graph.py:L79-L102 · plugins.py:L29-L46",
+              code: `store = TaskGraphStore(root / "task_graph.json")
+kernel.mount("task_graph", create_task_graph_plugin(store))  # 0 edits to loop.py
+
+store.create_task("T1", "Compile Gameplay C++ Module")
+store.create_task("T2", "Validate Asset DataTables")
+store.create_task("T3", "Run Integration Smoke Tests", blocked_by=["T1", "T2"])`,
+              board: [
+                { id: "T1", title: "Compile Gameplay C++ Module", state: "READY", owner: "-", deps: [], summary: "" },
+                { id: "T2", title: "Validate Asset DataTables", state: "READY", owner: "-", deps: [], summary: "" },
+                { id: "T3", title: "Run Integration Smoke Tests", state: "BLOCKED", owner: "-", deps: ["T1", "T2"], summary: "" }
+              ],
+              bgJobs: [],
+              queueItems: [],
+              wire: `{
+  "tasks": {
+    "T1": { "id": "T1", "status": "pending", "blocked_by": [] },
+    "T2": { "id": "T2", "status": "pending", "blocked_by": [] },
+    "T3": { "id": "T3", "status": "pending", "blocked_by": ["T1", "T2"] }
+  }
+}`,
+              logs: [
+                "[mount] plugin='task_graph' -> 4 tools + service('task_graph_store')",
+                "[dag]   created T1 [READY], T2 [READY], T3 [BLOCKED by T1,T2]",
+                "[disk]  saved task_graph.json (3 nodes)"
+              ]
+            },
+            {
+              turn: "STEP 2",
+              color: "success",
+              edge: "edge-dag_to_task",
+              packet: "complete(T1) -> unlocked=[]",
+              activeNodes: ["task_plugin", "dag_store"],
+              statuses: {
+                kernel: "Turn 2 executing",
+                task_plugin: "T1 DONE · T3 still BLK",
+                bg_plugin: "3 Tools · 0 Active",
+                event_store: "Prefix Frozen 100%",
+                dag_store: "unmet(T3) = ['T2']",
+                proc: "Popen · Standby",
+                queue: "queue.Queue (len=0)"
+              },
+              kpis: [
+                { l: { zh: "DAG 节点状态", en: "DAG Nodes" }, v: "1 DONE / 1 RDY / 1 BLK", c: "primary" },
+                { l: { zh: "本次新解锁", en: "Newly Unlocked" }, v: "[] (wait T2)", c: "warning" },
+                { l: { zh: "未满足前置", en: "T3 Unmet" }, v: "['T2']", c: "warning" }
+              ],
+              title: { zh: "认领并完成 T1：T3 因 T2 未完仍保持 BLOCKED", en: "Claim & Complete T1: T3 Remains BLOCKED by T2" },
+              desc: {
+                zh: "Agent 认领并完成 T1。complete_task('T1') 比较完成前后的 get_ready_tasks() 集合差（after_ready - before_ready），由于 T3 还差上游 T2，本次 newly_unlocked 为空列表 []，精确维护汇合点（Join Barrier）语义。",
+                en: "The agent claims and completes T1. complete_task('T1') diffs get_ready_tasks() before vs after; because T3 still waits on T2, newly_unlocked is [], strictly enforcing the join barrier."
+              },
+              callout: {
+                tone: "warning",
+                zh: "汇合守卫生效：哪怕 T1 完成了，只要 unmet_blockers('T3') 非空，T3 绝不会提前出现在 READY 列表。",
+                en: "Join barrier intact: even with T1 completed, non-empty unmet_blockers('T3') keeps T3 out of READY."
+              },
+              lines: "task_graph.py:L149-L160",
+              code: `store.claim_task("T1", owner="main_agent")
+node, newly_unlocked = store.complete_task("T1", "Compiled cleanly")
+# before_ready = {'T2'}  |  after_ready = {'T2'}
+# newly_unlocked == []   (T3 still blocked by ['T2'])`,
+              board: [
+                { id: "T1", title: "Compile Gameplay C++ Module", state: "DONE", owner: "main_agent", deps: [], summary: "Compiled cleanly" },
+                { id: "T2", title: "Validate Asset DataTables", state: "READY", owner: "-", deps: [], summary: "" },
+                { id: "T3", title: "Run Integration Smoke Tests", state: "BLOCKED", owner: "-", deps: ["T2"], summary: "" }
+              ],
+              bgJobs: [],
+              queueItems: [],
+              wire: `OK: Completed 'T1'. No new tasks unlocked.
+
+# DAG Task Board
+- [DONE]             T1: Compile Gameplay C++ Module — Compiled cleanly
+- [READY]            T2: Validate Asset DataTables
+- [BLOCKED by T2]    T3: Run Integration Smoke Tests`,
+              logs: [
+                "[claim] T1 -> owner='main_agent' [RUNNING]",
+                "[done]  T1 -> 'Compiled cleanly'",
+                "[dag]   unmet_blockers('T3') = ['T2'] -> newly_unlocked = []"
+              ]
+            },
+            {
+              turn: "STEP 3",
+              color: "purple",
+              edge: "edge-task_to_kernel",
+              packet: "UNLOCKED: ['T3']!",
+              activeNodes: ["kernel", "task_plugin", "dag_store"],
+              statuses: {
+                kernel: "Notified READY=['T3']",
+                task_plugin: "Auto-Unlocked T3!",
+                bg_plugin: "3 Tools · 0 Active",
+                event_store: "Prefix Frozen 100%",
+                dag_store: "READY: ['T3']",
+                proc: "Popen · Standby",
+                queue: "queue.Queue (len=0)"
+              },
+              kpis: [
+                { l: { zh: "DAG 节点状态", en: "DAG Nodes" }, v: "2 DONE / 1 READY", c: "purple" },
+                { l: { zh: "本次新解锁", en: "Newly Unlocked" }, v: "['T3'] ✓", c: "success" },
+                { l: { zh: "阻塞节点数", en: "Blocked Nodes" }, v: "0", c: "success" }
+              ],
+              title: { zh: "完成 T2：差分计算自动解锁下游 T3 为 READY！", en: "Complete T2: Set-Diff Automatically Unlocks T3!" },
+              desc: {
+                zh: "完成 T2 后，unmet_blockers('T3') 归零，complete_task() 计算出 newly_unlocked = ['T3'] 并直接在工具返回里告诉模型（也供 Lab 09 空闲 Teammate 自动抢单），无需任何人工编排。",
+                en: "Finishing T2 empties unmet_blockers('T3'). complete_task() returns newly_unlocked = ['T3'] directly in the tool output, signaling the agent (or idle teammates in Lab 09) that T3 is ready to claim."
+              },
+              callout: {
+                tone: "purple",
+                zh: "面向 Lab 09 的铺垫：task_graph_store 作为共享 Service 注册在内核里，下一阶段多个并行 Teammate 会直接共享这张自动解锁看板。",
+                en: "Bridge to Lab 09: because task_graph_store is provided as a shared Kernel Service, multiple async teammates will autonomously claim newly unlocked READY nodes."
+              },
+              lines: "task_graph.py:L152-L160 · plugins.py:L61-L67",
+              code: `before_ready = {t.id for t in self.get_ready_tasks()}  # set()
+self._tasks["T2"] = node.model_copy(update={"status": "completed", ...})
+self._save()
+after_ready = {t.id for t in self.get_ready_tasks()}   # {'T3'}
+newly_unlocked = sorted(after_ready - before_ready)    # ['T3']`,
+              board: [
+                { id: "T1", title: "Compile Gameplay C++ Module", state: "DONE", owner: "main_agent", deps: [], summary: "Compiled cleanly" },
+                { id: "T2", title: "Validate Asset DataTables", state: "DONE", owner: "main_agent", deps: [], summary: "All tables valid" },
+                { id: "T3", title: "Run Integration Smoke Tests", state: "READY", owner: "-", deps: [], summary: "Unlocked!" }
+              ],
+              bgJobs: [],
+              queueItems: [],
+              wire: `OK: Completed 'T2'. Newly unlocked READY tasks: ['T3']
+
+# DAG Task Board
+- [DONE]   T1: Compile Gameplay C++ Module — Compiled cleanly
+- [DONE]   T2: Validate Asset DataTables — All tables valid
+- [READY]  T3: Run Integration Smoke Tests`,
+              logs: [
+                "[claim] T2 -> owner='main_agent' [RUNNING]",
+                "[done]  T2 -> 'All tables valid'",
+                "[unlock] T3 unmet_blockers=[] -> transitioned BLOCKED -> READY!"
+              ]
+            },
+            {
+              turn: "STEP 4",
+              color: "success",
+              edge: "edge-task_to_dag",
+              packet: "complete(T3) · ALL DONE",
+              activeNodes: ["kernel", "task_plugin", "dag_store"],
+              statuses: {
+                kernel: "Goal Completed ✓",
+                task_plugin: "3 / 3 DONE",
+                bg_plugin: "3 Tools · 0 Active",
+                event_store: "Prefix Frozen 100%",
+                dag_store: "Persisted 3/3 DONE",
+                proc: "Popen · Standby",
+                queue: "queue.Queue (len=0)"
+              },
+              kpis: [
+                { l: { zh: "DAG 节点状态", en: "DAG Nodes" }, v: "3 / 3 DONE ✓", c: "success" },
+                { l: { zh: "磁盘持久化", en: "Disk Recovery" }, v: "100% Intact", c: "success" },
+                { l: { zh: "跨 Compaction", en: "Post-Compaction" }, v: "Survives ✓", c: "success" }
+              ],
+              title: { zh: "认领并完成 T3：全图闭环落盘", en: "Claim & Complete T3: Entire DAG Persisted Green" },
+              desc: {
+                zh: "T3 顺利通过前置校验并执行完毕。即便中途发生进程崩溃或 Lab 04 Context Compaction，只需用同一路径重新初始化 TaskGraphStore(graph_path)，即可无损恢复整个 DAG 状态。",
+                en: "T3 passes prerequisite checks and completes. Even after a crash or Lab 04 context compaction, re-opening TaskGraphStore(graph_path) deterministically restores the exact DAG state."
+              },
+              callout: {
+                tone: "success",
+                zh: "核心收益：把长程任务拓扑结构移出易退化的 LLM 上下文窗口（L1 Cache），交由确定性外部图数据库（task_graph.json）托管。",
+                en: "Key Win: moves long-horizon dependency topology out of fragile LLM context (L1 cache) into a deterministic on-disk graph."
+              },
+              lines: "task_graph.py:L45-L56",
+              code: `store.claim_task("T3", owner="main_agent")
+store.complete_task("T3", "Smoke tests passed 100%")
+
+# Re-open from disk after restart:
+reloaded = TaskGraphStore(root / "task_graph.json")
+assert reloaded.tasks["T3"].status == "completed"`,
+              board: [
+                { id: "T1", title: "Compile Gameplay C++ Module", state: "DONE", owner: "main_agent", deps: [], summary: "Compiled cleanly" },
+                { id: "T2", title: "Validate Asset DataTables", state: "DONE", owner: "main_agent", deps: [], summary: "All tables valid" },
+                { id: "T3", title: "Run Integration Smoke Tests", state: "DONE", owner: "main_agent", deps: [], summary: "Smoke tests passed 100%" }
+              ],
+              bgJobs: [],
+              queueItems: [],
+              wire: `{
+  "tasks": {
+    "T1": { "status": "completed", "result_summary": "Compiled cleanly" },
+    "T2": { "status": "completed", "result_summary": "All tables valid" },
+    "T3": { "status": "completed", "result_summary": "Smoke tests passed 100%" }
+  }
+}`,
+              logs: [
+                "[claim] T3 -> owner='main_agent' [RUNNING]",
+                "[done]  T3 -> 'Smoke tests passed 100%'",
+                "[disk]  reloaded TaskGraphStore verified: 3/3 completed ✓"
+              ]
+            }
+          ]
+        },
+
+        cycle_guard: {
+          focusTab: "board",
+          steps: [
+            {
+              turn: "GUARD 1",
+              color: "primary",
+              edge: "edge-task_to_dag",
+              packet: "T3 blocked_by=[T1,T2]",
+              activeNodes: ["task_plugin", "dag_store"],
+              statuses: {
+                kernel: "Ready for calls",
+                task_plugin: "Guards Armed",
+                bg_plugin: "3 Tools · 0 Active",
+                event_store: "Prefix Frozen 100%",
+                dag_store: "DAG Valid (Acyclic)",
+                proc: "Popen · Standby",
+                queue: "queue.Queue (len=0)"
+              },
+              kpis: [
+                { l: { zh: "图不变量", en: "Graph Invariant" }, v: "Acyclic ✓", c: "success" },
+                { l: { zh: "非法操作拦截", en: "Blocked Actions" }, v: "0", c: "muted" },
+                { l: { zh: "磁盘脏写", en: "Dirty Writes" }, v: "0", c: "success" }
+              ],
+              title: { zh: "基线状态：T3 依赖 T1 与 T2", en: "Baseline State: T3 Depends on T1 & T2" },
+              desc: {
+                zh: "概率模型在长对话中经常试图“跳步执行”或“不小心写出循环依赖”。Lab 07 把防呆机制下沉到 TaskGraphStore 引擎层，用确定性校验保护图状态。",
+                en: "Probabilistic models often try to skip prerequisites or accidentally emit circular dependencies. Lab 07 enforces strict invariants directly inside TaskGraphStore."
+              },
+              callout: {
+                tone: "primary",
+                zh: "延续 Lab 03 ACI 防呆原则：绝不靠 Prompt 祈祷模型“请按顺序做”，而是让非法调用直接收到高信噪比结构化报错。",
+                en: "Lab 03 ACI principle continued: never rely on prompt begging — reject illegal mutations deterministically with structured diagnostics."
+              },
+              lines: "task_graph.py:L116-L121",
+              code: `def unmet_blockers(self, task_id: str) -> list[str]:
+    node = self._tasks[task_id]
+    return [
+        dep for dep in node.blocked_by
+        if dep in self._tasks and self._tasks[dep].status != "completed"
+    ]`,
+              board: [
+                { id: "T1", title: "Compile Gameplay C++ Module", state: "READY", owner: "-", deps: [], summary: "" },
+                { id: "T2", title: "Validate Asset DataTables", state: "READY", owner: "-", deps: [], summary: "" },
+                { id: "T3", title: "Run Integration Smoke Tests", state: "BLOCKED", owner: "-", deps: ["T1", "T2"], summary: "" }
+              ],
+              bgJobs: [],
+              queueItems: [],
+              wire: `unmet_blockers("T3") == ["T1", "T2"]
+ready_tasks == ["T1", "T2"]`,
+              logs: [
+                "[init]  T1 [READY], T2 [READY], T3 [BLOCKED by T1,T2]",
+                "[guard] DFS cycle detector & claim prerequisite guard armed."
+              ]
+            },
+            {
+              turn: "GUARD 2",
+              color: "error",
+              edge: "edge-dag_to_task",
+              packet: "ERROR: TASK_BLOCKED",
+              activeNodes: ["kernel", "task_plugin", "dag_store"],
+              statuses: {
+                kernel: "Received Tool Error",
+                task_plugin: "Rejected claim(T3)",
+                bg_plugin: "3 Tools · 0 Active",
+                event_store: "Error Logged",
+                dag_store: "State Unchanged ✓",
+                proc: "Popen · Standby",
+                queue: "queue.Queue (len=0)"
+              },
+              kpis: [
+                { l: { zh: "拦截类型", en: "Guard Triggered" }, v: "TASK_BLOCKED", c: "error" },
+                { l: { zh: "非法操作拦截", en: "Blocked Actions" }, v: "1", c: "warning" },
+                { l: { zh: "磁盘脏写", en: "Dirty Writes" }, v: "0 ✓", c: "success" }
+              ],
+              title: { zh: "拦截越级认领：T1/T2 未完成前禁止 claim('T3')", en: "Block Illegal Early Claim on T3" },
+              desc: {
+                zh: "模型尝试直接调用 task_claim('T3') 跳步跑集成测试。claim_task() 发现 unmet_blockers('T3') = ['T1', 'T2']，立刻抛出 TASK_BLOCKED 并明确列出缺失的上游 ID，模型无需盲猜即可回头先做 T1/T2。",
+                en: "The model attempts task_claim('T3') before upstream tasks complete. claim_task() detects unmet_blockers=['T1','T2'] and returns TASK_BLOCKED with the exact missing upstream IDs — zero state mutation."
+              },
+              callout: {
+                tone: "error",
+                zh: "明确诊断：报错直接点出 ['T1', 'T2']，避免模型陷入盲目重试；同时磁盘 task_graph.json 保持原样未受污染。",
+                en: "Actionable diagnostic: naming ['T1', 'T2'] explicitly steers the model straight to the valid roots without corrupting task_graph.json."
+              },
+              lines: "task_graph.py:L139-L143",
+              code: `blockers = self.unmet_blockers(task_id)
+if blockers:
+    raise ValueError(
+        f"TASK_BLOCKED: cannot claim '{task_id}' until upstream task(s) complete: {blockers}"
+    )`,
+              board: [
+                { id: "T1", title: "Compile Gameplay C++ Module", state: "READY", owner: "-", deps: [], summary: "" },
+                { id: "T2", title: "Validate Asset DataTables", state: "READY", owner: "-", deps: [], summary: "" },
+                { id: "T3", title: "Run Integration Smoke Tests", state: "REJECTED", owner: "-", deps: ["T1", "T2"], summary: "TASK_BLOCKED: wait ['T1','T2']" }
+              ],
+              bgJobs: [],
+              queueItems: [],
+              wire: `Tool Call: task_claim(task_id="T3")
+Tool Result (is_error=True):
+  ERROR: TASK_BLOCKED: cannot claim 'T3' until upstream task(s) complete: ['T1', 'T2']`,
+              logs: [
+                "[call]  task_claim('T3')",
+                "[ERROR] TASK_BLOCKED: cannot claim 'T3' until upstream task(s) complete: ['T1', 'T2']",
+                "[disk]  0 mutations written"
+              ]
+            },
+            {
+              turn: "GUARD 3",
+              color: "error",
+              edge: "edge-dag_to_task",
+              packet: "ERROR: CYCLE_DETECTED",
+              activeNodes: ["task_plugin", "dag_store"],
+              statuses: {
+                kernel: "Cycle Rejected",
+                task_plugin: "DFS Found Loop!",
+                bg_plugin: "3 Tools · 0 Active",
+                event_store: "Error Logged",
+                dag_store: "Acyclic Preserved ✓",
+                proc: "Popen · Standby",
+                queue: "queue.Queue (len=0)"
+              },
+              kpis: [
+                { l: { zh: "拦截类型", en: "Guard Triggered" }, v: "CYCLE_DETECTED", c: "error" },
+                { l: { zh: "DFS 路径", en: "DFS Back-Edge" }, v: "T1 → T3 → T1", c: "error" },
+                { l: { zh: "磁盘脏写", en: "Dirty Writes" }, v: "0 ✓", c: "success" }
+              ],
+              title: { zh: "DFS 环检测拦截死锁边：T1 → T3 → T1", en: "DFS Cycle Detector Blocks Deadlock Edge T1 → T3 → T1" },
+              desc: {
+                zh: "若试图给 T1 增加依赖 T3（add_dependency('T1', 'T3')），_creates_cycle() 从候选依赖 T3 出发沿 blocked_by 深度优先遍历：T3 → T1，命中 new_id='T1'，立刻拦截并抛出 CYCLE_DETECTED！",
+                en: "When add_dependency('T1', 'T3') is attempted, _creates_cycle() runs DFS from T3 along blocked_by edges (T3 → T1), detects a path back to 'T1', and aborts with CYCLE_DETECTED before touching memory or disk."
+              },
+              callout: {
+                tone: "error",
+                zh: "杜绝永久死锁：一旦图里混入 T1 ↔ T3 有向环，两个节点会永远互相等对方完成，整个 Agent 会陷入无解空转。",
+                en: "Prevents permanent deadlock: a T1 ↔ T3 cycle would leave both tasks permanently blocked, starving the entire autonomous run."
+              },
+              lines: "task_graph.py:L62-L77, L104-L114",
+              code: `def _creates_cycle(self, new_id: str, blocked_by: tuple[str, ...]) -> bool:
+    visited, stack = set(), list(blocked_by)
+    while stack:
+        curr = stack.pop()
+        if curr == new_id:
+            return True   # Hit back-edge: T1 -> T3 -> T1!
+        if curr not in visited:
+            visited.add(curr)
+            if (node := self._tasks.get(curr)) is not None:
+                stack.extend(node.blocked_by)
+    return False`,
+              board: [
+                { id: "T1", title: "Compile Gameplay C++ Module", state: "REJECTED", owner: "-", deps: ["T3 (CYCLE!)"], summary: "CYCLE_DETECTED: T1 → T3 → T1" },
+                { id: "T2", title: "Validate Asset DataTables", state: "READY", owner: "-", deps: [], summary: "" },
+                { id: "T3", title: "Run Integration Smoke Tests", state: "BLOCKED", owner: "-", deps: ["T1", "T2"], summary: "" }
+              ],
+              bgJobs: [],
+              queueItems: [],
+              wire: `Call: store.add_dependency("T1", "T3")
+DFS trace: stack=['T3'] -> pop 'T3' -> push ['T1', 'T2'] -> pop 'T1' == new_id -> CYCLE!
+ValueError: CYCLE_DETECTED: 'T1' cannot depend on 'T3' (forms cycle)`,
+              logs: [
+                "[call]  add_dependency('T1', 'T3')",
+                "[dfs]   walk T3 -> blocked_by=['T1','T2'] -> hit 'T1'!",
+                "[ERROR] CYCLE_DETECTED: 'T1' cannot depend on 'T3' (forms cycle)"
+              ]
+            },
+            {
+              turn: "GUARD 4",
+              color: "success",
+              edge: "edge-kernel_to_task",
+              packet: "Legal claim(T1) ✓",
+              activeNodes: ["kernel", "task_plugin", "dag_store"],
+              statuses: {
+                kernel: "Corrected Path ✓",
+                task_plugin: "T1 Claimed Safely",
+                bg_plugin: "3 Tools · 0 Active",
+                event_store: "Prefix Frozen 100%",
+                dag_store: "T1 RUNNING · Valid",
+                proc: "Popen · Standby",
+                queue: "queue.Queue (len=0)"
+              },
+              kpis: [
+                { l: { zh: "图不变量", en: "Graph Invariant" }, v: "100% Valid ✓", c: "success" },
+                { l: { zh: "非法操作拦截", en: "Blocked Actions" }, v: "2 / 2", c: "success" },
+                { l: { zh: "当前推进", en: "Active Task" }, v: "T1 [RUNNING]", c: "primary" }
+              ],
+              title: { zh: "纠偏成功：模型沿合法拓扑顺序认领 T1", en: "Self-Corrected: Agent Claims Valid Root T1" },
+              desc: {
+                zh: "收到明确报错后，模型立刻转向合法的 READY 根节点 T1 并成功认领。整个过程中图存储始终维持严格的强异常安全与无环不变量。",
+                en: "Guided by the structured error, the model immediately pivots to the valid READY root T1. Throughout both rejections, the DAG preserved strict strong-exception safety."
+              },
+              callout: {
+                tone: "success",
+                zh: "工程铁律：让确定性代码守住结构不变量（无环、依赖顺序），让 LLM 专注解决具体编码与诊断问题。",
+                en: "Engineering Rule: let deterministic code guard structural invariants (acyclicity, ordering) while the LLM focuses on reasoning and coding."
+              },
+              lines: "task_graph.py:L131-L147",
+              code: `node = store.claim_task("T1", owner="main_agent")
+# unmet_blockers("T1") == [] -> OK!
+# T1: pending -> in_progress (owner="main_agent")`,
+              board: [
+                { id: "T1", title: "Compile Gameplay C++ Module", state: "RUNNING", owner: "main_agent", deps: [], summary: "In progress..." },
+                { id: "T2", title: "Validate Asset DataTables", state: "READY", owner: "-", deps: [], summary: "" },
+                { id: "T3", title: "Run Integration Smoke Tests", state: "BLOCKED", owner: "-", deps: ["T1", "T2"], summary: "" }
+              ],
+              bgJobs: [],
+              queueItems: [],
+              wire: `OK: Claimed 'T1' (Compile Gameplay C++ Module) for owner='main_agent'.`,
+              logs: [
+                "[call]  task_claim('T1', owner='main_agent')",
+                "[ok]    T1 transitioned READY -> RUNNING",
+                "[state] DAG invariant 100% intact ✓"
+              ]
+            }
+          ]
+        },
+
+        bg_async: {
+          focusTab: "bg",
+          steps: [
+            {
+              turn: "ASYNC 1",
+              color: "primary",
+              edge: "edge-kernel_to_bg",
+              packet: "bg_run_python(mock_ubt)",
+              activeNodes: ["kernel", "bg_plugin"],
+              statuses: {
+                kernel: "Dispatched bg_run",
+                task_plugin: "T1, T2 READY",
+                bg_plugin: "Launching Popen...",
+                event_store: "Prefix Frozen 100%",
+                dag_store: "READY: T1, T2",
+                proc: "Spawning child...",
+                queue: "queue.Queue (len=0)"
+              },
+              kpis: [
+                { l: { zh: "bg_run 耗时", en: "bg_run Latency" }, v: "3.5 ms", c: "success" },
+                { l: { zh: "运行中后台任务", en: "Active BG Jobs" }, v: "1 (bg_01)", c: "primary" },
+                { l: { zh: "主循环阻塞", en: "Main Loop Stall" }, v: "0 ms ✓", c: "success" }
+              ],
+              title: { zh: "非阻塞启动后台构建任务（3.5ms 立即返回 job_id）", en: "Launch Non-Blocking Background Job (3.5ms Return)" },
+              desc: {
+                zh: "面对耗时的构建/测试任务（类比 UE5 UBT 编译），模型调用 bg_run_python。BackgroundTaskManager.start_job() 通过 subprocess.Popen 拉起独立子进程并创建守护监听线程，主线程仅耗时 3.5ms 即拿到 job_id='bg_01' 返回！",
+                en: "For slow builds or test suites (like UE5 UBT), the agent invokes bg_run_python. BackgroundTaskManager.start_job() spawns a subprocess.Popen + daemon watcher thread and returns job_id='bg_01' in 3.5ms!"
+              },
+              callout: {
+                tone: "primary",
+                zh: "对比同步阻塞工具：同步 run_build 会把整个 Agent Loop 卡死几分钟；非阻塞模式让主循环释放出来并行推进其他任务。",
+                en: "Vs. synchronous tools: a blocking build freezes the entire Agent loop for minutes; non-blocking dispatch frees the main loop immediately."
+              },
+              lines: "bg_runner.py:L67-L97 · plugins.py:L150-L161",
+              code: `proc = subprocess.Popen(command, cwd=self.workspace_root,
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+watcher = threading.Thread(target=self._watch_job, args=(job,), daemon=True)
+watcher.start()
+return {"job_id": "bg_01", "status": "running", "note": "Non-blocking; continue other work."}`,
+              board: [
+                { id: "T1", title: "Compile Gameplay C++ Module", state: "READY", owner: "-", deps: [], summary: "" },
+                { id: "T2", title: "Validate Asset DataTables", state: "READY", owner: "-", deps: [], summary: "" },
+                { id: "T3", title: "Run Integration Smoke Tests", state: "BLOCKED", owner: "-", deps: ["T1", "T2"], summary: "" }
+              ],
+              bgJobs: [
+                { id: "bg_01", label: "mock_ubt", status: "running", exit: "-", dur: "0.01s", tail: "(running in OS subprocess...)" }
+              ],
+              queueItems: [],
+              wire: `Tool Result (bg_run_python, elapsed=3.5ms):
+{
+  "job_id": "bg_01",
+  "label": "mock_ubt",
+  "status": "running",
+  "note": "Non-blocking; you may continue other work."
+}`,
+              logs: [
+                "[bg]    bg_run_python(label='mock_ubt') -> Popen pid=18420",
+                "[bg]    returned immediately in 3.5ms (job_id=bg_01, status=running)",
+                "[main]  Agent loop unblocked — continuing DAG tasks!"
+              ]
+            },
+            {
+              turn: "ASYNC 2",
+              color: "purple",
+              edge: "edge-bg_to_proc",
+              packet: "Popen + Watcher running",
+              activeNodes: ["kernel", "task_plugin", "dag_store", "proc"],
+              statuses: {
+                kernel: "Advancing T1 & T2!",
+                task_plugin: "T1/T2 Concurrent ✓",
+                bg_plugin: "Monitoring bg_01",
+                event_store: "Prefix Frozen 100%",
+                dag_store: "T1 DONE · T2 RUNNING",
+                proc: "bg_01 running (0.2s)",
+                queue: "queue.Queue (len=0)"
+              },
+              kpis: [
+                { l: { zh: "并行度", en: "Concurrency" }, v: "Main + OS Proc", c: "purple" },
+                { l: { zh: "运行中后台任务", en: "Active BG Jobs" }, v: "1 (bg_01)", c: "primary" },
+                { l: { zh: "通知队列", en: "Notify Queue" }, v: "0 pending", c: "muted" }
+              ],
+              title: { zh: "真正并行：后台子进程编译的同时，主循环推进 DAG 任务", en: "True Overlap: Main Loop Advances DAG While Subprocess Runs" },
+              desc: {
+                zh: "OS 子进程在独立地址空间执行耗时脚本（0.35s 模拟 UBT），与此同时主循环毫无停顿地认领并推进 T1 与 T2。两种工作负载完全重叠，大幅缩短端到端 Wall-Clock 耗时。",
+                en: "While the OS child process executes its heavy workload independently, the main AgentKernel keeps claiming and advancing T1 and T2 — overlapping I/O/build latency with reasoning."
+              },
+              callout: {
+                tone: "purple",
+                zh: "进程级隔离：后台编译在独立 OS 子进程里执行，既不争抢 Python GIL，又支持超时 proc.kill() 精准熔断。",
+                en: "OS-process isolation: bypasses Python's GIL completely and enables clean timeout enforcement via proc.kill()."
+              },
+              lines: "demo_runner.py:L70-L78",
+              code: `# Background subprocess is running mock_ubt (0.35s)...
+# Meanwhile main loop advances independent DAG tasks without stalling:
+store.claim_task("T1")
+store.complete_task("T1", "Compiled cleanly")
+store.claim_task("T2")`,
+              board: [
+                { id: "T1", title: "Compile Gameplay C++ Module", state: "DONE", owner: "main_agent", deps: [], summary: "Compiled cleanly" },
+                { id: "T2", title: "Validate Asset DataTables", state: "RUNNING", owner: "main_agent", deps: [], summary: "Validating..." },
+                { id: "T3", title: "Run Integration Smoke Tests", state: "BLOCKED", owner: "-", deps: ["T2"], summary: "" }
+              ],
+              bgJobs: [
+                { id: "bg_01", label: "mock_ubt", status: "running", exit: "-", dur: "0.21s", tail: "(compiling GameplayModule.cpp...)" }
+              ],
+              queueItems: [],
+              wire: `Parallel Timeline:
+  [OS Subprocess] bg_01: ██████████░░░░░░ (0.21s / 0.35s)
+  [Main Kernel  ] T1 DONE -> T2 RUNNING (0ms idle stall!)`,
+              logs: [
+                "[proc]  bg_01 running in background (pid=18420)",
+                "[dag]   main loop completed T1 while bg_01 is still running!",
+                "[dag]   main loop claimed T2"
+              ]
+            },
+            {
+              turn: "ASYNC 3",
+              color: "success",
+              edge: "edge-proc_to_queue",
+              packet: "queue.put(BG_DONE bg_01)",
+              activeNodes: ["proc", "queue"],
+              statuses: {
+                kernel: "Finishing T2...",
+                task_plugin: "T2 completing",
+                bg_plugin: "1 Ready to Drain",
+                event_store: "Prefix Frozen 100%",
+                dag_store: "T3 Ready Soon",
+                proc: "bg_01 exit=0 (0.39s)",
+                queue: "queue.Queue (len=1)!"
+              },
+              kpis: [
+                { l: { zh: "子进程退出码", en: "Exit Code" }, v: "0 (0.39s) ✓", c: "success" },
+                { l: { zh: "输出裁剪上限", en: "Output Trim Cap" }, v: "<= 1200 chars", c: "primary" },
+                { l: { zh: "通知队列", en: "Notify Queue" }, v: "1 queued!", c: "warning" }
+              ],
+              title: { zh: "子进程退出：守护线程裁剪日志并推入线程安全通知队列", en: "Child Exits: Watcher Trims Tail & Pushes to Thread-Safe Queue" },
+              desc: {
+                zh: "bg_01 以退出码 0 结束（打印 UBT_BUILD_OK）。_watch_job() 自动截取末尾 <=1,200 字符防止万行编译日志撑爆上下文，加锁更新作业状态，并向 queue.Queue 放入一条不可变 BackgroundNotification。",
+                en: "bg_01 exits with code 0 (UBT_BUILD_OK). _watch_job() trims stdout to the last <=1,200 chars to protect context budget, updates job status under lock, and pushes an immutable BackgroundNotification into queue.Queue."
+              },
+              callout: {
+                tone: "success",
+                zh: "内存与上下文双保护：即便后台进程吐出 50,000 行编译日志，进入通知队列的永远只有最后 1,200 字符高信噪比尾巴。",
+                en: "Context protection: even a 50,000-line compiler log is clipped to its high-signal 1,200-char tail before entering the queue."
+              },
+              lines: "bg_runner.py:L116-L139",
+              code: `cleaned = (stdout or "").strip()
+if len(cleaned) > self.max_output_chars:
+    cleaned = "... [trimmed]\\n" + cleaned[-self.max_output_chars:]
+with self._lock:
+    job.status, job.exit_code, job.output_tail = status, rc, cleaned
+self._notifications.put(BackgroundNotification(job_id="bg_01", ...))`,
+              board: [
+                { id: "T1", title: "Compile Gameplay C++ Module", state: "DONE", owner: "main_agent", deps: [], summary: "Compiled cleanly" },
+                { id: "T2", title: "Validate Asset DataTables", state: "RUNNING", owner: "main_agent", deps: [], summary: "Almost done" },
+                { id: "T3", title: "Run Integration Smoke Tests", state: "BLOCKED", owner: "-", deps: ["T2"], summary: "" }
+              ],
+              bgJobs: [
+                { id: "bg_01", label: "mock_ubt", status: "completed", exit: "0", dur: "0.39s", tail: "UBT_BUILD_OK" }
+              ],
+              queueItems: [
+                "[BG_DONE job=bg_01 label='mock_ubt' status=completed exit=0 time=0.39s] UBT_BUILD_OK"
+              ],
+              wire: `queue.Queue [1 item waiting to drain]:
+  BackgroundNotification(
+    job_id="bg_01", label="mock_ubt",
+    status="completed", exit_code=0,
+    duration_sec=0.39, output_tail="UBT_BUILD_OK"
+  )`,
+              logs: [
+                "[watcher] bg_01 exited rc=0 in 0.39s",
+                "[watcher] trimmed output_tail='UBT_BUILD_OK' (12 chars <= 1200)",
+                "[queue]   pushed BackgroundNotification(bg_01) -> queue len=1"
+              ]
+            },
+            {
+              turn: "ASYNC 4",
+              color: "success",
+              edge: "edge-queue_to_bg",
+              packet: "Seam 3 drain_notifications()",
+              activeNodes: ["bg_plugin", "queue", "event_store"],
+              statuses: {
+                kernel: "Seam 3 Hook Fired",
+                task_plugin: "T2 DONE · T3 READY",
+                bg_plugin: "Drained 1 -> Tail ✓",
+                event_store: "Persisted · KV 100%",
+                dag_store: "READY: ['T3']",
+                proc: "bg_01 completed",
+                queue: "queue.Queue (len=0)"
+              },
+              kpis: [
+                { l: { zh: "回流接缝", en: "Drain Seam" }, v: "Seam 3 (after_tool)", c: "success" },
+                { l: { zh: "已回流通知", en: "Drained Count" }, v: "1 (bg_01)", c: "success" },
+                { l: { zh: "Prefix KV Cache", en: "Prefix KV Cache" }, v: "100% HIT ✓", c: "success" }
+              ],
+              title: { zh: "主路径 · Seam 3（after_tool_call）尾部回流 + KV Cache 零破坏", en: "Primary Path · Seam 3 (after_tool_call) Tail Drain + KV Cache Safe" },
+              desc: {
+                zh: "当 task_complete('T2') 返回时，Lab 05 微内核自动触发 Seam 3 (after_tool_call)。BG 插件顺手调用 drain_notifications()，把 [BACKGROUND NOTIFICATIONS] 拼接在工具输出末尾。由于完全不动 system 前缀且正常落盘 EventStore，DeepSeek Prefix KV Cache 100% 命中且崩溃可完美重放！",
+                en: "As task_complete('T2') finishes, Lab 05 fires Seam 3 (after_tool_call). The BG plugin calls drain_notifications() and appends [BACKGROUND NOTIFICATIONS] to the tool result tail — persisted to EventStore with zero system-prompt edits (100% DeepSeek Prefix KV Cache hit!)."
+              },
+              callout: {
+                tone: "success",
+                zh: "为什么优先 Seam 3 而不是改 system？改 system 会让整条 DeepSeek Prefix KV Cache 全部失效（费钱又变慢）；追加在 tool result 尾部既零缓存抖动又天然写入 EventStore。",
+                en: "Why Seam 3 tail-append instead of system-prompt injection? Mutating the system prompt invalidates the entire DeepSeek Prefix KV Cache; tail-appending preserves 100% cache hit AND deterministic EventStore replay."
+              },
+              lines: "plugins.py:L192-L200, L259",
+              code: `def drain_into_tool_result(ctx: ToolResultContext) -> None:
+    notes = manager.drain_notifications()
+    if not notes:
+        return
+    block = "\\n".join(n.format_compact() for n in notes)
+    ctx.output = f"{ctx.output}\\n\\n[BACKGROUND NOTIFICATIONS]\\n{block}"
+scope.on("after_tool_call", drain_into_tool_result, priority=80)`,
+              board: [
+                { id: "T1", title: "Compile Gameplay C++ Module", state: "DONE", owner: "main_agent", deps: [], summary: "Compiled cleanly" },
+                { id: "T2", title: "Validate Asset DataTables", state: "DONE", owner: "main_agent", deps: [], summary: "All tables valid" },
+                { id: "T3", title: "Run Integration Smoke Tests", state: "READY", owner: "-", deps: [], summary: "Unlocked!" }
+              ],
+              bgJobs: [
+                { id: "bg_01", label: "mock_ubt", status: "completed", exit: "0", dur: "0.39s", tail: "UBT_BUILD_OK (drained via Seam 3)" }
+              ],
+              queueItems: [],
+              wire: `role="tool" (persisted to events.jsonl · system prefix UNTOUCHED):
+------------------------------------------------------------------
+OK: Completed 'T2'. Newly unlocked READY tasks: ['T3']
+
+[BACKGROUND NOTIFICATIONS]
+[BG_DONE job=bg_01 label='mock_ubt' status=completed exit=0 time=0.39s]
+UBT_BUILD_OK`,
+              logs: [
+                "[seam3] after_tool_call fired on task_complete('T2')",
+                "[drain] drained 1 notification (bg_01) into tool result tail",
+                "[store] persisted to EventStore · Prefix KV Cache 100% HIT ✓"
+              ]
+            },
+            {
+              turn: "ASYNC 5",
+              color: "primary",
+              edge: "edge-bg_to_event",
+              packet: "Seam 1 Fallback Armed",
+              activeNodes: ["kernel", "bg_plugin", "event_store"],
+              statuses: {
+                kernel: "Next Turn Ready",
+                task_plugin: "Ready for T3",
+                bg_plugin: "Dual-Seam Active ✓",
+                event_store: "Replay Consistent ✓",
+                dag_store: "READY: ['T3']",
+                proc: "0 active",
+                queue: "queue.Queue (len=0)"
+              },
+              kpis: [
+                { l: { zh: "双保险接缝", en: "Dual Seams" }, v: "Seam 3 + Seam 1", c: "primary" },
+                { l: { zh: "丢失通知数", en: "Missed Notes" }, v: "0 ✓", c: "success" },
+                { l: { zh: "Prefix KV Cache", en: "Prefix KV Cache" }, v: "100% HIT ✓", c: "success" }
+              ],
+              title: { zh: "兜底路径 · Seam 1（before_model_call）捕获间隙完成通知", en: "Fallback Path · Seam 1 (before_model_call) Catches Late Finishes" },
+              desc: {
+                zh: "如果后台任务恰好在工具返回之后、下一次 LLM 请求发出之前的毫秒窗口里完成，Seam 1 (before_model_call) 会作为第二道保险自动 drain 并将通知追加到消息数组尾端——同样绝不触碰 system 前缀，零遗漏！",
+                en: "If a background job finishes in the gap between tool return and the next LLM call, Seam 1 (before_model_call) catches it and appends a trailing user notification — zero missed events and still 100% KV-cache safe."
+              },
+              callout: {
+                tone: "primary",
+                zh: "双保险架构：Seam 3 负责持久化回流（覆盖 95% 场景），Seam 1 负责缝隙兜底（覆盖最后 5% 竞态窗口），二者合璧无死角。",
+                en: "Dual-seam reliability: Seam 3 persists notifications in 95% of turns; Seam 1 closes the remaining 5% race window before model dispatch."
+              },
+              lines: "plugins.py:L201-L215, L260",
+              code: `def drain_before_model(ctx: ModelCallContext) -> None:
+    if ctx.turn == 0:
+        return
+    notes = manager.drain_notifications()
+    if notes:
+        block = "\\n".join(n.format_compact() for n in notes)
+        ctx.messages.append({"role": "user", "content": f"[BACKGROUND TASK COMPLETED NOTIFICATION]\\n{block}"})
+scope.on("before_model_call", drain_before_model, priority=80)`,
+              board: [
+                { id: "T1", title: "Compile Gameplay C++ Module", state: "DONE", owner: "main_agent", deps: [], summary: "Compiled cleanly" },
+                { id: "T2", title: "Validate Asset DataTables", state: "DONE", owner: "main_agent", deps: [], summary: "All tables valid" },
+                { id: "T3", title: "Run Integration Smoke Tests", state: "READY", owner: "-", deps: [], summary: "Has bg_01 build result!" }
+              ],
+              bgJobs: [
+                { id: "bg_01", label: "mock_ubt", status: "completed", exit: "0", dur: "0.39s", tail: "Delivered to LLM context ✓" }
+              ],
+              queueItems: [],
+              wire: `Dual-Seam Delivery Guarantee:
+  1. Seam 3 (after_tool_call)   -> appends to tool result (EventStore persisted)
+  2. Seam 1 (before_model_call) -> appends trailing message if finished mid-gap
+  Invariant: messages[0] (system) & tools[] NEVER mutated!`,
+              logs: [
+                "[seam1] before_model_call checked queue (len=0, already drained by Seam 3)",
+                "[llm]   next turn sees both unlocked T3 & bg_01 UBT_BUILD_OK ✓"
+              ]
+            }
+          ]
+        },
+
+        raii_kill: {
+          focusTab: "bg",
+          steps: [
+            {
+              turn: "RAII 1",
+              color: "warning",
+              edge: "edge-bg_to_proc",
+              packet: "spawn bg_02 (sleep 60s)",
+              activeNodes: ["kernel", "bg_plugin", "proc"],
+              statuses: {
+                kernel: "2 Plugins Mounted",
+                task_plugin: "Mounted",
+                bg_plugin: "1 Active · RAII Armed",
+                event_store: "Prefix Frozen 100%",
+                dag_store: "Persisted",
+                proc: "bg_02 RUNNING (60s)",
+                queue: "queue.Queue (len=0)"
+              },
+              kpis: [
+                { l: { zh: "活跃后台进程", en: "Active Procs" }, v: "1 (bg_02)", c: "warning" },
+                { l: { zh: "RAII 析构器", en: "RAII Disposer" }, v: "Registered ✓", c: "primary" },
+                { l: { zh: "孤儿风险", en: "Orphan Risk" }, v: "Guarded", c: "warning" }
+              ],
+              title: { zh: "长耗时后台任务运行中（60 秒阻塞子进程）", en: "Long-Running Background Process Active (60s Subprocess)" },
+              desc: {
+                zh: "生产环境里常见危险场景：Agent 启动了一个 60 秒的长耗时构建/监听进程 bg_02（active_count == 1），此时用户突然按 Ctrl+C 中止会话、热卸载插件或主循环抛异常退出。",
+                en: "A classic production hazard: the agent launches a 60-second background job bg_02 (active_count == 1), and then the session terminates early (Ctrl+C, exception, or plugin hot-unload)."
+              },
+              callout: {
+                tone: "warning",
+                zh: "若无 RAII 托管：Python 进程退出后，Windows/Linux 上残留的后台构建子进程会变成孤儿进程持续占用 CPU、内存甚至锁死文件句柄。",
+                en: "Without RAII teardown: stray child processes survive as orphans burning CPU/RAM or holding Windows file locks."
+              },
+              lines: "plugins.py:L147-L148 · demo_runner.py:L87-L88",
+              code: `# Registered at mount time inside create_background_tasks_plugin():
+scope.effect("shutdown_bg_subprocesses", lambda: manager.shutdown_all())
+
+long_job = mgr.start_job([sys.executable, "-c", "import time; time.sleep(60)"], label="orphan_guard_test")
+assert mgr.active_count() == 1`,
+              board: [
+                { id: "T1", title: "Compile Gameplay C++ Module", state: "DONE", owner: "main_agent", deps: [], summary: "Compiled cleanly" },
+                { id: "T2", title: "Validate Asset DataTables", state: "DONE", owner: "main_agent", deps: [], summary: "All tables valid" },
+                { id: "T3", title: "Run Integration Smoke Tests", state: "READY", owner: "-", deps: [], summary: "" }
+              ],
+              bgJobs: [
+                { id: "bg_02", label: "orphan_guard_test", status: "running", exit: "-", dur: "0.02s", tail: "time.sleep(60) — live OS subprocess" }
+              ],
+              queueItems: [],
+              wire: `Kernel Scope Stack (LIFO):
+  [top] bg_tasks -> tools(3), hooks(2), service('bg_task_manager'), effect('shutdown_bg_subprocesses')
+  [bot] task_graph -> tools(4), service('task_graph_store')`,
+              logs: [
+                "[bg]    started bg_02 ('orphan_guard_test', timeout=60s)",
+                "[check] mgr.active_count() == 1"
+              ]
+            },
+            {
+              turn: "RAII 2",
+              color: "error",
+              edge: "edge-kernel_to_bg",
+              packet: "kernel.dispose_all()",
+              activeNodes: ["kernel", "bg_plugin"],
+              statuses: {
+                kernel: "LIFO Teardown Firing",
+                task_plugin: "Queued for Unload",
+                bg_plugin: "Unwinding Scope...",
+                event_store: "Closed Cleanly",
+                dag_store: "Safe on Disk ✓",
+                proc: "Receiving SIGTERM...",
+                queue: "Suppressed"
+              },
+              kpis: [
+                { l: { zh: "触发入口", en: "Trigger" }, v: "dispose_all()", c: "error" },
+                { l: { zh: "析构顺序", en: "Teardown Order" }, v: "LIFO (C++ RAII)", c: "primary" },
+                { l: { zh: "待清理进程", en: "Pending Kill" }, v: "1 (bg_02)", c: "warning" }
+              ],
+              title: { zh: "会话结束 / finally 触发 kernel.dispose_all()", en: "Session Exit Fires kernel.dispose_all() (LIFO)" },
+              desc: {
+                zh: "在 try/finally 中调用 kernel.dispose_all()（或单独卸载 bg_tasks 插件）。Lab 05 微内核严格按 C++ RAII 析构语义逆序弹栈，自动执行注册的钩子解绑、工具注销与 shutdown_bg_subprocesses 效应。",
+                en: "Entering the finally block calls kernel.dispose_all() (or targeted scope.dispose()). Lab 05's microkernel unwinds the plugin stack in strict C++ LIFO order, detaching hooks, unregistering tools, and firing shutdown_bg_subprocesses."
+              },
+              callout: {
+                tone: "primary",
+                zh: "与 Lab 06 MCP 子进程回收完全同构：无论是 MCP Server 还是后台构建进程，只要资源绑定在 PluginScope 上，卸载就自动回收。",
+                en: "Identical to Lab 06 MCP cleanup: any external OS resource bound to a PluginScope is guaranteed deterministic cleanup on unload."
+              },
+              lines: "demo_runner.py:L89, L125-L126",
+              code: `try:
+    loop.run(...)
+finally:
+    kernel.dispose_all()  # Unwinds bg_tasks -> calls manager.shutdown_all()`,
+              board: [
+                { id: "T1", title: "Compile Gameplay C++ Module", state: "DONE", owner: "main_agent", deps: [], summary: "Compiled cleanly" },
+                { id: "T2", title: "Validate Asset DataTables", state: "DONE", owner: "main_agent", deps: [], summary: "All tables valid" },
+                { id: "T3", title: "Run Integration Smoke Tests", state: "READY", owner: "-", deps: [], summary: "Safe on disk" }
+              ],
+              bgJobs: [
+                { id: "bg_02", label: "orphan_guard_test", status: "running", exit: "-", dur: "0.05s", tail: "Disposer firing terminate()..." }
+              ],
+              queueItems: [],
+              wire: `LIFO Disposer Sequence for 'bg_tasks':
+  1. unhook before_model_call
+  2. unhook after_tool_call
+  3. unregister bg_wait, bg_status, bg_run_python
+  4. run effect 'shutdown_bg_subprocesses' -> manager.shutdown_all()
+  5. withdraw service 'bg_task_manager'`,
+              logs: [
+                "[raii]  kernel.dispose_all() invoked",
+                "[raii]  unwinding plugin 'bg_tasks' in LIFO order..."
+              ]
+            },
+            {
+              turn: "RAII 3",
+              color: "error",
+              edge: "edge-bg_to_proc",
+              packet: "terminate() / kill()",
+              activeNodes: ["bg_plugin", "proc"],
+              statuses: {
+                kernel: "Teardown Running",
+                task_plugin: "Unloading...",
+                bg_plugin: "killed=1 ✓",
+                event_store: "Clean",
+                dag_store: "Safe on Disk ✓",
+                proc: "bg_02 KILLED (0 live)",
+                queue: "No Stale Push ✓"
+              },
+              kpis: [
+                { l: { zh: "强杀进程数", en: "Killed Procs" }, v: "1 (bg_02)", c: "error" },
+                { l: { zh: "无效干扰通知", en: "Stale Notes" }, v: "0 (Suppressed)", c: "success" },
+                { l: { zh: "活跃后台进程", en: "Active Procs" }, v: "0 ✓", c: "success" }
+              ],
+              title: { zh: "shutdown_all() 精准终止进程并抑制脏通知", en: "shutdown_all() Terminates Subprocess & Suppresses Stale Notifications" },
+              desc: {
+                zh: "manager.shutdown_all() 在锁内先将 job.status 标记为 'killed'，再依次调用 terminate() → 1.5s 超时兜底 kill()。守护线程 _watch_job() 看到 status=='killed' 后直接返回，不会再往队列塞入垃圾报错通知！",
+                en: "manager.shutdown_all() marks job.status='killed' under lock, then calls terminate() with a 1.5s kill() fallback. _watch_job() checks job.status=='killed' and exits cleanly without pushing noisy failure notifications."
+              },
+              callout: {
+                tone: "error",
+                zh: "竞态细节处理：先置 killed 标志再杀进程，完美消除“主动清理触发 watcher 误报 FAILED 通知”的经典并发 Bug。",
+                en: "Concurrency polish: setting status='killed' before terminate() eliminates the classic race where intentional shutdown emits a spurious FAILED notification."
+              },
+              lines: "bg_runner.py:L121-L125, L175-L190",
+              code: `with self._lock:
+    for job in list(self._jobs.values()):
+        if job.status == "running" and job._proc and job._proc.poll() is None:
+            job.status = "killed"   # Suppresses watcher notification!
+            try:
+                job._proc.terminate(); job._proc.wait(timeout=1.5)
+            except Exception:
+                job._proc.kill(); job._proc.wait(timeout=1.5)`,
+              board: [
+                { id: "T1", title: "Compile Gameplay C++ Module", state: "DONE", owner: "main_agent", deps: [], summary: "Compiled cleanly" },
+                { id: "T2", title: "Validate Asset DataTables", state: "DONE", owner: "main_agent", deps: [], summary: "All tables valid" },
+                { id: "T3", title: "Run Integration Smoke Tests", state: "READY", owner: "-", deps: [], summary: "Safe on disk" }
+              ],
+              bgJobs: [
+                { id: "bg_02", label: "orphan_guard_test", status: "killed", exit: "SIG", dur: "0.06s", tail: "Terminated cleanly by RAII shutdown_all()" }
+              ],
+              queueItems: [],
+              wire: `shutdown_all() -> killed=1
+_watch_job(bg_02): detected job.status == "killed" -> silent return (0 stale notifications)`,
+              logs: [
+                "[kill]  bg_02.status = 'killed' -> proc.terminate() -> exited",
+                "[watch] bg_02 watcher noticed 'killed' -> suppressed stale push",
+                "[raii]  shutdown_all() returned killed=1"
+              ]
+            },
+            {
+              turn: "RAII 4",
+              color: "success",
+              edge: "edge-bg_to_kernel",
+              packet: "active=0 · 0 Orphans ✓",
+              activeNodes: ["kernel", "dag_store"],
+              statuses: {
+                kernel: "0 Tools · 0 Hooks ✓",
+                task_plugin: "Disposed",
+                bg_plugin: "Disposed",
+                event_store: "Clean",
+                dag_store: "Ready for Resume ✓",
+                proc: "0 OS Orphans ✓",
+                queue: "queue.Queue (len=0)"
+              },
+              kpis: [
+                { l: { zh: "残留孤儿进程", en: "OS Orphans" }, v: "0 ✓", c: "success" },
+                { l: { zh: "内核注册残留", en: "Kernel Leaks" }, v: "0 Tools / 0 Hooks", c: "success" },
+                { l: { zh: "磁盘任务图", en: "Disk TaskGraph" }, v: "Resumable ✓", c: "success" }
+              ],
+              title: { zh: "零泄漏收尾：0 孤儿进程、0 钩子残留、DAG 磁盘随时可续跑", en: "Zero-Leak Teardown: 0 Orphans, 0 Hook Leaks, Resumable DAG" },
+              desc: {
+                zh: "卸载完成后，mgr.active_count() == 0，AgentKernel 工具与钩子全部归零，而 task_graph.json 完好保存在磁盘。下次启动挂载即可从 T3 无缝续跑，真正达到工业级可控性。",
+                en: "Post-teardown: mgr.active_count() == 0, AgentKernel holds zero stray tools or hooks, and task_graph.json remains safely on disk for instant resume from T3."
+              },
+              callout: {
+                tone: "success",
+                zh: "下一站 · Lab 08：把并行修改隔离到独立的 git worktree 执行通道，彻底解决多后台任务同时写同一个工作目录的文件冲突！",
+                en: "Next Up · Lab 08: isolate parallel edits into dedicated git worktree lanes so concurrent workers never clobber the main workspace!"
+              },
+              lines: "demo_runner.py:L89-L91",
+              code: `kernel.dispose_all()
+assert mgr.active_count() == 0
+assert kernel.list_tool_names() == []
+# Result: 0 OS orphans, 0 kernel leaks, task_graph.json resumable ✓`,
+              board: [
+                { id: "T1", title: "Compile Gameplay C++ Module", state: "DONE", owner: "main_agent", deps: [], summary: "Compiled cleanly" },
+                { id: "T2", title: "Validate Asset DataTables", state: "DONE", owner: "main_agent", deps: [], summary: "All tables valid" },
+                { id: "T3", title: "Run Integration Smoke Tests", state: "READY", owner: "-", deps: [], summary: "Resumable from task_graph.json" }
+              ],
+              bgJobs: [
+                { id: "bg_02", label: "orphan_guard_test", status: "killed", exit: "SIG", dur: "0.06s", tail: "Reaped cleanly (active_count == 0)" }
+              ],
+              queueItems: [],
+              wire: `Post-Dispose Health Check:
+  mgr.active_count()        == 0   ✓
+  kernel.list_tool_names()  == []  ✓
+  kernel.list_services()    == []  ✓
+  task_graph.json intact    == True ✓`,
+              logs: [
+                "[check] mgr.active_count() == 0 ✓",
+                "[check] kernel tools=0, hooks=0, services=0 ✓",
+                "[done]  RAII zero-orphan teardown verified ✓"
+              ]
+            }
+          ]
+        }
+      };
+
+      const ALL_NODES = ["kernel", "task_plugin", "bg_plugin", "event_store", "dag_store", "proc", "queue"];
+      const ALL_EDGES = [
+        "edge-kernel_to_task", "edge-task_to_kernel",
+        "edge-task_to_dag", "edge-dag_to_task",
+        "edge-kernel_to_bg", "edge-bg_to_kernel",
+        "edge-bg_to_event", "edge-kernel_to_event",
+        "edge-bg_to_proc", "edge-proc_to_queue", "edge-queue_to_bg"
+      ];
+
+      let lang = localStorage.getItem("lab07_walkthrough_lang") || "zh";
+      let theme = localStorage.getItem("lab07_walkthrough_theme") || "dark";
+      let currentMode = "dag_unlock";
+      let stepIndex = 0;
+      let activeVTab = "board";
+      let playTimer = null;
+      let packetRaf = null;
+      let selectedNode = null;
+
+      const $ = (id) => document.getElementById(id);
+
+      function applyTheme() {
+        document.documentElement.setAttribute("data-theme", theme);
+        const t = I18N[lang];
+        $("theme-icon").textContent = theme === "dark" ? "☀" : "☾";
+        $("ui-theme-label").textContent = theme === "dark" ? t.themeLight : t.themeDark;
+      }
+
+      function applyLanguage() {
+        document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+        const t = I18N[lang];
+        $("ui-title").textContent = t.title;
+        $("ui-subtitle").textContent = t.subtitle;
+        $("ui-play-label").textContent = playTimer ? t.pause : t.play;
+        $("btn-prev").textContent = t.prev;
+        $("btn-next").textContent = t.next;
+        $("btn-reset").textContent = t.reset;
+        $("ui-kbd-hint").textContent = t.kbdHint;
+        $("ui-speed-label").textContent = t.speedLabel;
+        $("opt-slow").textContent = t.slow;
+        $("opt-med").textContent = t.med;
+        $("opt-fast").textContent = t.fast;
+        $("ui-click-hint").textContent = t.clickHint;
+        $("ni-close").textContent = t.close;
+        $("ui-kpi-title").textContent = t.kpiTitle;
+        $("ui-insp-title").textContent = t.inspTitle;
+        $("ui-console-title").textContent = t.consoleTitle;
+        $("vtab-board").textContent = t.vtabBoard;
+        $("vtab-bg").textContent = t.vtabBg;
+        $("vtab-wire").textContent = t.vtabWire;
+        $("svg-zone-host").textContent = t.zoneHost;
+        $("svg-zone-disk").textContent = t.zoneDisk;
+        $("svg-zone-os").textContent = t.zoneOs;
+        $("svg-sub-kernel").textContent = t.subKernel;
+
+        Object.keys(t.modes).forEach((m) => {
+          $("tab-" + m).textContent = t.modes[m];
+        });
+
+        $("lang-zh").classList.toggle("active", lang === "zh");
+        $("lang-en").classList.toggle("active", lang === "en");
+
+        applyTheme();
+        if (selectedNode) renderInspector(selectedNode);
+        render();
+      }
+
+      function setVTab(tabName) {
+        activeVTab = tabName;
+        ["board", "bg", "wire"].forEach((k) => {
+          $("vtab-" + k).classList.toggle("active", k === tabName);
+          $("panel-" + k).classList.toggle("hidden", k !== tabName);
+        });
+      }
+
+      function stopPlayback() {
+        if (playTimer) {
+          clearInterval(playTimer);
+          playTimer = null;
+        }
+        $("icon-play").classList.remove("hidden");
+        $("icon-pause").classList.add("hidden");
+        $("ui-play-label").textContent = I18N[lang].play;
+      }
+
+      function togglePlayback() {
+        if (playTimer) {
+          stopPlayback();
+          return;
+        }
+        const steps = SCENARIOS[currentMode].steps;
+        if (stepIndex >= steps.length - 1) stepIndex = 0;
+        render();
+        $("icon-play").classList.add("hidden");
+        $("icon-pause").classList.remove("hidden");
+        $("ui-play-label").textContent = I18N[lang].pause;
+        const speed = Number($("speed-select").value) || 2900;
+        playTimer = setInterval(() => {
+          const total = SCENARIOS[currentMode].steps.length;
+          if (stepIndex < total - 1) {
+            stepIndex += 1;
+            render();
+          } else {
+            stopPlayback();
+          }
+        }, speed);
+      }
+
+      function animatePacket(edgeId, colorKey, label) {
+        if (packetRaf) cancelAnimationFrame(packetRaf);
+        const group = $("packet-group");
+        const path = $(edgeId);
+        if (!path || !label) {
+          group.setAttribute("opacity", "0");
+          return;
+        }
+        const col = COLOR_VAR[colorKey] || COLOR_VAR.primary;
+        $("packet-halo").setAttribute("fill", col);
+        $("packet-dot").setAttribute("fill", col);
+        $("packet-tag-bg").setAttribute("stroke", col);
+        $("packet-tag-text").textContent = label;
+        const w = Math.max(104, Math.min(184, label.length * 7.1 + 18));
+        $("packet-tag-bg").setAttribute("x", String(-w / 2));
+        $("packet-tag-bg").setAttribute("width", String(w));
+
+        const totalLen = path.getTotalLength();
+        const start = performance.now();
+        const duration = 950;
+        group.setAttribute("opacity", "1");
+
+        function tick(now) {
+          const p = Math.min(1, (now - start) / duration);
+          const eased = 1 - Math.pow(1 - p, 3);
+          const pt = path.getPointAtLength(eased * totalLen);
+          group.setAttribute("transform", `translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`);
+          const tagY = pt.y < 52 ? 22 : -22;
+          $("packet-tag").setAttribute("transform", `translate(0, ${tagY})`);
+          if (p < 1) {
+            packetRaf = requestAnimationFrame(tick);
+          }
+        }
+        packetRaf = requestAnimationFrame(tick);
+      }
+
+      function renderInspector(nodeId) {
+        selectedNode = nodeId;
+        const info = NODE_INFO[nodeId]?.[lang];
+        if (!info) return;
+        $("ni-title").textContent = info.title;
+        $("ni-desc").textContent = info.desc;
+        $("node-inspector").classList.remove("hidden");
+      }
+
+      function badgeToneForState(state) {
+        if (state === "DONE" || state === "completed") return "tint-success";
+        if (state === "RUNNING" || state === "running") return "tint-primary";
+        if (state === "READY") return "tint-purple";
+        if (state === "BLOCKED") return "tint-warning";
+        return "tint-error";
+      }
+
+      function renderBoard(items) {
+        const box = $("panel-board");
+        box.innerHTML = "";
+        items.forEach((t) => {
+          const card = document.createElement("div");
+          card.className = "dag-card anim-in";
+          const depsText = t.deps.length ? `blocked_by=[${t.deps.join(", ")}]` : "blocked_by=[]";
+          const sumHtml = t.summary ? `<div class="mono" style="color:var(--code);font-size:11px;">→ ${escapeHtml(t.summary)}</div>` : "";
+          card.innerHTML = `
+            <div class="dag-row-top">
+              <strong class="mono">${escapeHtml(t.id)} · ${escapeHtml(t.title)}</strong>
+              <span class="badge-rect mono ${badgeToneForState(t.state)}">[${escapeHtml(t.state)}]</span>
+            </div>
+            <div class="dag-meta mono">
+              <span>${escapeHtml(depsText)}</span>
+              <span>owner=${escapeHtml(t.owner)}</span>
+            </div>
+            ${sumHtml}
+          `;
+          box.appendChild(card);
+        });
+      }
+
+      function renderBgPanel(jobs, queueItems) {
+        const box = $("panel-bg");
+        box.innerHTML = "";
+        if (!jobs.length) {
+          const empty = document.createElement("div");
+          empty.className = "mono";
+          empty.style.color = "var(--text-muted)";
+          empty.textContent = lang === "zh" ? "(当前步骤未启动后台子进程 — 请切换模式 3 或 4 查看并发调度)" : "(No background jobs started in this step — switch to Mode 3 or 4)";
+          box.appendChild(empty);
+        } else {
+          jobs.forEach((j) => {
+            const card = document.createElement("div");
+            card.className = "job-card anim-in";
+            card.innerHTML = `
+              <div class="dag-row-top">
+                <strong class="mono">${escapeHtml(j.id)} · ${escapeHtml(j.label)}</strong>
+                <span class="badge-rect mono ${badgeToneForState(j.status)}">${escapeHtml(j.status.toUpperCase())}</span>
+              </div>
+              <div class="dag-meta mono">
+                <span>exit=${escapeHtml(j.exit)}</span>
+                <span>time=${escapeHtml(j.dur)}</span>
+              </div>
+              <div class="mono" style="color:var(--code);font-size:11px;">${escapeHtml(j.tail)}</div>
+            `;
+            box.appendChild(card);
+          });
+        }
+
+        const qBox = document.createElement("div");
+        qBox.className = "queue-box mono";
+        const qHead = lang === "zh"
+          ? `queue.Queue 通知缓冲（待排空：${queueItems.length}）`
+          : `queue.Queue Notification Buffer (pending: ${queueItems.length})`;
+        const qBody = queueItems.length
+          ? queueItems.map((q) => `<div style="color:var(--success);margin-top:4px;">${escapeHtml(q)}</div>`).join("")
+          : `<div style="color:var(--text-muted);margin-top:4px;">(empty)</div>`;
+        qBox.innerHTML = `<div style="font-weight:600;">${escapeHtml(qHead)}</div>${qBody}`;
+        box.appendChild(qBox);
+      }
+
+      function escapeHtml(s) {
+        return String(s)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function render() {
+        const scenario = SCENARIOS[currentMode];
+        const steps = scenario.steps;
+        if (stepIndex >= steps.length) stepIndex = steps.length - 1;
+        const st = steps[stepIndex];
+
+        // Mode tabs
+        document.querySelectorAll(".mode-pill").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.mode === currentMode);
+        });
+
+        // Counter & buttons
+        $("step-counter").textContent = `Step ${stepIndex + 1} / ${steps.length}`;
+        $("btn-prev").disabled = stepIndex === 0;
+        $("btn-next").disabled = stepIndex === steps.length - 1;
+
+        // Timeline strip
+        const dots = $("timeline-dots");
+        dots.innerHTML = "";
+        steps.forEach((s, i) => {
+          const b = document.createElement("button");
+          b.className = "timeline-dot mono" + (i === stepIndex ? ` tint-${s.color}` : "");
+          b.textContent = `${i + 1}. ${s.turn}`;
+          b.onclick = () => { stopPlayback(); stepIndex = i; render(); };
+          dots.appendChild(b);
+        });
+
+        // Stage header & narration
+        const tb = $("turn-badge");
+        tb.className = `badge-rect mono tint-${st.color}`;
+        tb.textContent = st.turn;
+        $("stage-title").textContent = st.title[lang];
+        $("step-heading").textContent = st.title[lang];
+        $("step-desc").textContent = st.desc[lang];
+        $("step-lines").textContent = st.lines;
+        $("step-code").textContent = st.code;
+
+        const callout = $("step-callout");
+        if (st.callout) {
+          callout.className = `callout tint-${st.callout.tone}`;
+          callout.style.color = "var(--text)";
+          callout.textContent = st.callout[lang];
+          callout.classList.remove("hidden");
+        } else {
+          callout.classList.add("hidden");
+        }
+
+        // SVG node highlights & statuses
+        const activeSet = new Set(st.activeNodes || []);
+        ALL_NODES.forEach((nid) => {
+          const ring = $("ring-" + nid);
+          if (activeSet.has(nid)) {
+            ring.setAttribute("stroke", COLOR_VAR[st.color] || COLOR_VAR.primary);
+            ring.classList.add("node-pulse");
+          } else {
+            ring.setAttribute("stroke", "transparent");
+            ring.classList.remove("node-pulse");
+          }
+        });
+
+        $("kernel-status-text").textContent = st.statuses.kernel;
+        $("task-plugin-status").textContent = st.statuses.task_plugin;
+        $("bg-plugin-status").textContent = st.statuses.bg_plugin;
+        $("event-store-status").textContent = st.statuses.event_store;
+        $("dag-store-status").textContent = st.statuses.dag_store;
+        $("proc-status").textContent = st.statuses.proc;
+        $("queue-status").textContent = st.statuses.queue;
+
+        // SVG edge highlights
+        ALL_EDGES.forEach((eid) => {
+          const p = $(eid);
+          if (!p) return;
+          if (eid === st.edge) {
+            p.setAttribute("stroke", COLOR_VAR[st.color] || COLOR_VAR.primary);
+            p.setAttribute("marker-end", `url(#arrow-${st.color})`);
+            p.classList.add("active-edge");
+          } else {
+            p.setAttribute("stroke", "var(--border)");
+            p.setAttribute("marker-end", "url(#arrow-idle)");
+            p.classList.remove("active-edge");
+          }
+        });
+        animatePacket(st.edge, st.color, st.packet);
+
+        // KPIs
+        st.kpis.forEach((k, idx) => {
+          const n = idx + 1;
+          $("kpi-l" + n).textContent = k.l[lang];
+          const valEl = $("kpi-v" + n);
+          valEl.textContent = k.v;
+          valEl.style.color = COLOR_VAR[k.c] || "var(--text)";
+        });
+        const kb = $("kpi-badge");
+        kb.className = `badge-rect mono tint-${st.color}`;
+        kb.textContent = st.turn;
+
+        // 3-Tab Right Inspector panels
+        renderBoard(st.board);
+        renderBgPanel(st.bgJobs, st.queueItems);
+        $("wire-pre").textContent = st.wire;
+
+        // Console
+        const cb = $("console-box");
+        cb.innerHTML = "";
+        st.logs.forEach((line) => {
+          const d = document.createElement("div");
+          d.className = "console-line anim-in";
+          d.textContent = line;
+          cb.appendChild(d);
+        });
+      }
+
+      // Wire events
+      document.querySelectorAll(".lang-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          lang = btn.dataset.lang;
+          localStorage.setItem("lab07_walkthrough_lang", lang);
+          applyLanguage();
+        });
+      });
+
+      $("btn-theme").addEventListener("click", () => {
+        theme = theme === "dark" ? "light" : "dark";
+        localStorage.setItem("lab07_walkthrough_theme", theme);
+        applyTheme();
+      });
+
+      document.querySelectorAll(".mode-pill").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          stopPlayback();
+          currentMode = btn.dataset.mode;
+          stepIndex = 0;
+          setVTab(SCENARIOS[currentMode].focusTab);
+          render();
+        });
+      });
+
+      document.querySelectorAll(".view-tab").forEach((btn) => {
+        btn.addEventListener("click", () => setVTab(btn.dataset.vtab));
+      });
+
+      $("btn-play").addEventListener("click", togglePlayback);
+      $("btn-prev").addEventListener("click", () => { stopPlayback(); if (stepIndex > 0) { stepIndex -= 1; render(); } });
+      $("btn-next").addEventListener("click", () => { stopPlayback(); if (stepIndex < SCENARIOS[currentMode].steps.length - 1) { stepIndex += 1; render(); } });
+      $("btn-reset").addEventListener("click", () => { stopPlayback(); stepIndex = 0; render(); });
+      $("speed-select").addEventListener("change", () => {
+        if (playTimer) { stopPlayback(); togglePlayback(); }
+      });
+
+      document.querySelectorAll(".node-box").forEach((el) => {
+        el.addEventListener("click", () => renderInspector(el.dataset.node));
+      });
+      $("ni-close").addEventListener("click", () => {
+        selectedNode = null;
+        $("node-inspector").classList.add("hidden");
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+        if (e.key === "ArrowRight") { stopPlayback(); if (stepIndex < SCENARIOS[currentMode].steps.length - 1) { stepIndex += 1; render(); } }
+        else if (e.key === "ArrowLeft") { stopPlayback(); if (stepIndex > 0) { stepIndex -= 1; render(); } }
+        else if (e.key === " ") { e.preventDefault(); togglePlayback(); }
+      });
+
+      // Init
+      setVTab(SCENARIOS[currentMode].focusTab);
+      applyLanguage();
+    })();
+  </script>
+</body>
+</html>

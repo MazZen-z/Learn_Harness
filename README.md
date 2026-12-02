@@ -1,7 +1,7 @@
 # Learn Harness
 
 从零手写一个现代 **AI Agent Harness** 的渐进式工程学习仓库。  
-**零第三方 Agent 框架**（不用 LangChain / LangGraph / CrewAI），只用原生 HTTP / SDK 与 Python 逐层实现，面向具备系统/引擎开发背景的工程师，彻底吃透 Agent 运行时底层机理与可控性边界。
+Phase 1 与 Stage 2A 坚持**零第三方 Agent 框架**（不用 LangChain / CrewAI），用原生 HTTP / Python 逐层打造完全白盒、可插拔的自研 Harness 微内核；Stage 2B 再切入 **LangGraph** 等商业编排框架对比与混合落地，面向具备系统/引擎开发背景的工程师，彻底吃透 Agent 运行时底层机理与可控性边界。
 
 ---
 
@@ -16,11 +16,12 @@
 | **Cordis: Revertible Effects** | **C++ RAII / Scope Guard**（注册即压栈，卸载按 LIFO 逆序反注册） |
 | **Skills 三层渐进加载** | Soft Reference 元数据常驻 + 按需 Lazy Load / Streaming |
 | **ACI（Agent-Computer Interface）** | 面向概率调用者的防呆协议层（低歧义 Schema + 高信噪比诊断报错） |
+| **TaskGraph + Async BG Tasks** | 持久化 `FGraphEventRef` DAG 依赖图 + 异步工作线程池 + 通知队列 |
 | **Eval & Verifiers** | 自动化单元测试 + 确定性回归门禁（CI Gate） |
 
 ---
 
-## 章节进度路线（6-Lab Progressive Curriculum）
+## Phase 1：基础 Harness 微内核（Labs 01–06 · 全部完成）
 
 | 章节 | 目录 | 核心主题 | 交互可视化 | 状态 |
 | :---: | :--- | :--- | :---: | :---: |
@@ -30,6 +31,25 @@
 | **Lab 04** | [`labs/lab04_context_skills`](./labs/lab04_context_skills/README.md) | 非破坏性 Compaction（安全 Turn 边界）、Skills 三层渐进加载（省 82.9% 前缀）与外部笔记 `PLAN.md` | [`visualizer.html`](./labs/lab04_context_skills/visualizer.html) | ✅ 已完成 |
 | **Lab 05** | [`labs/lab05_cordis_plugins`](./labs/lab05_cordis_plugins/README.md) | 150 行 Cordis 风格 RAII 插件微内核、Service 级联清理、5 大接缝与 6 个可逆业务插件 | [`visualizer.html`](./labs/lab05_cordis_plugins/visualizer.html) | ✅ 已完成 |
 | **Lab 06** | [`labs/lab06_mcp_subagent`](./labs/lab06_mcp_subagent/README.md) | 原生 JSON-RPC 2.0 MCP（三原语 + RAII 回收）、Sub-agent 上下文隔离与 HarnessDev K=3 去噪门禁 | [`visualizer.html`](./labs/lab06_mcp_subagent/visualizer.html) | ✅ 已完成 |
+
+---
+
+## Phase 2：自研前沿 Harness 进阶 + 商业框架落地（Labs 07–11）
+
+### Stage 2A：前沿 Coding Harness 机制（零修改插件挂载到 Lab 05 `AgentKernel`）
+
+| 章节 | 目录 | 核心主题 | 交互可视化 | 状态 |
+| :---: | :--- | :--- | :---: | :---: |
+| **Lab 07** | [`labs/lab07_taskgraph_bg`](./labs/lab07_taskgraph_bg/README.md) | 持久化 DAG 任务图（DFS 防环 + 自动解锁）、非阻塞后台子进程、双接缝通知回流与 RAII 零孤儿清理 | [`visualizer.html`](./labs/lab07_taskgraph_bg/visualizer.html) | ✅ 已完成 |
+| **Lab 08** | `labs/lab08_worktree_lanes` | 生产级 `git worktree` 隔离执行通道（多任务目录隔离、Diff 提炼与自动回收） | — | 🚧 规划中 |
+| **Lab 09** | `labs/lab09_agent_teams` | 异步多 Agent 团队（共享 TaskBoard + JSONL Mailbox + Idle/Wake + 自主认领 + 独立 Verifier） | — | 🚧 规划中 |
+
+### Stage 2B：商业化编排框架与混合架构
+
+| 章节 | 目录 | 核心主题 | 交互可视化 | 状态 |
+| :---: | :--- | :--- | :---: | :---: |
+| **Lab 10** | `labs/lab10_langgraph_durable` | 商业级 `LangGraph`（持久化 `StateGraph` + SQLite Checkpointer + 跨进程 HITL `interrupt()/resume`） | — | 🚧 规划中 |
+| **Lab 11** | `labs/lab11_hybrid_arch` | 混合生产架构（外层 LangGraph 确定性状态机 + 内层自研 Harness/MCP）与 2026 商业框架全景选型 | — | 🚧 规划中 |
 
 ---
 
@@ -60,10 +80,12 @@ Copy-Item .env.example .env
 # 编辑 .env，填入真实的 DEEPSEEK_API_KEY
 ```
 
-### 3. 运行 Lab 01
+### 3. 运行测试与章节演示
 
 ```powershell
-uv run python labs/lab01_raw_loop/main.py
-```
+# 运行全仓库所有离线单元测试（Labs 02-07 共 18 条，零 API 消耗）
+uv run pytest -v
 
-详细原理与对照实验见 [`labs/lab01_raw_loop/README.md`](./labs/lab01_raw_loop/README.md)。
+# 运行 Lab 07 零成本离线演示
+uv run python labs/lab07_taskgraph_bg/demo_runner.py --demo-offline
+```
