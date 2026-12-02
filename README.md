@@ -41,7 +41,7 @@ Phase 1 与 Stage 2A 坚持**零第三方 Agent 框架**（不用 LangChain / Cr
 | 章节 | 目录 | 核心主题 | 交互可视化 | 状态 |
 | :---: | :--- | :--- | :---: | :---: |
 | **Lab 07** | [`labs/lab07_taskgraph_bg`](./labs/lab07_taskgraph_bg/README.md) | 持久化 DAG 任务图（DFS 防环 + 自动解锁）、非阻塞后台子进程、双接缝通知回流与 RAII 零孤儿清理 | [`visualizer.html`](./labs/lab07_taskgraph_bg/visualizer.html) | ✅ 已完成 |
-| **Lab 08** | `labs/lab08_worktree_lanes` | 生产级 `git worktree` 隔离执行通道（多任务目录隔离、Diff 提炼与自动回收） | — | 🚧 规划中 |
+| **Lab 08** | [`labs/lab08_worktree_lanes`](./labs/lab08_worktree_lanes/README.md) | 生产级 `git worktree` 隔离执行通道（并发同文件物理隔离、Diff 提炼、DAG 联动与 RAII 选择性回收） | [`visualizer.html`](./labs/lab08_worktree_lanes/visualizer.html) | ✅ 已完成 |
 | **Lab 09** | `labs/lab09_agent_teams` | 异步多 Agent 团队（共享 TaskBoard + JSONL Mailbox + Idle/Wake + 自主认领 + 独立 Verifier） | — | 🚧 规划中 |
 
 ### Stage 2B：商业化编排框架与混合架构
@@ -83,9 +83,9 @@ Copy-Item .env.example .env
 ### 3. 运行测试与章节演示
 
 ```powershell
-# 运行全仓库所有离线单元测试（Labs 02-07 共 18 条，零 API 消耗）
+# 运行全仓库所有离线单元测试（Labs 02-08 共 21 条，零 API 消耗）
 uv run pytest -v
 
-# 运行 Lab 07 零成本离线演示
-uv run python labs/lab07_taskgraph_bg/demo_runner.py --demo-offline
+# 运行 Lab 08 零成本离线演示（真实 git worktree 并发隔离 + RAII 选择性回收）
+uv run python labs/lab08_worktree_lanes/demo_runner.py --demo-offline
 ```

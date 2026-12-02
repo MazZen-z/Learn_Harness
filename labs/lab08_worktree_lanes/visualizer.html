@@ -1,0 +1,1879 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 08 · Production Git Worktree Execution Lanes</title>
+  <style>
+    /* =========================================================================
+       Design Tokens (Consistent across all Labs · Self-Contained · Zero CDN)
+       ========================================================================= */
+    :root,
+    [data-theme="dark"] {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-subtle: #11161d;
+      --border: #30363d;
+      --border-subtle: #21262d;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --code: #c9d1d9;
+      --primary: #58a6ff;
+      --primary-fg: #0d1117;
+      --success: #3fb950;
+      --warning: #d29922;
+      --error: #f85149;
+      --purple: #bc8cff;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    [data-theme="light"] {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-subtle: #f3f6f9;
+      --border: #d0d7de;
+      --border-subtle: #e5e9ef;
+      --text: #1f2328;
+      --text-muted: #59636e;
+      --code: #24292f;
+      --primary: #0969da;
+      --primary-fg: #ffffff;
+      --success: #1a7f37;
+      --warning: #9a6700;
+      --error: #cf222e;
+      --purple: #8250df;
+      --shadow: 0 1px 3px rgba(31, 35, 40, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; background-color: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .container { max-width: 1360px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+    .card { background-color: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+
+    .tint-primary { background-color: color-mix(in srgb, var(--primary) 12%, transparent); border-color: color-mix(in srgb, var(--primary) 45%, transparent); color: var(--primary); }
+    .tint-success { background-color: color-mix(in srgb, var(--success) 13%, transparent); border-color: color-mix(in srgb, var(--success) 45%, transparent); color: var(--success); }
+    .tint-warning { background-color: color-mix(in srgb, var(--warning) 14%, transparent); border-color: color-mix(in srgb, var(--warning) 48%, transparent); color: var(--warning); }
+    .tint-error   { background-color: color-mix(in srgb, var(--error) 14%, transparent);   border-color: color-mix(in srgb, var(--error) 50%, transparent);   color: var(--error); }
+    .tint-purple  { background-color: color-mix(in srgb, var(--purple) 14%, transparent);  border-color: color-mix(in srgb, var(--purple) 48%, transparent);  color: var(--purple); }
+    .tint-muted   { background-color: var(--surface-subtle); border-color: var(--border-subtle); color: var(--text-muted); }
+
+    .header-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    h2, h3 { margin: 0; font-size: 14px; font-weight: 600; }
+    .subtitle { margin: 6px 0 0; font-size: 12.5px; color: var(--text-muted); }
+
+    .badge { display: inline-flex; align-items: center; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); background-color: var(--surface-subtle); }
+    .badge-rect { display: inline-flex; align-items: center; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border-subtle); }
+
+    .util-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .lang-switch { display: inline-flex; align-items: center; background-color: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px; }
+    .lang-btn { border: none; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; }
+    .lang-btn.active { background-color: var(--primary); color: var(--primary-fg); }
+    .lang-btn:not(.active):hover { color: var(--text); }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text); cursor: pointer; transition: all 0.15s ease; white-space: nowrap; }
+    .btn:hover:not(:disabled) { border-color: var(--primary); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn-primary { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+    .btn-primary:hover:not(:disabled) { opacity: 0.92; }
+    .btn-muted { color: var(--text-muted); }
+    .btn-muted:hover:not(:disabled) { color: var(--text); }
+
+    .mode-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    .mode-pill { font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text-muted); cursor: pointer; transition: all 0.15s ease; }
+    .mode-pill:hover { color: var(--text); border-color: var(--primary); }
+    .mode-pill.active { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+
+    .playback-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    .playback-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    select.speed-select { font-size: 12px; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text); cursor: pointer; }
+    .kbd-hint { font-size: 12px; color: var(--text-muted); }
+
+    .timeline-strip { display: flex; align-items: center; gap: 6px; overflow-x: auto; margin-top: 12px; padding-bottom: 2px; }
+    .timeline-dot { flex-shrink: 0; font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); color: var(--text-muted); cursor: pointer; transition: all 0.15s ease; }
+    .timeline-dot:hover { border-color: var(--primary); color: var(--text); }
+
+    .main-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; align-items: start; }
+    .col-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    @media (max-width: 1060px) { .main-grid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 640px) { .container { padding: 10px; gap: 12px; } .card { padding: 12px; } .kbd-hint { display: none; } }
+
+    .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+
+    /* SVG */
+    .svg-wrap { width: 100%; overflow-x: auto; border-radius: 10px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); }
+    svg#arch-svg { width: 100%; min-width: 580px; height: auto; display: block; user-select: none; }
+
+    @keyframes pulseRing { 0%, 100% { opacity: 0.92; transform: scale(1); } 50% { opacity: 0.30; transform: scale(1.016); } }
+    @keyframes dashFlow { to { stroke-dashoffset: -28; } }
+    @keyframes fadeSlideIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+    .active-edge { stroke-dasharray: 7 7; animation: dashFlow 0.8s linear infinite; }
+    .node-box { cursor: pointer; }
+    .node-box:hover .node-card-rect { stroke: var(--primary); }
+    .node-pulse { transform-box: fill-box; transform-origin: center; animation: pulseRing 1.6s ease-in-out infinite; }
+    .anim-in { animation: fadeSlideIn 0.24s ease-out both; }
+
+    .inspector-box { margin-top: 10px; padding: 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); font-size: 12.5px; }
+    .inspector-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+    .inspector-desc { margin: 0; color: var(--text-muted); line-height: 1.55; }
+
+    .narration-desc { margin: 6px 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.6; }
+    .callout { margin-top: 12px; padding: 10px 12px; border-radius: 8px; border: 1px solid transparent; font-size: 12.5px; line-height: 1.55; color: var(--text); }
+    .code-box { margin-top: 12px; padding: 12px; border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); overflow-x: auto; }
+    .code-box pre { margin: 0; font-size: 12px; line-height: 1.6; color: var(--code); white-space: pre; }
+
+    /* KPIs */
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .kpi-tile { border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); padding: 8px 10px; font-size: 11.5px; }
+    .kpi-val { font-size: 14.5px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+    /* 3-Tab Right Inspector */
+    .view-tabs {
+      display: inline-flex; flex-wrap: wrap; gap: 4px; background-color: var(--surface-subtle);
+      border: 1px solid var(--border); border-radius: 8px; padding: 3px; margin-bottom: 10px;
+    }
+    .view-tab {
+      border: none; background: transparent; color: var(--text-muted); font-size: 11.5px;
+      font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;
+    }
+    .view-tab.active { background-color: var(--primary); color: var(--primary-fg); }
+
+    .view-panel {
+      border-radius: 8px; border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle); padding: 10px; max-height: 270px; overflow-y: auto; font-size: 12px;
+    }
+    .view-panel pre { margin: 0; white-space: pre-wrap; word-break: break-word; line-height: 1.55; color: var(--code); font-size: 11.5px; }
+
+    .lane-card, .dag-card {
+      display: flex; flex-direction: column; gap: 4px;
+      padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-subtle);
+      background-color: var(--surface); margin-bottom: 8px;
+    }
+    .lane-card:last-child, .dag-card:last-child { margin-bottom: 0; }
+    .row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .row-meta { font-size: 11px; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 8px; }
+    .main-banner {
+      padding: 6px 10px; border-radius: 7px; border: 1px solid color-mix(in srgb, var(--success) 40%, transparent);
+      background-color: color-mix(in srgb, var(--success) 10%, transparent);
+      font-size: 11.5px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;
+    }
+
+    .console-box { border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); padding: 12px; font-size: 12px; line-height: 1.6; max-height: 175px; overflow-y: auto; color: var(--code); }
+    .console-line { white-space: pre-wrap; word-break: break-all; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header -->
+    <header class="card">
+      <div class="header-top">
+        <div style="min-width: 0; flex: 1;">
+          <div class="title-row">
+            <h1 id="ui-title">Lab 08 · 生产级 Git Worktree 隔离执行通道</h1>
+            <span class="badge mono">labs/lab08_worktree_lanes/</span>
+          </div>
+          <p id="ui-subtitle" class="subtitle"></p>
+        </div>
+
+        <div class="util-controls">
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button id="lang-zh" class="lang-btn active" data-lang="zh">中文</button>
+            <button id="lang-en" class="lang-btn" data-lang="en">EN</button>
+          </div>
+          <button id="btn-theme" class="btn btn-muted" title="Toggle Dark/Light Theme">
+            <span id="theme-icon">☀</span>
+            <span id="ui-theme-label">浅色</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 Modes -->
+      <div class="mode-bar" role="tablist" aria-label="Walkthrough Modes">
+        <button class="mode-pill active" data-mode="parallel_iso" id="tab-parallel_iso"></button>
+        <button class="mode-pill" data-mode="control_exec" id="tab-control_exec"></button>
+        <button class="mode-pill" data-mode="diff_promote" id="tab-diff_promote"></button>
+        <button class="mode-pill" data-mode="raii_selective" id="tab-raii_selective"></button>
+      </div>
+
+      <!-- Playback Bar -->
+      <div class="playback-bar">
+        <div class="playback-group">
+          <button id="btn-play" class="btn btn-primary">
+            <svg id="icon-play" width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.8v10.4L13 8 4 2.8z"/></svg>
+            <svg id="icon-pause" width="13" height="13" viewBox="0 0 16 16" fill="currentColor" class="hidden"><path d="M3.5 2.5h3v11h-3v-11zm6 0h3v11h-3v-11z"/></svg>
+            <span id="ui-play-label">自动播放</span>
+          </button>
+          <button id="btn-prev" class="btn"></button>
+          <button id="btn-next" class="btn"></button>
+          <button id="btn-reset" class="btn btn-muted"></button>
+        </div>
+
+        <div class="playback-group">
+          <span id="ui-kbd-hint" class="kbd-hint"></span>
+          <label class="kbd-hint" for="speed-select" id="ui-speed-label"></label>
+          <select id="speed-select" class="speed-select mono">
+            <option value="4400" id="opt-slow"></option>
+            <option value="2900" id="opt-med" selected></option>
+            <option value="1700" id="opt-fast"></option>
+          </select>
+          <span id="step-counter" class="badge-rect mono tint-muted">Step 1 / 4</span>
+        </div>
+      </div>
+
+      <div id="timeline-dots" class="timeline-strip"></div>
+    </header>
+
+    <!-- Main Grid -->
+    <div class="main-grid">
+
+      <!-- Left Column: Zero-Crossing SVG Architecture + Narration & Code -->
+      <div class="col-stack">
+        <section class="card">
+          <div class="section-head">
+            <div class="title-row">
+              <span id="turn-badge" class="badge-rect mono tint-primary">STEP</span>
+              <h2 id="stage-title"></h2>
+            </div>
+            <span id="ui-click-hint" style="font-size: 12px; color: var(--text-muted);"></span>
+          </div>
+
+          <div class="svg-wrap">
+            <svg id="arch-svg" viewBox="0 0 768 380" role="img" aria-label="Lab 08 Git Worktree Execution Lanes Architecture">
+              <defs>
+                <marker id="arrow-idle" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--text-muted)" opacity="0.45"></path>
+                </marker>
+                <marker id="arrow-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--primary)"></path>
+                </marker>
+                <marker id="arrow-success" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--success)"></path>
+                </marker>
+                <marker id="arrow-warning" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--warning)"></path>
+                </marker>
+                <marker id="arrow-error" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--error)"></path>
+                </marker>
+                <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--purple)"></path>
+                </marker>
+              </defs>
+
+              <!-- Zones -->
+              <rect x="12" y="10" width="472" height="358" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-host" x="24" y="28" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="524" y="10" width="232" height="110" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-main" x="536" y="27" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="524" y="128" width="232" height="240" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-lanes" x="536" y="145" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <!-- Zero-Crossing Edges -->
+              <g id="edges-layer" fill="none" stroke-width="2" stroke-linecap="round">
+                <path id="edge-kernel_to_dag"  d="M 115 130 C 115 74, 185 74, 264 74" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-dag_to_kernel"  d="M 268 102 C 200 102, 155 110, 155 130" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-wt_inject_dag"  d="M 345 144 L 345 128" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-dag_to_wt"      d="M 385 126 L 385 144" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-kernel_to_wt"   d="M 206 176 L 264 176" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-wt_to_kernel"   d="M 268 204 L 210 204" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-wt_to_audit"    d="M 365 232 L 365 252" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-wt_to_main"     d="M 462 162 C 500 162, 500 73, 534 73" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-wt_to_lane_a"   d="M 462 190 L 534 190" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-lane_a_to_wt"   d="M 538 214 L 466 214" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-wt_to_lane_b"   d="M 462 224 C 500 224, 500 306, 534 306" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+              </g>
+
+              <!-- Node 1: Lab 05 AgentKernel -->
+              <g id="node-kernel" class="node-box" data-node="kernel">
+                <rect id="ring-kernel" x="20" y="128" width="190" height="124" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="24" y="132" width="182" height="116" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="36" y="156" font-size="13" font-weight="700" fill="var(--text)">AgentKernel</text>
+                <text x="36" y="175" font-size="11.5" class="mono" fill="var(--code)">Lab 05 loop.py (0 edits)</text>
+                <text id="svg-sub-kernel" x="36" y="198" font-size="11.5" fill="var(--text-muted)"></text>
+                <text id="kernel-status-text" x="36" y="228" font-size="11" class="mono" fill="var(--text-muted)">RAII + Service Graph</text>
+              </g>
+
+              <!-- Node 2: Lab 07 TaskGraph (Control Plane) -->
+              <g id="node-dag_plugin" class="node-box" data-node="dag_plugin">
+                <rect id="ring-dag_plugin" x="264" y="36" width="202" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="40" width="194" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="280" y="63" font-size="13" font-weight="700" fill="var(--text)">Lab 07 TaskGraph</text>
+                <text x="280" y="82" font-size="11.5" class="mono" fill="var(--code)">Control Plane · DAG</text>
+                <text id="dag-plugin-status" x="280" y="105" font-size="11.5" class="mono" fill="var(--text-muted)">T1,T2 READY · T3 BLK</text>
+              </g>
+
+              <!-- Node 3: Lab 08 Worktree Plugin (Execution Plane) -->
+              <g id="node-wt_plugin" class="node-box" data-node="wt_plugin">
+                <rect id="ring-wt_plugin" x="264" y="144" width="202" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="148" width="194" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="280" y="171" font-size="13" font-weight="700" fill="var(--text)">Worktree Plugin</text>
+                <text x="280" y="190" font-size="11.5" class="mono" fill="var(--code)">7 ACI Tools · RAII</text>
+                <text id="wt-plugin-status" x="280" y="213" font-size="11.5" class="mono" fill="var(--text-muted)">inject(task_graph)</text>
+              </g>
+
+              <!-- Node 4: Index & Audit Log -->
+              <g id="node-audit" class="node-box" data-node="audit">
+                <rect id="ring-audit" x="264" y="252" width="202" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="256" width="194" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="280" y="279" font-size="13" font-weight="700" fill="var(--text)">Registry &amp; Audit</text>
+                <text x="280" y="298" font-size="11.5" class="mono" fill="var(--code)">index.json · events.jsonl</text>
+                <text id="audit-status" x="280" y="321" font-size="11.5" class="mono" fill="var(--text-muted)">0 events logged</text>
+              </g>
+
+              <!-- Node 5: Main Git Repo -->
+              <g id="node-main_repo" class="node-box" data-node="main_repo">
+                <rect id="ring-main_repo" x="534" y="32" width="212" height="82" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="36" width="204" height="74" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="550" y="58" font-size="12.5" font-weight="700" fill="var(--text)">Main Repo (branch: main)</text>
+                <text x="550" y="76" font-size="11" class="mono" fill="var(--code)">.git/info/exclude</text>
+                <text id="main-repo-status" x="550" y="96" font-size="11.5" class="mono" fill="var(--success)">git status: CLEAN ✓</text>
+              </g>
+
+              <!-- Node 6: Lane 1 (fix-tax) -->
+              <g id="node-lane_a" class="node-box" data-node="lane_a">
+                <rect id="ring-lane_a" x="534" y="152" width="212" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="156" width="204" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="550" y="178" font-size="12.5" font-weight="700" fill="var(--text)">Lane 1: fix-tax</text>
+                <text x="550" y="197" font-size="11" class="mono" fill="var(--code)">.worktrees/fix-tax/</text>
+                <text id="lane-a-status" x="550" y="221" font-size="11.5" class="mono" fill="var(--text-muted)">Not Created</text>
+              </g>
+
+              <!-- Node 7: Lane 2 (exp-promo / abandoned-wip) -->
+              <g id="node-lane_b" class="node-box" data-node="lane_b">
+                <rect id="ring-lane_b" x="534" y="260" width="212" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="264" width="204" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text id="lane-b-title" x="550" y="286" font-size="12.5" font-weight="700" fill="var(--text)">Lane 2: exp-promo</text>
+                <text id="lane-b-path" x="550" y="305" font-size="11" class="mono" fill="var(--code)">.worktrees/exp-promo/</text>
+                <text id="lane-b-status" x="550" y="329" font-size="11.5" class="mono" fill="var(--text-muted)">Not Created</text>
+              </g>
+
+              <!-- Animated Data Packet -->
+              <g id="packet-group" opacity="0">
+                <circle id="packet-halo" cx="0" cy="0" r="11" fill="var(--primary)" opacity="0.22"/>
+                <circle id="packet-dot" cx="0" cy="0" r="5.5" fill="var(--primary)"/>
+                <g id="packet-tag">
+                  <rect id="packet-tag-bg" x="-72" y="-14" width="144" height="22" rx="6" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.2"/>
+                  <text id="packet-tag-text" x="0" y="1" text-anchor="middle" font-size="11" class="mono" font-weight="600" fill="var(--text)">git</text>
+                </g>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Module Inspector Drawer -->
+          <div id="node-inspector" class="inspector-box hidden anim-in">
+            <div class="inspector-head">
+              <strong id="ni-title"></strong>
+              <button id="ni-close" class="btn btn-muted" style="padding: 2px 8px;"></button>
+            </div>
+            <p id="ni-desc" class="inspector-desc"></p>
+          </div>
+        </section>
+
+        <!-- Narration & Source Code -->
+        <section class="card">
+          <div class="section-head" style="align-items: flex-start; margin-bottom: 0;">
+            <div style="min-width: 0; flex: 1;">
+              <h3 id="step-heading"></h3>
+              <p id="step-desc" class="narration-desc"></p>
+            </div>
+            <span id="step-lines" class="badge-rect mono tint-muted" style="flex-shrink: 0;"></span>
+          </div>
+
+          <div id="step-callout" class="callout hidden"></div>
+
+          <div class="code-box">
+            <pre id="step-code" class="mono"></pre>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: KPIs + 3-Tab Inspector + Console -->
+      <div class="col-stack">
+
+        <!-- Panel 1: Live KPIs -->
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-kpi-title"></h2>
+            <span id="kpi-badge" class="badge-rect mono tint-primary">LIVE</span>
+          </div>
+          <div class="kpi-grid mono">
+            <div class="kpi-tile"><div id="kpi-l1" style="color:var(--text-muted);">Metric 1</div><div id="kpi-v1" class="kpi-val">—</div></div>
+            <div class="kpi-tile"><div id="kpi-l2" style="color:var(--text-muted);">Metric 2</div><div id="kpi-v2" class="kpi-val">—</div></div>
+            <div class="kpi-tile"><div id="kpi-l3" style="color:var(--text-muted);">Metric 3</div><div id="kpi-v3" class="kpi-val">—</div></div>
+          </div>
+        </section>
+
+        <!-- Panel 2: 3-Tab Live Inspector -->
+        <section class="card">
+          <div class="section-head" style="margin-bottom: 8px;">
+            <h2 id="ui-insp-title"></h2>
+          </div>
+
+          <div class="view-tabs" role="tablist">
+            <button class="view-tab active" data-vtab="lanes" id="vtab-lanes"></button>
+            <button class="view-tab" data-vtab="dag" id="vtab-dag"></button>
+            <button class="view-tab" data-vtab="diff" id="vtab-diff"></button>
+          </div>
+
+          <div id="panel-lanes" class="view-panel"></div>
+          <div id="panel-dag" class="view-panel hidden"></div>
+          <div id="panel-diff" class="view-panel hidden"><pre id="diff-pre" class="mono"></pre></div>
+        </section>
+
+        <!-- Panel 3: Execution Console -->
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-console-title"></h2>
+            <span class="badge mono">demo_runner.py</span>
+          </div>
+          <div id="console-box" class="console-box mono"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const I18N = {
+        zh: {
+          title: "Lab 08 · 生产级 Git Worktree 隔离执行通道",
+          subtitle: "Phase 2A 第二章：控制面（Lab 07 DAG）× 执行面（git worktree 物理隔离）—— 双通道并发修改同一文件零冲突、主工作区 100% 干净、独立 Diff 提炼与 RAII 选择性回收",
+          themeLight: "浅色",
+          themeDark: "深色",
+          play: "自动播放",
+          pause: "暂停播放",
+          prev: "← 上一步",
+          next: "下一步 →",
+          reset: "重置",
+          kbdHint: "快捷键：← / → 单步 · Space 播放",
+          speedLabel: "速度",
+          slow: "慢速",
+          med: "中速",
+          fast: "快速",
+          clickHint: "点击架构图任意模块查看源码职责",
+          close: "关闭",
+          kpiTitle: "实时通道与隔离遥测",
+          inspTitle: "Worktree 通道表 · 绑定 DAG · Diff / 审计日志",
+          consoleTitle: "运行日志控制台",
+          vtabLanes: "Worktree 通道",
+          vtabDag: "绑定 DAG 看板",
+          vtabDiff: "Diff / 审计日志",
+          zoneHost: "宿主进程 · Lab 05 AgentKernel（loop.py 零改动）",
+          zoneMain: "主仓库 · 共享 .git 对象库",
+          zoneLanes: "物理隔离工作树（.worktrees/）",
+          subKernel: "Cordis 空间依赖 + RAII 栈",
+          modes: {
+            parallel_iso: "1. 并行改同一文件零冲突",
+            control_exec: "2. DAG × Worktree 联动",
+            diff_promote: "3. Diff 提炼：Keep vs Remove",
+            raii_selective: "4. RAII 选择性回收"
+          }
+        },
+        en: {
+          title: "Lab 08 · Production Git Worktree Execution Lanes",
+          subtitle: "Phase 2A Lab 2: Control Plane (Lab 07 DAG) × Execution Plane (git worktree) — Parallel same-file edits with zero conflict, 100% clean main tree, clean diff extraction & RAII selective teardown",
+          themeLight: "Light",
+          themeDark: "Dark",
+          play: "Auto Play",
+          pause: "Pause",
+          prev: "← Prev",
+          next: "Next →",
+          reset: "Reset",
+          kbdHint: "Keys: ← / → Step · Space Play",
+          speedLabel: "Speed",
+          slow: "Slow",
+          med: "Med",
+          fast: "Fast",
+          clickHint: "Click any module node to inspect its source role",
+          close: "Close",
+          kpiTitle: "Live Lane & Isolation Telemetry",
+          inspTitle: "Worktree Lanes · Bound DAG · Diff / Audit Log",
+          consoleTitle: "Execution Console",
+          vtabLanes: "Worktree Lanes",
+          vtabDag: "Bound DAG Board",
+          vtabDiff: "Diff / Audit Log",
+          zoneHost: "Host Process · Lab 05 AgentKernel (0 loop.py edits)",
+          zoneMain: "Main Repo · Shared .git Objects",
+          zoneLanes: "Isolated Worktrees (.worktrees/)",
+          subKernel: "Cordis Spatial DI + RAII Stack",
+          modes: {
+            parallel_iso: "1. Parallel Same-File Isolation",
+            control_exec: "2. Control × Execution Binding",
+            diff_promote: "3. Diff: Keep vs Discard",
+            raii_selective: "4. RAII Selective Teardown"
+          }
+        }
+      };
+
+      const NODE_INFO = {
+        kernel: {
+          zh: { title: "Lab 05 AgentKernel（loop.py 0 行改动）", desc: "继续零修改复用 Lab 05 微内核。同时挂载 Lab 07 task_graph 与 Lab 08 worktree_lanes 两个插件，由内核自动维护空间服务依赖图与 LIFO 析构栈。" },
+          en: { title: "Lab 05 AgentKernel (0 loop.py edits)", desc: "Reuses Lab 05's microkernel unchanged. Mounts both Lab 07 task_graph and Lab 08 worktree_lanes while managing service dependency edges and LIFO teardown." }
+        },
+        dag_plugin: {
+          zh: { title: "Lab 07 TaskGraph（控制面 · task_graph_store）", desc: "管“做什么”与“依赖顺序”。通过 scope.provide('task_graph_store') 暴露 DAG 服务，拦截未解锁任务的越级认领并在任务完成时自动解锁下游节点。" },
+          en: { title: "Lab 07 TaskGraph (Control Plane · task_graph_store)", desc: "Owns WHAT runs and dependency ordering. Provides 'task_graph_store' so Lab 08 inherits TASK_BLOCKED guards and automatic downstream unlock." }
+        },
+        wt_plugin: {
+          zh: { title: "Lab 08 Worktree Plugin (worktree_plugin.py:L33-L271)", desc: "管“在哪隔离执行”。自动 scope.inject('task_graph_store')，注册 7 个防呆 ACI 工具（lane_create/list/write/read/run/diff/close），并绑定 RAII 选择性清理效应。" },
+          en: { title: "Lab 08 Worktree Plugin (worktree_plugin.py:L33-L271)", desc: "Owns WHERE code runs safely. Auto-injects 'task_graph_store', registers 7 Poka-Yoke ACI tools, and binds the RAII selective cleanup effect." }
+        },
+        audit: {
+          zh: { title: "状态索引与审计日志 (worktree_manager.py:L69-L70, L139-L171)", desc: "双落盘机制：.worktrees/index.json 保存最新通道快照支持进程重启恢复，.worktrees/events.jsonl 追加记录每次创建/执行/Diff/提交/保留/删除事件。" },
+          en: { title: "Registry & Audit Log (worktree_manager.py:L69-L70, L139-L171)", desc: "Dual persistence: .worktrees/index.json recovers lane state across restarts; .worktrees/events.jsonl appends every lifecycle transition." }
+        },
+        main_repo: {
+          zh: { title: "主仓库 & .git/info/exclude (worktree_manager.py:L117-L135)", desc: "自动将 .worktrees/ 写入本地 .git/info/exclude 而非受控的 .gitignore。所有并行修改全部在独立 worktree 中进行，主分支与主目录始终保持 100% 干净。" },
+          en: { title: "Main Repo & .git/info/exclude (worktree_manager.py:L117-L135)", desc: "Writes .worktrees/ into local .git/info/exclude without dirtying tracked .gitignore. Main branch and workspace stay 100% clean throughout parallel runs." }
+        },
+        lane_a: {
+          zh: { title: "隔离通道 1：fix-tax（分支 lane/fix-tax）", desc: "通过 git worktree add -b lane/fix-tax .worktrees/fix-tax HEAD 创建。独立目录执行测试（强制 PYTHONDONTWRITEBYTECODE=1 杜绝 .pyc 噪声），最终晋级 KEPT 并保留隔离提交。" },
+          en: { title: "Isolated Lane 1: fix-tax (branch lane/fix-tax)", desc: "Created via git worktree add -b lane/fix-tax. Runs tests with PYTHONDONTWRITEBYTECODE=1 (zero .pyc noise), commits cleanly, and survives RAII teardown as KEPT." }
+        },
+        lane_b: {
+          zh: { title: "隔离通道 2：exp-promo / abandoned-wip", desc: "可与通道 1 同时修改同一份 pricing.py 而互不干扰；探索失败可直接 remove_lane() 彻底删除目录与分支，或由 RAII 卸载自动清理未保留的临时通道。" },
+          en: { title: "Isolated Lane 2: exp-promo / abandoned-wip", desc: "Concurrently edits the exact same pricing.py without conflict. Failed experiments discard cleanly via remove_lane(), and abandoned active lanes auto-clean on RAII teardown." }
+        }
+      };
+
+      const COLOR_VAR = {
+        primary: "var(--primary)",
+        success: "var(--success)",
+        warning: "var(--warning)",
+        error: "var(--error)",
+        purple: "var(--purple)",
+        muted: "var(--border)"
+      };
+
+      const SCENARIOS = {
+        parallel_iso: {
+          focusTab: "lanes",
+          steps: [
+            {
+              turn: "ISO 1",
+              color: "primary",
+              edge: "edge-wt_to_main",
+              packet: ".git/info/exclude",
+              activeNodes: ["wt_plugin", "main_repo", "audit"],
+              laneBName: "Lane 2: exp-promo",
+              laneBPath: ".worktrees/exp-promo/",
+              statuses: {
+                kernel: "Mounted worktree_lanes",
+                dag_plugin: "T1,T2 READY · T3 BLK",
+                wt_plugin: "7 ACI Tools Ready",
+                audit: "index.json initialized",
+                main_repo: "git status: CLEAN ✓",
+                lane_a: "Not Created",
+                lane_b: "Not Created"
+              },
+              kpis: [
+                { l: { zh: "主工作区状态", en: "Main git status" }, v: "CLEAN ✓", c: "success" },
+                { l: { zh: "活跃通道数", en: "Active Lanes" }, v: "0", c: "muted" },
+                { l: { zh: ".gitignore 污染", en: ".gitignore Dirty" }, v: "None ✓", c: "success" }
+              ],
+              title: { zh: "初始化 WorktreeLaneManager：写 .git/info/exclude 零污染主仓库", en: "Initialize WorktreeLaneManager: Local .git/info/exclude Zero Pollution" },
+              desc: {
+                zh: "初始化管理器时，先用 git rev-parse --show-toplevel 锁定仓库根，再把 .worktrees/ 自动写入仓库本地的 .git/info/exclude——主仓库 git status 保持 100% 干净，且绝不脏改受版本控制的 .gitignore！",
+                en: "Initialization verifies the Git toplevel and registers .worktrees/ in local .git/info/exclude — keeping main git status 100% clean without ever modifying tracked .gitignore!"
+              },
+              callout: {
+                tone: "primary",
+                zh: "工程细节：共享同一底层 .git 对象库，创建独立工作树几乎零磁盘拷贝开销，类比 Perforce 多 Workspace 并行开发。",
+                en: "Engineering detail: all worktrees share a single .git object database (near-zero disk duplication, analogous to Perforce parallel workspaces)."
+              },
+              lines: "worktree_manager.py:L65-L78, L117-L135",
+              code: `mgr = WorktreeLaneManager(repo_dir)
+# Automatically writes ".worktrees/" into <git-common-dir>/info/exclude
+# Creates .worktrees/index.json & .worktrees/events.jsonl
+assert mgr.main_repo_status_short() == ""  # 100% clean!`,
+              mainClean: "git status --short: '' (100% CLEAN)",
+              lanes: [],
+              dag: [
+                { id: "T1", title: "Fix tax bug in pricing.py", state: "READY", owner: "-" },
+                { id: "T2", title: "Try 20% promo in pricing.py", state: "READY", owner: "-" },
+                { id: "T3", title: "Final release check", state: "BLOCKED", owner: "-" }
+              ],
+              diffText: `# .git/info/exclude (local only, tracked .gitignore untouched!)
+.worktrees/
+
+# git worktree list --porcelain
+worktree /tmp/lab08_demo/sandbox_repo   [branch refs/heads/main]`,
+              logs: [
+                "[init]  WorktreeLaneManager validated git toplevel",
+                "[git]   appended '.worktrees/' to .git/info/exclude",
+                "[check] main repo git status --short == '' ✓"
+              ]
+            },
+            {
+              turn: "ISO 2",
+              color: "primary",
+              edge: "edge-wt_to_lane_a",
+              packet: "git worktree add -b",
+              activeNodes: ["wt_plugin", "lane_a", "lane_b"],
+              laneBName: "Lane 2: exp-promo",
+              laneBPath: ".worktrees/exp-promo/",
+              statuses: {
+                kernel: "2 Lanes Active",
+                dag_plugin: "T1,T2 RUNNING",
+                wt_plugin: "Name & Path Jailed ✓",
+                audit: "2 lane.created logged",
+                main_repo: "git status: CLEAN ✓",
+                lane_a: "ACTIVE · lane/fix-tax",
+                lane_b: "ACTIVE · lane/exp-promo"
+              },
+              kpis: [
+                { l: { zh: "主工作区状态", en: "Main git status" }, v: "CLEAN ✓", c: "success" },
+                { l: { zh: "活跃通道数", en: "Active Lanes" }, v: "2 (Isolated)", c: "primary" },
+                { l: { zh: "越界路径拦截", en: "Path Escape Guard" }, v: "Armed ✓", c: "success" }
+              ],
+              title: { zh: "开辟双并行隔离通道 + 名称白名单与路径越狱守卫", en: "Spawn Two Parallel Worktrees + Name & Path-Jail Guards" },
+              desc: {
+                zh: "通过 git worktree add -b lane/<name> 同时拉起 fix-tax 和 exp-promo 两个独立目录与分支。内置正则白名单拦截 '../escape'，并用 Path.is_relative_to() 封死任何跨出工作树的读写。",
+                en: "Runs git worktree add -b lane/<name> to spin up fix-tax and exp-promo with independent checkouts and branches. Regex validation rejects '../escape' and Path.is_relative_to() enforces a strict filesystem jail."
+              },
+              callout: {
+                tone: "warning",
+                zh: "ACI 防呆：非法通道名直接抛 INVALID_LANE_NAME，越界写入直接抛 PATH_ESCAPE_BLOCKED，绝不触碰主工作区。",
+                en: "Poka-Yoke ACI: unsafe lane names raise INVALID_LANE_NAME and escape attempts raise PATH_ESCAPE_BLOCKED before touching disk."
+              },
+              lines: "worktree_manager.py:L176-L249",
+              code: `mgr.create_lane("../escape")      # -> ValueError: INVALID_LANE_NAME
+mgr.create_lane("fix-tax", task_id="T1")    # -> .worktrees/fix-tax/   (branch lane/fix-tax)
+mgr.create_lane("exp-promo", task_id="T2")  # -> .worktrees/exp-promo/ (branch lane/exp-promo)`,
+              mainClean: "git status --short: '' (100% CLEAN)",
+              lanes: [
+                { name: "fix-tax", branch: "lane/fix-tax", task: "T1", status: "ACTIVE", sha: "-", note: "Isolated checkout created" },
+                { name: "exp-promo", branch: "lane/exp-promo", task: "T2", status: "ACTIVE", sha: "-", note: "Isolated checkout created" }
+              ],
+              dag: [
+                { id: "T1", title: "Fix tax bug in pricing.py", state: "RUNNING", owner: "lane:fix-tax" },
+                { id: "T2", title: "Try 20% promo in pricing.py", state: "RUNNING", owner: "lane:exp-promo" },
+                { id: "T3", title: "Final release check", state: "BLOCKED", owner: "-" }
+              ],
+              diffText: `$ git worktree list
+/sandbox_repo                     [main]
+/sandbox_repo/.worktrees/fix-tax   [lane/fix-tax]
+/sandbox_repo/.worktrees/exp-promo [lane/exp-promo]`,
+              logs: [
+                "[guard] create_lane('../escape') -> INVALID_LANE_NAME (blocked)",
+                "[git]   worktree add -b lane/fix-tax .worktrees/fix-tax HEAD",
+                "[git]   worktree add -b lane/exp-promo .worktrees/exp-promo HEAD"
+              ]
+            },
+            {
+              turn: "ISO 3",
+              color: "purple",
+              edge: "edge-wt_to_lane_b",
+              packet: "Write SAME pricing.py!",
+              activeNodes: ["wt_plugin", "lane_a", "lane_b"],
+              laneBName: "Lane 2: exp-promo",
+              laneBPath: ".worktrees/exp-promo/",
+              statuses: {
+                kernel: "Parallel Edits Live",
+                dag_plugin: "T1,T2 RUNNING",
+                wt_plugin: "PYTHONDONTWRITEBYTECODE=1",
+                audit: "2 lane.exec logged",
+                main_repo: "git status: CLEAN ✓",
+                lane_a: "pricing.py -> 110.0 ✓",
+                lane_b: "pricing.py -> 88.0 ✓"
+              },
+              kpis: [
+                { l: { zh: "Lane 1 实测结果", en: "Lane 1 Result" }, v: "110.0 (+10%)", c: "success" },
+                { l: { zh: "Lane 2 实测结果", en: "Lane 2 Result" }, v: "88.0 (Promo)", c: "purple" },
+                { l: { zh: ".pyc 污染", en: ".pyc Noise" }, v: "0 files ✓", c: "success" }
+              ],
+              title: { zh: "双通道同时改写同一份 pricing.py 并各自实跑测试", en: "Both Lanes Concurrently Edit & Test the Exact Same pricing.py" },
+              desc: {
+                zh: "通道 1 将 pricing.py 改为加税公式（测得 110.0），通道 2 同时把同一份 pricing.py 改为 8 折促销实验（测得 88.0）！run_in_lane() 自动注入 PYTHONDONTWRITEBYTECODE=1，彻底杜绝 __pycache__/*.pyc 污染 git diff。",
+                en: "Lane 1 fixes pricing.py to add tax (outputs 110.0) while Lane 2 concurrently turns the exact same file into a 20% promo experiment (outputs 88.0). run_in_lane() injects PYTHONDONTWRITEBYTECODE=1 so zero .pyc files ever dirty diffs."
+              },
+              callout: {
+                tone: "purple",
+                zh: "真实踩坑修复：如果没有 PYTHONDONTWRITEBYTECODE=1，在隔离工作树里跑 python 测试会产生 __pycache__/*.pyc 混进 changed_files 和隔离 commit！",
+                en: "Real-world polish: without PYTHONDONTWRITEBYTECODE=1, running Python tests inside a clean worktree leaks __pycache__/*.pyc into changed_files and commits!"
+              },
+              lines: "worktree_manager.py:L251-L301 · demo_runner.py:L88-L108",
+              code: `# Both lanes mutate pricing.py simultaneously in isolated worktrees:
+kernel.dispatch_tool("lane_write_file", '{"lane":"fix-tax",  "rel_path":"pricing.py", ...}')
+kernel.dispatch_tool("lane_write_file", '{"lane":"exp-promo","rel_path":"pricing.py", ...}')
+
+# run_in_lane sets env["PYTHONDONTWRITEBYTECODE"] = "1":
+# fix-tax   -> pricing.total_price(100, 0.1) == 110.0
+# exp-promo -> pricing.total_price(100, 0.1) == 88.0`,
+              mainClean: "git status --short: '' (100% CLEAN · original 90.0 untouched!)",
+              lanes: [
+                { name: "fix-tax", branch: "lane/fix-tax", task: "T1", status: "ACTIVE", sha: "-", note: "pricing.py edited -> test output 110.0" },
+                { name: "exp-promo", branch: "lane/exp-promo", task: "T2", status: "ACTIVE", sha: "-", note: "pricing.py edited -> test output 88.0" }
+              ],
+              dag: [
+                { id: "T1", title: "Fix tax bug in pricing.py", state: "RUNNING", owner: "lane:fix-tax" },
+                { id: "T2", title: "Try 20% promo in pricing.py", state: "RUNNING", owner: "lane:exp-promo" },
+                { id: "T3", title: "Final release check", state: "BLOCKED", owner: "-" }
+              ],
+              diffText: `Lane 1 (fix-tax)   pricing.py: return round(subtotal * (1.0 + tax_rate), 2)       => 110.0
+Lane 2 (exp-promo) pricing.py: return round(subtotal * 0.8 * (1.0 + tax_rate), 2) =>  88.0
+Main   (main)      pricing.py: return round(subtotal * (1.0 - tax_rate), 2)       =>  90.0 (UNTOUCHED)`,
+              logs: [
+                "[exec]  lane=fix-tax   rc=0 -> fix-tax: 110.0",
+                "[exec]  lane=exp-promo rc=0 -> exp-promo: 88.0",
+                "[env]   PYTHONDONTWRITEBYTECODE=1 -> 0 .pyc files created ✓"
+              ]
+            },
+            {
+              turn: "ISO 4",
+              color: "success",
+              edge: "edge-wt_to_main",
+              packet: "Main Tree 100% Clean ✓",
+              activeNodes: ["main_repo", "lane_a", "lane_b"],
+              laneBName: "Lane 2: exp-promo",
+              laneBPath: ".worktrees/exp-promo/",
+              statuses: {
+                kernel: "Isolation Verified ✓",
+                dag_plugin: "T1,T2 RUNNING",
+                wt_plugin: "Zero Cross-Talk ✓",
+                audit: "Events Persisted ✓",
+                main_repo: "100% UNTOUCHED ✓",
+                lane_a: "110.0 · Isolated",
+                lane_b: "88.0 · Isolated"
+              },
+              kpis: [
+                { l: { zh: "主工作区污染", en: "Main Contamination" }, v: "0 bytes ✓", c: "success" },
+                { l: { zh: "同文件冲突", en: "File Conflicts" }, v: "0 ✓", c: "success" },
+                { l: { zh: "独立版本并存", en: "Live Variants" }, v: "3 (Main+2)", c: "primary" }
+              ],
+              title: { zh: "三份 pricing.py 和平共存：主工作区纹丝不动", en: "Three Versions Coexist Safely: Main Workspace 100% Untouched" },
+              desc: {
+                zh: "此时磁盘上同时存在 3 份完全独立的 pricing.py：main 保持原始状态且 git status 为空，fix-tax 是待晋级修复，exp-promo 是探索分支。彻底解除了并行多任务的写文件冲突难题！",
+                en: "Three independent versions of pricing.py coexist cleanly on disk while main's git status remains empty — eliminating parallel workspace contention for good."
+              },
+              callout: {
+                tone: "success",
+                zh: "对标 UE5 / 大型 C++ 项目：Agent 可以在后台 Worktree 尝试激进重构或修复，工程师的主工作区和 IDE 索引完全不被打断！",
+                en: "UE5 / Large C++ payoff: Agents iterate aggressively in isolated worktrees while the developer's main checkout & IDE stay completely undisturbed."
+              },
+              lines: "tests/test_lab08_core.py:L45-L62",
+              code: `assert mgr.main_repo_status_short() == ""
+assert "BUG: subtracts tax" in (repo / "pricing.py").read_text()
+# Main repo untouched; fix-tax (110.0) & exp-promo (88.0) run side by side!`,
+              mainClean: "git status --short: '' (100% CLEAN)",
+              lanes: [
+                { name: "fix-tax", branch: "lane/fix-tax", task: "T1", status: "ACTIVE", sha: "-", note: "Ready for diff & keep" },
+                { name: "exp-promo", branch: "lane/exp-promo", task: "T2", status: "ACTIVE", sha: "-", note: "Ready to evaluate/discard" }
+              ],
+              dag: [
+                { id: "T1", title: "Fix tax bug in pricing.py", state: "RUNNING", owner: "lane:fix-tax" },
+                { id: "T2", title: "Try 20% promo in pricing.py", state: "RUNNING", owner: "lane:exp-promo" },
+                { id: "T3", title: "Final release check", state: "BLOCKED", owner: "-" }
+              ],
+              diffText: `Isolation Proof:
+  main      git status --short == ""
+  fix-tax   changed_files      == ["pricing.py"] (110.0)
+  exp-promo changed_files      == ["pricing.py"] (88.0)`,
+              logs: [
+                "[check] main repo git status --short == '' ✓",
+                "[check] original pricing.py on main untouched ✓"
+              ]
+            }
+          ]
+        },
+
+        control_exec: {
+          focusTab: "dag",
+          steps: [
+            {
+              turn: "BIND 1",
+              color: "primary",
+              edge: "edge-wt_inject_dag",
+              packet: "scope.inject(task_graph)",
+              activeNodes: ["kernel", "dag_plugin", "wt_plugin"],
+              laneBName: "Lane 2: exp-promo",
+              laneBPath: ".worktrees/exp-promo/",
+              statuses: {
+                kernel: "2 Plugins Composed",
+                dag_plugin: "Service Provided ✓",
+                wt_plugin: "Injected DAG Store ✓",
+                audit: "Ready",
+                main_repo: "git status: CLEAN ✓",
+                lane_a: "Standby",
+                lane_b: "Standby"
+              },
+              kpis: [
+                { l: { zh: "Cordis 空间注入", en: "Spatial Injection" }, v: "task_graph ✓", c: "primary" },
+                { l: { zh: "控制面 / 执行面", en: "Planes" }, v: "Decoupled ✓", c: "success" },
+                { l: { zh: "loop.py 改动", en: "loop.py Edits" }, v: "0 lines ✓", c: "success" }
+              ],
+              title: { zh: "Cordis 空间可组合：自动注入 Lab 07 task_graph_store 服务", en: "Cordis Spatial Composability: Auto-Inject Lab 07 task_graph_store" },
+              desc: {
+                zh: "挂载 Lab 08 worktree_lanes 插件时，它检测内核是否已注册 'task_graph_store' 服务；若存在则通过 scope.inject() 自动建立活绑定与级联依赖边，实现控制面（DAG）与执行面（Worktree）的松耦合联动！",
+                en: "On mount, worktree_lanes detects 'task_graph_store' on AgentKernel and calls scope.inject(), establishing a live Control-Plane × Execution-Plane binding with automatic cascade safety."
+              },
+              callout: {
+                tone: "primary",
+                zh: "优雅解耦：单独挂载 Lab 08 时无强制依赖；与 Lab 07 同时挂载时自动解锁全套任务绑定、阻塞守卫与自动解锁能力。",
+                en: "Zero hard coupling: Lab 08 works standalone, and automatically upgrades with DAG guards & auto-unlock whenever Lab 07 is mounted."
+              },
+              lines: "worktree_plugin.py:L39-L46",
+              code: `scope.provide("worktree_manager", manager)
+task_store: TaskGraphStore | None = None
+if "task_graph_store" in scope.kernel.service_names:
+    task_store = scope.inject("task_graph_store")  # Cordis spatial edge!`,
+              mainClean: "git status --short: '' (100% CLEAN)",
+              lanes: [],
+              dag: [
+                { id: "T1", title: "Fix tax bug in pricing.py", state: "READY", owner: "-" },
+                { id: "T2", title: "Try 20% promo in pricing.py", state: "READY", owner: "-" },
+                { id: "T3", title: "Final release check", state: "BLOCKED", owner: "-" }
+              ],
+              diffText: `Cordis Service Graph:
+  [task_graph]     --provide--> "task_graph_store"
+  [worktree_lanes] --inject---> "task_graph_store"
+  [worktree_lanes] --provide--> "worktree_manager" (ready for Lab 09!)`,
+              logs: [
+                "[mount] task_graph -> provided 'task_graph_store'",
+                "[mount] worktree_lanes -> injected 'task_graph_store', provided 'worktree_manager'"
+              ]
+            },
+            {
+              turn: "BIND 2",
+              color: "error",
+              edge: "edge-dag_to_wt",
+              packet: "ERROR: TASK_BLOCKED",
+              activeNodes: ["dag_plugin", "wt_plugin"],
+              laneBName: "Lane 2: exp-promo",
+              laneBPath: ".worktrees/exp-promo/",
+              statuses: {
+                kernel: "Tool Error Returned",
+                dag_plugin: "Rejected claim(T3)!",
+                wt_plugin: "0 Worktrees Created ✓",
+                audit: "0 dirty records",
+                main_repo: "git status: CLEAN ✓",
+                lane_a: "Not Created",
+                lane_b: "Not Created"
+              },
+              kpis: [
+                { l: { zh: "控制面守卫", en: "Control Guard" }, v: "TASK_BLOCKED", c: "error" },
+                { l: { zh: "泄漏目录数", en: "Leaked Dirs" }, v: "0 ✓", c: "success" },
+                { l: { zh: "T3 缺失前置", en: "Unmet Deps" }, v: "['T1', 'T2']", c: "warning" }
+              ],
+              title: { zh: "前置守卫联动：为未解锁的 T3 开通道被直接拦截（零目录泄漏）", en: "Guard Synergy: Opening a Lane for Blocked T3 Rejected Before Git Runs" },
+              desc: {
+                zh: "当模型试图调用 lane_create(name='early-release', task_id='T3') 时，插件先调用 task_store.claim_task('T3')，立刻触发 Lab 07 的 TASK_BLOCKED 异常——在执行任何 git worktree add 之前中止，磁盘零残留！",
+                en: "Calling lane_create(name='early-release', task_id='T3') invokes task_store.claim_task('T3') first, tripping Lab 07's TASK_BLOCKED guard BEFORE git runs — zero orphan directories created!"
+              },
+              callout: {
+                tone: "error",
+                zh: "原子顺序设计：永远先校验控制面（claim_task），通过后再分配重量级执行面资源（git worktree add）。",
+                en: "Order of operations matters: always validate the control plane first before allocating filesystem/git resources."
+              },
+              lines: "worktree_plugin.py:L61-L64",
+              code: `if task_id is not None and task_store is not None:
+    task_store.claim_task(str(task_id), owner=f"lane:{name}")  # Fails fast on T3!
+lane = manager.create_lane(name=name, task_id=task_id, base_ref=base_ref)`,
+              mainClean: "git status --short: '' (100% CLEAN)",
+              lanes: [
+                { name: "early-release", branch: "-", task: "T3", status: "BLOCKED", sha: "-", note: "TASK_BLOCKED: wait ['T1','T2'] (not created)" }
+              ],
+              dag: [
+                { id: "T1", title: "Fix tax bug in pricing.py", state: "READY", owner: "-" },
+                { id: "T2", title: "Try 20% promo in pricing.py", state: "READY", owner: "-" },
+                { id: "T3", title: "Final release check", state: "BLOCKED", owner: "-" }
+              ],
+              diffText: `Tool Call: lane_create(name="early-release", task_id="T3")
+Result (is_error=True):
+  ERROR: TASK_BLOCKED: cannot claim 'T3' until upstream task(s) complete: ['T1', 'T2']
+git worktree count: unchanged (1)`,
+              logs: [
+                "[call]  lane_create(name='early-release', task_id='T3')",
+                "[ERROR] TASK_BLOCKED: cannot claim 'T3' until upstream task(s) complete: ['T1', 'T2']",
+                "[check] 'early-release' NOT in mgr.lanes ✓"
+              ]
+            },
+            {
+              turn: "BIND 3",
+              color: "primary",
+              edge: "edge-wt_to_lane_a",
+              packet: "claim(T1) + create_lane",
+              activeNodes: ["dag_plugin", "wt_plugin", "lane_a", "lane_b"],
+              laneBName: "Lane 2: exp-promo",
+              laneBPath: ".worktrees/exp-promo/",
+              statuses: {
+                kernel: "Lanes Bound to DAG",
+                dag_plugin: "T1->lane:fix-tax",
+                wt_plugin: "2 Bound Lanes Active",
+                audit: "task_id recorded",
+                main_repo: "git status: CLEAN ✓",
+                lane_a: "ACTIVE · bound T1",
+                lane_b: "ACTIVE · bound T2"
+              },
+              kpis: [
+                { l: { zh: "绑定关系", en: "Bindings" }, v: "T1↔L1 · T2↔L2", c: "primary" },
+                { l: { zh: "DAG 所有者", en: "DAG Owners" }, v: "lane:fix-tax", c: "primary" },
+                { l: { zh: "T3 状态", en: "T3 Status" }, v: "BLOCKED", c: "warning" }
+              ],
+              title: { zh: "合法绑定：T1 ↔ lane:fix-tax 与 T2 ↔ lane:exp-promo", en: "Valid Bindings: T1 ↔ lane:fix-tax & T2 ↔ lane:exp-promo" },
+              desc: {
+                zh: "为合法的 READY 节点 T1、T2 创建隔离通道，DAG 看板上自动标记 owner='lane:fix-tax' 与 owner='lane:exp-promo'，而通道索引里双向记录 task_id，方便随时追踪任务与代码目录的 1:1 映射。",
+                en: "Creating lanes for valid READY roots T1 and T2 records owner='lane:<name>' in the DAG and task_id in the worktree index — giving full bidirectional traceability."
+              },
+              callout: {
+                tone: "primary",
+                zh: "双向索引的意义：人工介入排障或 Lab 09 多 Agent 接管时，一眼就能从任务 ID 定位到具体工作树目录与分支。",
+                en: "Bidirectional index: humans or Lab 09 teammates can jump straight from any task_id to its exact branch and directory."
+              },
+              lines: "worktree_plugin.py:L62-L77",
+              code: `kernel.dispatch_tool("lane_create", '{"name":"fix-tax", "task_id":"T1"}')
+kernel.dispatch_tool("lane_create", '{"name":"exp-promo", "task_id":"T2"}')
+assert store.tasks["T1"].owner == "lane:fix-tax"`,
+              mainClean: "git status --short: '' (100% CLEAN)",
+              lanes: [
+                { name: "fix-tax", branch: "lane/fix-tax", task: "T1", status: "ACTIVE", sha: "-", note: "Bound to DAG T1" },
+                { name: "exp-promo", branch: "lane/exp-promo", task: "T2", status: "ACTIVE", sha: "-", note: "Bound to DAG T2" }
+              ],
+              dag: [
+                { id: "T1", title: "Fix tax bug in pricing.py", state: "RUNNING", owner: "lane:fix-tax" },
+                { id: "T2", title: "Try 20% promo in pricing.py", state: "RUNNING", owner: "lane:exp-promo" },
+                { id: "T3", title: "Final release check", state: "BLOCKED", owner: "-" }
+              ],
+              diffText: `# Bidirectional Control <-> Execution Binding:
+  DAG T1 (owner="lane:fix-tax")   <--> .worktrees/fix-tax   (task_id="T1")
+  DAG T2 (owner="lane:exp-promo") <--> .worktrees/exp-promo (task_id="T2")`,
+              logs: [
+                "[bind]  T1 claimed by 'lane:fix-tax' -> worktree created",
+                "[bind]  T2 claimed by 'lane:exp-promo' -> worktree created"
+              ]
+            },
+            {
+              turn: "BIND 4",
+              color: "success",
+              edge: "edge-wt_inject_dag",
+              packet: "complete_task -> UNLOCK T3!",
+              activeNodes: ["dag_plugin", "wt_plugin", "kernel"],
+              laneBName: "Lane 2: exp-promo",
+              laneBPath: ".worktrees/exp-promo/",
+              statuses: {
+                kernel: "T3 Auto-Unlocked! ✓",
+                dag_plugin: "T1,T2 DONE · T3 READY",
+                wt_plugin: "L1 KEPT · L2 REMOVED",
+                audit: "Closed + Unlocked",
+                main_repo: "git status: CLEAN ✓",
+                lane_a: "KEPT · sha=c1299e0",
+                lane_b: "REMOVED ✓"
+              },
+              kpis: [
+                { l: { zh: "自动解锁节点", en: "Auto-Unlocked" }, v: "['T3'] ✓", c: "success" },
+                { l: { zh: "晋级保留通道", en: "Kept Lanes" }, v: "1 (fix-tax)", c: "success" },
+                { l: { zh: "丢弃清理通道", en: "Removed Lanes" }, v: "1 (exp-promo)", c: "muted" }
+              ],
+              title: { zh: "关闭通道原子同步 DAG：自动解锁下游 T3 为 READY！", en: "Closing Lanes Atomically Completes Bound Tasks & Unlocks T3!" },
+              desc: {
+                zh: "调用 lane_close(..., complete_bound_task=True) 分别保留 fix-tax 并丢弃 exp-promo 后，插件自动同步完成 T1 和 T2，并返回 newly unlocked READY: ['T3']，整个控制面与执行面状态严丝合缝！",
+                en: "Calling lane_close(..., complete_bound_task=True) on both lanes keeps fix-tax, removes exp-promo, completes T1 & T2 atomically, and reports newly unlocked READY: ['T3']."
+              },
+              callout: {
+                tone: "success",
+                zh: "无论实验通道最终是 Keep 还是 Remove，只要研究结论已产出，都能干净结项并推进整个任务图前进。",
+                en: "Whether a lane is kept or discarded, closing it with a verdict cleanly completes the bound task and advances the DAG."
+              },
+              lines: "worktree_plugin.py:L147-L158",
+              code: `if complete_task and lane.task_id and task_store is not None:
+    _, unlocked = task_store.complete_task(
+        lane.task_id, result_summary=summary or f"lane '{lane.name}' {lane.status}"
+    )
+# -> Bound task 'T2' completed; newly unlocked READY: ['T3'].`,
+              mainClean: "git status --short: '' (100% CLEAN)",
+              lanes: [
+                { name: "fix-tax", branch: "lane/fix-tax", task: "T1", status: "KEPT", sha: "c1299e0", note: "Verified 110.0 on subtotal=100" },
+                { name: "exp-promo", branch: "lane/exp-promo", task: "T2", status: "REMOVED", sha: "-", note: "Discarded experiment after review" }
+              ],
+              dag: [
+                { id: "T1", title: "Fix tax bug in pricing.py", state: "DONE", owner: "lane:fix-tax" },
+                { id: "T2", title: "Try 20% promo in pricing.py", state: "DONE", owner: "lane:exp-promo" },
+                { id: "T3", title: "Final release check", state: "READY", owner: "-" }
+              ],
+              diffText: `OK: Lane 'fix-tax'   -> status=kept (sha=c1299e0). Bound task 'T1' completed; unlocked: [].
+OK: Lane 'exp-promo' -> status=removed.             Bound task 'T2' completed; unlocked: ['T3'].`,
+              logs: [
+                "[close] fix-tax -> KEPT (sha=c1299e0) · T1 DONE",
+                "[close] exp-promo -> REMOVED · T2 DONE -> UNLOCKED ['T3'] ✓"
+              ]
+            }
+          ]
+        },
+
+        diff_promote: {
+          focusTab: "diff",
+          steps: [
+            {
+              turn: "DIFF 1",
+              color: "primary",
+              edge: "edge-lane_a_to_wt",
+              packet: "extract_diff('fix-tax')",
+              activeNodes: ["wt_plugin", "lane_a", "audit"],
+              laneBName: "Lane 2: exp-promo",
+              laneBPath: ".worktrees/exp-promo/",
+              statuses: {
+                kernel: "Reviewing Patch",
+                dag_plugin: "T1,T2 RUNNING",
+                wt_plugin: "Extracted Clean Diff",
+                audit: "lane.diff logged",
+                main_repo: "git status: CLEAN ✓",
+                lane_a: "1 file (+2 / -2)",
+                lane_b: "ACTIVE (Experiment)"
+              },
+              kpis: [
+                { l: { zh: "变更文件数", en: "Changed Files" }, v: "1 (pricing.py)", c: "primary" },
+                { l: { zh: "Diff 统计", en: "Diff Stat" }, v: "+2 / -2 lines", c: "success" },
+                { l: { zh: "未追踪预览", en: "Untracked Scan" }, v: "Included ✓", c: "primary" }
+              ],
+              title: { zh: "lane_diff() 精准提取单通道独立变更（含未追踪文件）", en: "lane_diff() Extracts Clean Per-Lane Patch & Untracked Files" },
+              desc: {
+                zh: "extract_diff('fix-tax') 在隔离目录中运行 git diff --stat HEAD、git diff HEAD 与 git ls-files --others，将所有修改与新建未追踪文件合并为高信噪比结构化 JSON，且不受其他通道修改干扰。",
+                en: "extract_diff('fix-tax') runs git diff --stat, git diff, and git ls-files --others inside the isolated checkout, returning a high-signal patch plus untracked file previews with zero noise from other lanes."
+              },
+              callout: {
+                tone: "primary",
+                zh: "为什么额外扫描 ls-files --others？纯 git diff 看不到新创建的文件，很多 Agent 工具会因此漏审新建脚本！",
+                en: "Why scan ls-files --others? Plain git diff hides newly created files; including untracked previews prevents blind spots during review."
+              },
+              lines: "worktree_manager.py:L303-L350",
+              code: `diff = mgr.extract_diff("fix-tax")
+# changed_files = ['pricing.py']  (0 __pycache__ noise!)
+# diff_stat     = 'pricing.py | 4 ++--  (1 file changed, 2 insertions(+), 2 deletions(-))'`,
+              mainClean: "git status --short: '' (100% CLEAN)",
+              lanes: [
+                { name: "fix-tax", branch: "lane/fix-tax", task: "T1", status: "ACTIVE", sha: "-", note: "1 file changed (+2 / -2)" },
+                { name: "exp-promo", branch: "lane/exp-promo", task: "T2", status: "ACTIVE", sha: "-", note: "Experimental branch" }
+              ],
+              dag: [
+                { id: "T1", title: "Fix tax bug in pricing.py", state: "RUNNING", owner: "lane:fix-tax" },
+                { id: "T2", title: "Try 20% promo in pricing.py", state: "RUNNING", owner: "lane:exp-promo" },
+                { id: "T3", title: "Final release check", state: "BLOCKED", owner: "-" }
+              ],
+              diffText: `--- a/pricing.py
++++ b/pricing.py
+@@ -3,5 +3,5 @@
+ def total_price(subtotal: float, tax_rate: float = 0.1) -> float:
+-    # BUG: subtracts tax instead of adding it!
+-    return round(subtotal * (1.0 - tax_rate), 2)
++    # FIXED: add tax correctly
++    return round(subtotal * (1.0 + tax_rate), 2)`,
+              logs: [
+                "[diff]  fix-tax changed_files=['pricing.py']",
+                "[diff]  1 file changed, 2 insertions(+), 2 deletions(-)"
+              ]
+            },
+            {
+              turn: "DIFF 2",
+              color: "success",
+              edge: "edge-wt_to_lane_a",
+              packet: "commit + keep (c1299e0)",
+              activeNodes: ["wt_plugin", "lane_a", "audit"],
+              laneBName: "Lane 2: exp-promo",
+              laneBPath: ".worktrees/exp-promo/",
+              statuses: {
+                kernel: "Lane 1 Promoted ✓",
+                dag_plugin: "T1 DONE ✓",
+                wt_plugin: "status = KEPT",
+                audit: "lane.committed + kept",
+                main_repo: "main untouched ✓",
+                lane_a: "KEPT · sha=c1299e0",
+                lane_b: "ACTIVE (Pending)"
+              },
+              kpis: [
+                { l: { zh: "隔离提交 SHA", en: "Isolated Commit" }, v: "c1299e0 ✓", c: "success" },
+                { l: { zh: "目标分支", en: "Target Branch" }, v: "lane/fix-tax", c: "success" },
+                { l: { zh: "main 分支变更", en: "main Branch" }, v: "0 commits ✓", c: "success" }
+              ],
+              title: { zh: "晋级保留（KEEP）：在 lane/fix-tax 创建隔离 Git Commit", en: "Promote (KEEP): Create Isolated Commit on lane/fix-tax" },
+              desc: {
+                zh: "验收通过后调用 keep_lane('fix-tax', commit_message=...)：在独立分支 lane/fix-tax 上生成干净提交 c1299e0 并标记 status='kept'，主分支 main 保持绝对不动，供人类工程师评审或发起 Merge/PR！",
+                en: "keep_lane('fix-tax', commit_message=...) stages and commits cleanly on branch lane/fix-tax (sha c1299e0) and marks status='kept'. Branch main remains untouched for human review or PR merge."
+              },
+              callout: {
+                tone: "success",
+                zh: "沙盒身份自洽：commit_lane() 显式传入 -c user.name/-c user.email，在全新 CI 容器或无全局 Git 配置的机器上也能零报错提交。",
+                en: "CI-safe commits: passing explicit -c user.name / -c user.email ensures sandbox commits never fail on machines without global gitconfig."
+              },
+              lines: "worktree_manager.py:L352-L397",
+              code: `sha = self.commit_lane("fix-tax", "fix: add tax_rate instead of subtracting")
+# Committed ONLY on branch lane/fix-tax -> sha=c1299e0
+# status = "kept" (exempt from RAII auto-cleanup!)`,
+              mainClean: "git status --short: '' (main HEAD unchanged!)",
+              lanes: [
+                { name: "fix-tax", branch: "lane/fix-tax", task: "T1", status: "KEPT", sha: "c1299e0", note: "fix: add tax_rate instead of subtracting" },
+                { name: "exp-promo", branch: "lane/exp-promo", task: "T2", status: "ACTIVE", sha: "-", note: "Waiting decision..." }
+              ],
+              dag: [
+                { id: "T1", title: "Fix tax bug in pricing.py", state: "DONE", owner: "lane:fix-tax" },
+                { id: "T2", title: "Try 20% promo in pricing.py", state: "RUNNING", owner: "lane:exp-promo" },
+                { id: "T3", title: "Final release check", state: "BLOCKED", owner: "-" }
+              ],
+              diffText: `$ git log -1 --oneline lane/fix-tax
+c1299e0 fix: add tax_rate instead of subtracting
+
+$ git log -1 --oneline main
+8a1f02b chore: initial seeded pricing module   # <-- UNTOUCHED!`,
+              logs: [
+                "[git]   committed on lane/fix-tax -> sha=c1299e0",
+                "[keep]  fix-tax promoted to status='kept' ✓"
+              ]
+            },
+            {
+              turn: "DIFF 3",
+              color: "warning",
+              edge: "edge-wt_to_lane_b",
+              packet: "worktree remove + branch -D",
+              activeNodes: ["wt_plugin", "lane_b", "audit"],
+              laneBName: "Lane 2: exp-promo",
+              laneBPath: ".worktrees/exp-promo/",
+              statuses: {
+                kernel: "Lane 2 Discarded",
+                dag_plugin: "T2 DONE · T3 READY",
+                wt_plugin: "Pruned + Deleted Br",
+                audit: "lane.removed logged",
+                main_repo: "git status: CLEAN ✓",
+                lane_a: "KEPT · sha=c1299e0",
+                lane_b: "REMOVED (0 residue)"
+              },
+              kpis: [
+                { l: { zh: "目录清理", en: "Dir Cleanup" }, v: "Deleted ✓", c: "success" },
+                { l: { zh: "临时分支清理", en: "Branch Cleanup" }, v: "branch -D ✓", c: "success" },
+                { l: { zh: "git worktree 残留", en: "Stale Metadata" }, v: "Pruned ✓", c: "success" }
+              ],
+              title: { zh: "无痕丢弃（REMOVE）：三步清理目录、元数据与临时分支", en: "Clean Discard (REMOVE): Remove Dir, Prune Metadata & Delete Branch" },
+              desc: {
+                zh: "exp-promo 探索实验不被采纳时，remove_lane() 依次执行 git worktree remove --force（含 Windows rmtree 兜底）、git worktree prune 与 git branch -D lane/exp-promo，不留半点垃圾文件或悬空分支！",
+                en: "When exp-promo is rejected, remove_lane() executes git worktree remove --force (with Windows rmtree fallback), git worktree prune, and git branch -D lane/exp-promo — leaving zero artifacts."
+              },
+              callout: {
+                tone: "warning",
+                zh: "Windows 健壮性：处理了 Windows 上偶发句柄/未追踪文件导致 worktree remove 报错的边缘情况，确保 prune 后 .git/worktrees 彻底干净。",
+                en: "Windows resilience: handles transient Windows directory removal quirks cleanly and runs git worktree prune to leave .git/worktrees spotless."
+              },
+              lines: "worktree_manager.py:L399-L440",
+              code: `self._run_git(["worktree", "remove", "--force", str(lane_path)], check=False)
+self._run_git(["worktree", "prune"], check=False)
+if delete_branch:
+    self._run_git(["branch", "-D", "lane/exp-promo"], check=False)`,
+              mainClean: "git status --short: '' (100% CLEAN)",
+              lanes: [
+                { name: "fix-tax", branch: "lane/fix-tax", task: "T1", status: "KEPT", sha: "c1299e0", note: "Preserved for PR review" },
+                { name: "exp-promo", branch: "lane/exp-promo", task: "T2", status: "REMOVED", sha: "-", note: "Worktree & branch deleted" }
+              ],
+              dag: [
+                { id: "T1", title: "Fix tax bug in pricing.py", state: "DONE", owner: "lane:fix-tax" },
+                { id: "T2", title: "Try 20% promo in pricing.py", state: "DONE", owner: "lane:exp-promo" },
+                { id: "T3", title: "Final release check", state: "READY", owner: "-" }
+              ],
+              diffText: `$ git worktree remove --force .worktrees/exp-promo
+$ git worktree prune
+$ git branch -D lane/exp-promo
+Deleted branch lane/exp-promo.`,
+              logs: [
+                "[git]   removed worktree .worktrees/exp-promo & pruned metadata",
+                "[git]   deleted temporary branch lane/exp-promo ✓"
+              ]
+            },
+            {
+              turn: "DIFF 4",
+              color: "success",
+              edge: "edge-wt_to_audit",
+              packet: "Append events.jsonl",
+              activeNodes: ["wt_plugin", "audit"],
+              laneBName: "Lane 2: exp-promo",
+              laneBPath: ".worktrees/exp-promo/",
+              statuses: {
+                kernel: "Full Auditability ✓",
+                dag_plugin: "T3 READY",
+                wt_plugin: "Reloadable ✓",
+                audit: "7 Events Persisted ✓",
+                main_repo: "git status: CLEAN ✓",
+                lane_a: "KEPT · sha=c1299e0",
+                lane_b: "REMOVED"
+              },
+              kpis: [
+                { l: { zh: "审计事件数", en: "Audit Events" }, v: "7 JSONL lines", c: "success" },
+                { l: { zh: "重启恢复", en: "Reload Recovery" }, v: "100% Exact ✓", c: "success" },
+                { l: { zh: "Git 成果分支", en: "Ready Branch" }, v: "lane/fix-tax", c: "primary" }
+              ],
+              title: { zh: "全生命周期审计落盘：index.json + events.jsonl 随时可追溯", en: "Full Audit Trail: index.json + Append-Only events.jsonl" },
+              desc: {
+                zh: "延续 Lab 02 Event-Sourced 工程哲学：.worktrees/events.jsonl 完整留痕每次通道创建、命令执行、Diff 提取、提交、保留与删除；新进程实例化 WorktreeLaneManager(repo) 即可从 index.json 精确恢复全部通道状态。",
+                en: "Continuing Lab 02's Event-Sourced philosophy: .worktrees/events.jsonl records every lifecycle event, and instantiating WorktreeLaneManager(repo) in a fresh process restores exact lane state from index.json."
+              },
+              callout: {
+                tone: "success",
+                zh: "可审计 = 可追责：团队上线后，任何一条由 Agent 生成的分支都能精确回溯其绑定任务 ID、执行记录与提交 SHA。",
+                en: "Auditable = accountable: every agent-created branch traces cleanly back to its task_id, execution log, and commit SHA."
+              },
+              lines: "worktree_manager.py:L139-L171 · tests/test_lab08_core.py:L122-L152",
+              code: `reloaded = WorktreeLaneManager(repo)
+assert reloaded.get_lane("fix-tax").status == "kept"
+assert [e.event for e in reloaded.read_events()]
+# ['lane.created', 'lane.exec', 'lane.diff', 'lane.committed', 'lane.kept', 'lane.removed']`,
+              mainClean: "git status --short: '' (100% CLEAN)",
+              lanes: [
+                { name: "fix-tax", branch: "lane/fix-tax", task: "T1", status: "KEPT", sha: "c1299e0", note: "Persisted in index.json" },
+                { name: "exp-promo", branch: "lane/exp-promo", task: "T2", status: "REMOVED", sha: "-", note: "Recorded in events.jsonl" }
+              ],
+              dag: [
+                { id: "T1", title: "Fix tax bug in pricing.py", state: "DONE", owner: "lane:fix-tax" },
+                { id: "T2", title: "Try 20% promo in pricing.py", state: "DONE", owner: "lane:exp-promo" },
+                { id: "T3", title: "Final release check", state: "READY", owner: "-" }
+              ],
+              diffText: `# .worktrees/events.jsonl
+{"event":"lane.created",  "lane":"fix-tax",   "task_id":"T1"}
+{"event":"lane.exec",     "lane":"fix-tax",   "detail":{"rc":0}}
+{"event":"lane.diff",     "lane":"fix-tax",   "detail":{"changed_files":["pricing.py"]}}
+{"event":"lane.committed","lane":"fix-tax",   "detail":{"sha":"c1299e0"}}
+{"event":"lane.kept",     "lane":"fix-tax",   "detail":{"commit_sha":"c1299e0"}}
+{"event":"lane.removed",  "lane":"exp-promo", "detail":{"branch_deleted":true}}`,
+              logs: [
+                "[audit] reloaded WorktreeLaneManager(repo) -> status='kept' ✓",
+                "[audit] verified events.jsonl complete lifecycle trace ✓"
+              ]
+            }
+          ]
+        },
+
+        raii_selective: {
+          focusTab: "lanes",
+          steps: [
+            {
+              turn: "RAII 1",
+              color: "warning",
+              edge: "edge-wt_to_lane_b",
+              packet: "spawn abandoned-wip",
+              activeNodes: ["wt_plugin", "lane_a", "lane_b"],
+              laneBName: "Lane 3: abandoned-wip",
+              laneBPath: ".worktrees/abandoned-wip/",
+              statuses: {
+                kernel: "1 KEPT + 1 ACTIVE",
+                dag_plugin: "T3 READY",
+                wt_plugin: "RAII Disposer Armed",
+                audit: "abandoned-wip active",
+                main_repo: "worktree_count = 3",
+                lane_a: "KEPT · Protected ✓",
+                lane_b: "ACTIVE (Unfinished!)"
+              },
+              kpis: [
+                { l: { zh: "Git Worktree 总数", en: "Worktree Count" }, v: "3 (Main+2)", c: "warning" },
+                { l: { zh: "未收尾 Active", en: "Active (Stray)" }, v: "1 (abandoned)", c: "warning" },
+                { l: { zh: "已晋级 Kept", en: "Promoted Kept" }, v: "1 (fix-tax)", c: "success" }
+              ],
+              title: { zh: "会话中断现场：同时存在已保留 fix-tax 与遗弃 abandoned-wip", en: "Aborted Session State: Promoted fix-tax + Abandoned WIP Lane" },
+              desc: {
+                zh: "真实生产里常遇到：fix-tax 已验收晋级为 KEPT，随后 Agent 又新开了临时通道 abandoned-wip，还没来得及收尾就遇到异常中断或会话结束。此时 git worktree list 共有 3 个工作树。",
+                en: "In production, fix-tax is already promoted as KEPT, then the agent spawns an experimental abandoned-wip lane before an exception or early exit occurs (3 git worktrees active)."
+              },
+              callout: {
+                tone: "warning",
+                zh: "核心难题：卸载清理既不能把遗弃目录留在磁盘里烂尾，也绝对不能误删已经晋级保留的 fix-tax 成果！",
+                en: "The exact requirement: teardown MUST reap leaked WIP worktrees while NEVER deleting promoted KEPT work!"
+              },
+              lines: "demo_runner.py:L139-L141",
+              code: `kernel.dispatch_tool("lane_create", '{"name": "abandoned-wip"}')
+# Worktrees on disk right now:
+#   1. main (repo root)
+#   2. fix-tax        [status="kept"]    <-- MUST PRESERVE!
+#   3. abandoned-wip  [status="active"]  <-- MUST REAP!`,
+              mainClean: "git worktree list: 3 checkouts (main + fix-tax + abandoned-wip)",
+              lanes: [
+                { name: "fix-tax", branch: "lane/fix-tax", task: "T1", status: "KEPT", sha: "c1299e0", note: "Protected from RAII cleanup" },
+                { name: "abandoned-wip", branch: "lane/abandoned-wip", task: "-", status: "ACTIVE", sha: "-", note: "Unfinished ephemeral lane!" }
+              ],
+              dag: [
+                { id: "T1", title: "Fix tax bug in pricing.py", state: "DONE", owner: "lane:fix-tax" },
+                { id: "T2", title: "Try 20% promo in pricing.py", state: "DONE", owner: "lane:exp-promo" },
+                { id: "T3", title: "Final release check", state: "READY", owner: "-" }
+              ],
+              diffText: `Before kernel.dispose_all():
+  worktree_count = 3
+  active_lanes   = ['abandoned-wip']
+  kept_lanes     = ['fix-tax']`,
+              logs: [
+                "[lane]  created 'abandoned-wip' (status='active')",
+                "[state] worktree_count=3 (main + kept fix-tax + active abandoned-wip)"
+              ]
+            },
+            {
+              turn: "RAII 2",
+              color: "error",
+              edge: "edge-kernel_to_wt",
+              packet: "kernel.dispose_all()",
+              activeNodes: ["kernel", "wt_plugin"],
+              laneBName: "Lane 3: abandoned-wip",
+              laneBPath: ".worktrees/abandoned-wip/",
+              statuses: {
+                kernel: "LIFO Unwinding...",
+                dag_plugin: "Waiting LIFO Turn",
+                wt_plugin: "Firing cleanup_active",
+                audit: "Pending raii event",
+                main_repo: "Pruning Worktrees...",
+                lane_a: "KEPT · Skipped ✓",
+                lane_b: "Targeted for Kill"
+              },
+              kpis: [
+                { l: { zh: "析构触发", en: "Trigger" }, v: "dispose_all()", c: "error" },
+                { l: { zh: "清理策略", en: "Filter Policy" }, v: "status=='active'", c: "primary" },
+                { l: { zh: "待回收目标", en: "Targets" }, v: "['abandoned-wip']", c: "error" }
+              ],
+              title: { zh: "触发 kernel.dispose_all()：LIFO 逆序执行 RAII 选择性清理效应", en: "kernel.dispose_all() Fires LIFO Selective Teardown Effect" },
+              desc: {
+                zh: "进入 finally 块调用 kernel.dispose_all()（或者单独卸载 Lab 07 task_graph 触发 Cordis 空间级联卸载），worktree_lanes 的 scope.effect('cleanup_active_worktrees') 自动执行 manager.cleanup_active_lanes()。",
+                en: "Calling kernel.dispose_all() (or unloading Lab 07 task_graph, which cascades to worktree_lanes!) automatically runs scope.effect('cleanup_active_worktrees') -> manager.cleanup_active_lanes()."
+              },
+              callout: {
+                tone: "primary",
+                zh: "Cordis 时空统一：无论是显式退出、异常回滚还是上游 Service 卸载级联，都会走同一条确定性 RAII 清理路径。",
+                en: "Unified Cordis lifecycle: normal exit, exception unwind, and upstream service cascade all share one deterministic RAII cleanup path."
+              },
+              lines: "worktree_plugin.py:L48-L54",
+              code: `if auto_cleanup_active:
+    def _raii_cleanup() -> None:
+        cleaned = manager.cleanup_active_lanes()
+        if raii_cleaned_log is not None:
+            raii_cleaned_log.extend(cleaned)
+    scope.effect("cleanup_active_worktrees", _raii_cleanup)`,
+              mainClean: "Executing LIFO teardown on worktree_lanes...",
+              lanes: [
+                { name: "fix-tax", branch: "lane/fix-tax", task: "T1", status: "KEPT", sha: "c1299e0", note: "Skipped (status != active)" },
+                { name: "abandoned-wip", branch: "lane/abandoned-wip", task: "-", status: "ACTIVE", sha: "-", note: "Reaping via remove_lane()..." }
+              ],
+              dag: [
+                { id: "T1", title: "Fix tax bug in pricing.py", state: "DONE", owner: "lane:fix-tax" },
+                { id: "T2", title: "Try 20% promo in pricing.py", state: "DONE", owner: "lane:exp-promo" },
+                { id: "T3", title: "Final release check", state: "READY", owner: "-" }
+              ],
+              diffText: `LIFO Disposer Sequence for 'worktree_lanes':
+  1. unregister 7 lane_* tools
+  2. run effect 'cleanup_active_worktrees' -> manager.cleanup_active_lanes()
+  3. revoke service 'worktree_manager'`,
+              logs: [
+                "[raii]  kernel.dispose_all() unwinding 'worktree_lanes'",
+                "[raii]  filtering active_lanes() -> ['abandoned-wip']"
+              ]
+            },
+            {
+              turn: "RAII 3",
+              color: "error",
+              edge: "edge-wt_to_lane_b",
+              packet: "Reap abandoned-wip ONLY",
+              activeNodes: ["wt_plugin", "lane_b", "audit"],
+              laneBName: "Lane 3: abandoned-wip",
+              laneBPath: ".worktrees/abandoned-wip/",
+              statuses: {
+                kernel: "Teardown Completing",
+                dag_plugin: "Disposing...",
+                wt_plugin: "Cleaned 1 · Kept 1",
+                audit: "lane.raii_cleanup ✓",
+                main_repo: "worktree_count = 2 ✓",
+                lane_a: "KEPT · INTACT ✓",
+                lane_b: "DELETED + PRUNED ✓"
+              },
+              kpis: [
+                { l: { zh: "自动回收通道", en: "Reaped Lanes" }, v: "1 (abandoned)", c: "error" },
+                { l: { zh: "幸存成果通道", en: "Preserved Kept" }, v: "1 (fix-tax) ✓", c: "success" },
+                { l: { zh: "Git Worktree 总数", en: "Worktree Count" }, v: "2 (Main+Kept)", c: "success" }
+              ],
+              title: { zh: "精准手术刀：销毁 abandoned-wip，完整保护 fix-tax！", en: "Surgical Cleanup: Reaps abandoned-wip While Protecting fix-tax!" },
+              desc: {
+                zh: "cleanup_active_lanes() 只遍历 active_lanes()，彻底删除 abandoned-wip 目录及其分支 lane/abandoned-wip，并向 events.jsonl 写入 lane.raii_cleanup 审计记录；而 status=='kept' 的 fix-tax 丝毫无损！",
+                en: "cleanup_active_lanes() iterates strictly over active_lanes(), deleting abandoned-wip and branch lane/abandoned-wip while logging lane.raii_cleanup — leaving kept fix-tax completely intact!"
+              },
+              callout: {
+                tone: "success",
+                zh: "生产级区分：ephemeral active（临时草稿，随作用域销毁）vs promoted kept（已验收资产，显式持久化保留）。",
+                en: "Production distinction: ephemeral active drafts die with the scope; promoted kept deliverables persist for review."
+              },
+              lines: "worktree_manager.py:L442-L454",
+              code: `def cleanup_active_lanes(self) -> list[str]:
+    cleaned = []
+    for lane in list(self.active_lanes()):  # ONLY status == "active"!
+        self.remove_lane(lane.name, delete_branch=True, force=True,
+                         summary="Auto-cleaned by RAII scope teardown")
+        cleaned.append(lane.name)
+    return cleaned`,
+              mainClean: "git worktree list: 2 checkouts (main + kept fix-tax)",
+              lanes: [
+                { name: "fix-tax", branch: "lane/fix-tax", task: "T1", status: "KEPT", sha: "c1299e0", note: "Directory & commit intact on disk ✓" },
+                { name: "abandoned-wip", branch: "lane/abandoned-wip", task: "-", status: "REMOVED", sha: "-", note: "Auto-cleaned by RAII scope teardown" }
+              ],
+              dag: [
+                { id: "T1", title: "Fix tax bug in pricing.py", state: "DONE", owner: "lane:fix-tax" },
+                { id: "T2", title: "Try 20% promo in pricing.py", state: "DONE", owner: "lane:exp-promo" },
+                { id: "T3", title: "Final release check", state: "READY", owner: "-" }
+              ],
+              diffText: `$ git worktree list
+/sandbox_repo                   [main]
+/sandbox_repo/.worktrees/fix-tax [lane/fix-tax]   # <-- KEPT INTACT!
+
+# .worktrees/abandoned-wip -> DOES NOT EXIST ✓
+# branch lane/abandoned-wip  -> DELETED ✓`,
+              logs: [
+                "[raii]  removed abandoned-wip + deleted branch lane/abandoned-wip",
+                "[check] kept lane 'fix-tax' still exists on disk: True ✓",
+                "[check] abandoned lane 'abandoned-wip' removed: True ✓"
+              ]
+            },
+            {
+              turn: "RAII 4",
+              color: "success",
+              edge: "edge-wt_to_kernel",
+              packet: "0 Leaks · Ready for Lab 09",
+              activeNodes: ["kernel", "main_repo", "lane_a"],
+              laneBName: "Lane 3: abandoned-wip",
+              laneBPath: "(removed cleanly)",
+              statuses: {
+                kernel: "0 Tools · 0 Services ✓",
+                dag_plugin: "Disposed Cleanly",
+                wt_plugin: "Disposed Cleanly",
+                audit: "Full History Saved",
+                main_repo: "100% CLEAN ✓",
+                lane_a: "KEPT · Ready for PR ✓",
+                lane_b: "0 Residue ✓"
+              },
+              kpis: [
+                { l: { zh: "内核注册残留", en: "Kernel Leaks" }, v: "0 Tools / 0 Svc", c: "success" },
+                { l: { zh: "游离 Worktree", en: "Stray Worktrees" }, v: "0 ✓", c: "success" },
+                { l: { zh: "下一步演进", en: "Next Lab" }, v: "Lab 09 Teams →", c: "purple" }
+              ],
+              title: { zh: "零泄漏收官：基建齐备，直通 Lab 09 异步多 Agent 团队！", en: "Zero-Leak Finale: Foundation Ready for Lab 09 Async Agent Teams!" },
+              desc: {
+                zh: "卸载后 AgentKernel 工具表、服务表彻底归零，磁盘无任何游离 worktree，且 fix-tax 成果安全待审。现在控制面（Lab 07 DAG）+ 执行面（Lab 08 Worktree）均已作为标准服务就位，下一章 Lab 09 即可让多个异步 Teammate 并行抢单、隔离编码、邮箱协作！",
+                en: "Post-teardown: AgentKernel has 0 stray tools or services, 0 leaked worktrees, and fix-tax awaits PR review. With Control Plane (Lab 07) and Execution Plane (Lab 08) ready as Kernel services, Lab 09 can now orchestrate autonomous multi-agent teams!"
+              },
+              callout: {
+                tone: "purple",
+                zh: "下一站 · Lab 09（Agent Teams）：共享 TaskBoard + JSONL Mailbox + Idle/Wake 休眠唤醒 + 多 Teammate 并发在各自 Worktree 通道交付 + 独立 Verifier 验收！",
+                en: "Next Up · Lab 09 (Agent Teams): Shared TaskBoard + JSONL Mailbox + Idle/Wake + parallel teammates working in isolated worktrees + independent Verifier!"
+              },
+              lines: "tests/test_lab08_core.py:L110-L119",
+              code: `kernel.dispose_all()
+assert cleaned_log == ["abandoned-wip"]
+assert kernel.tool_names == [] and kernel.service_names == []
+assert Path(mgr.get_lane("fix-tax").path).is_dir()          # Kept! ✓
+assert not Path(mgr.get_lane("abandoned-wip").path).exists() # Reaped! ✓`,
+              mainClean: "git worktree list: 2 checkouts (main + kept fix-tax) · 0 stray leaks ✓",
+              lanes: [
+                { name: "fix-tax", branch: "lane/fix-tax", task: "T1", status: "KEPT", sha: "c1299e0", note: "Ready for PR merge ✓" },
+                { name: "abandoned-wip", branch: "lane/abandoned-wip", task: "-", status: "REMOVED", sha: "-", note: "Reaped cleanly ✓" }
+              ],
+              dag: [
+                { id: "T1", title: "Fix tax bug in pricing.py", state: "DONE", owner: "lane:fix-tax" },
+                { id: "T2", title: "Try 20% promo in pricing.py", state: "DONE", owner: "lane:exp-promo" },
+                { id: "T3", title: "Final release check", state: "READY", owner: "-" }
+              ],
+              diffText: `Post-Dispose Verification (Labs 02-08: 21/21 pytest PASSED):
+  kernel.tool_names       == []                ✓
+  kernel.service_names    == []                ✓
+  mgr.active_lanes()      == []                ✓
+  len(git_worktree_list)  == 2 (main + kept)   ✓`,
+              logs: [
+                "[check] kernel tools=0, services=0, active_lanes=0 ✓",
+                "[done]  Lab 08 verified — ready for Lab 09 Agent Teams!"
+              ]
+            }
+          ]
+        }
+      };
+
+      const ALL_NODES = ["kernel", "dag_plugin", "wt_plugin", "audit", "main_repo", "lane_a", "lane_b"];
+      const ALL_EDGES = [
+        "edge-kernel_to_dag", "edge-dag_to_kernel",
+        "edge-wt_inject_dag", "edge-dag_to_wt",
+        "edge-kernel_to_wt", "edge-wt_to_kernel",
+        "edge-wt_to_audit", "edge-wt_to_main",
+        "edge-wt_to_lane_a", "edge-lane_a_to_wt", "edge-wt_to_lane_b"
+      ];
+
+      let lang = localStorage.getItem("lab08_walkthrough_lang") || "zh";
+      let theme = localStorage.getItem("lab08_walkthrough_theme") || "dark";
+      let currentMode = "parallel_iso";
+      let stepIndex = 0;
+      let activeVTab = "lanes";
+      let playTimer = null;
+      let packetRaf = null;
+      let selectedNode = null;
+
+      const $ = (id) => document.getElementById(id);
+
+      function escapeHtml(s) {
+        return String(s)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function applyTheme() {
+        document.documentElement.setAttribute("data-theme", theme);
+        const t = I18N[lang];
+        $("theme-icon").textContent = theme === "dark" ? "☀" : "☾";
+        $("ui-theme-label").textContent = theme === "dark" ? t.themeLight : t.themeDark;
+      }
+
+      function applyLanguage() {
+        document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+        const t = I18N[lang];
+        $("ui-title").textContent = t.title;
+        $("ui-subtitle").textContent = t.subtitle;
+        $("ui-play-label").textContent = playTimer ? t.pause : t.play;
+        $("btn-prev").textContent = t.prev;
+        $("btn-next").textContent = t.next;
+        $("btn-reset").textContent = t.reset;
+        $("ui-kbd-hint").textContent = t.kbdHint;
+        $("ui-speed-label").textContent = t.speedLabel;
+        $("opt-slow").textContent = t.slow;
+        $("opt-med").textContent = t.med;
+        $("opt-fast").textContent = t.fast;
+        $("ui-click-hint").textContent = t.clickHint;
+        $("ni-close").textContent = t.close;
+        $("ui-kpi-title").textContent = t.kpiTitle;
+        $("ui-insp-title").textContent = t.inspTitle;
+        $("ui-console-title").textContent = t.consoleTitle;
+        $("vtab-lanes").textContent = t.vtabLanes;
+        $("vtab-dag").textContent = t.vtabDag;
+        $("vtab-diff").textContent = t.vtabDiff;
+        $("svg-zone-host").textContent = t.zoneHost;
+        $("svg-zone-main").textContent = t.zoneMain;
+        $("svg-zone-lanes").textContent = t.zoneLanes;
+        $("svg-sub-kernel").textContent = t.subKernel;
+
+        Object.keys(t.modes).forEach((m) => {
+          $("tab-" + m).textContent = t.modes[m];
+        });
+
+        $("lang-zh").classList.toggle("active", lang === "zh");
+        $("lang-en").classList.toggle("active", lang === "en");
+
+        applyTheme();
+        if (selectedNode) renderInspector(selectedNode);
+        render();
+      }
+
+      function setVTab(tabName) {
+        activeVTab = tabName;
+        ["lanes", "dag", "diff"].forEach((k) => {
+          $("vtab-" + k).classList.toggle("active", k === tabName);
+          $("panel-" + k).classList.toggle("hidden", k !== tabName);
+        });
+      }
+
+      function stopPlayback() {
+        if (playTimer) {
+          clearInterval(playTimer);
+          playTimer = null;
+        }
+        $("icon-play").classList.remove("hidden");
+        $("icon-pause").classList.add("hidden");
+        $("ui-play-label").textContent = I18N[lang].play;
+      }
+
+      function togglePlayback() {
+        if (playTimer) {
+          stopPlayback();
+          return;
+        }
+        const steps = SCENARIOS[currentMode].steps;
+        if (stepIndex >= steps.length - 1) stepIndex = 0;
+        render();
+        $("icon-play").classList.add("hidden");
+        $("icon-pause").classList.remove("hidden");
+        $("ui-play-label").textContent = I18N[lang].pause;
+        const speed = Number($("speed-select").value) || 2900;
+        playTimer = setInterval(() => {
+          const total = SCENARIOS[currentMode].steps.length;
+          if (stepIndex < total - 1) {
+            stepIndex += 1;
+            render();
+          } else {
+            stopPlayback();
+          }
+        }, speed);
+      }
+
+      function animatePacket(edgeId, colorKey, label) {
+        if (packetRaf) cancelAnimationFrame(packetRaf);
+        const group = $("packet-group");
+        const path = $(edgeId);
+        if (!path || !label) {
+          group.setAttribute("opacity", "0");
+          return;
+        }
+        const col = COLOR_VAR[colorKey] || COLOR_VAR.primary;
+        $("packet-halo").setAttribute("fill", col);
+        $("packet-dot").setAttribute("fill", col);
+        $("packet-tag-bg").setAttribute("stroke", col);
+        $("packet-tag-text").textContent = label;
+        const w = Math.max(108, Math.min(188, label.length * 7.1 + 18));
+        $("packet-tag-bg").setAttribute("x", String(-w / 2));
+        $("packet-tag-bg").setAttribute("width", String(w));
+
+        const totalLen = path.getTotalLength();
+        const start = performance.now();
+        const duration = 950;
+        group.setAttribute("opacity", "1");
+
+        function tick(now) {
+          const p = Math.min(1, (now - start) / duration);
+          const eased = 1 - Math.pow(1 - p, 3);
+          const pt = path.getPointAtLength(eased * totalLen);
+          group.setAttribute("transform", `translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`);
+          const tagY = pt.y < 52 ? 22 : -22;
+          $("packet-tag").setAttribute("transform", `translate(0, ${tagY})`);
+          if (p < 1) packetRaf = requestAnimationFrame(tick);
+        }
+        packetRaf = requestAnimationFrame(tick);
+      }
+
+      function renderInspector(nodeId) {
+        selectedNode = nodeId;
+        const info = NODE_INFO[nodeId]?.[lang];
+        if (!info) return;
+        $("ni-title").textContent = info.title;
+        $("ni-desc").textContent = info.desc;
+        $("node-inspector").classList.remove("hidden");
+      }
+
+      function toneForStatus(st) {
+        if (st === "KEPT" || st === "DONE") return "tint-success";
+        if (st === "ACTIVE" || st === "RUNNING") return "tint-primary";
+        if (st === "READY") return "tint-purple";
+        if (st === "REMOVED") return "tint-muted";
+        if (st === "BLOCKED") return "tint-error";
+        return "tint-warning";
+      }
+
+      function renderLanesPanel(mainBanner, lanes) {
+        const box = $("panel-lanes");
+        box.innerHTML = "";
+
+        const b = document.createElement("div");
+        b.className = "main-banner mono";
+        b.innerHTML = `<strong>main</strong><span style="color:var(--success);">${escapeHtml(mainBanner)}</span>`;
+        box.appendChild(b);
+
+        if (!lanes.length) {
+          const empty = document.createElement("div");
+          empty.className = "mono";
+          empty.style.color = "var(--text-muted)";
+          empty.textContent = lang === "zh" ? "(当前尚未创建 Worktree 通道)" : "(No worktree lanes created yet)";
+          box.appendChild(empty);
+          return;
+        }
+        lanes.forEach((ln) => {
+          const card = document.createElement("div");
+          card.className = "lane-card anim-in";
+          const shaChip = ln.sha && ln.sha !== "-" ? `<span>sha=${escapeHtml(ln.sha)}</span>` : "";
+          card.innerHTML = `
+            <div class="row-top">
+              <strong class="mono">${escapeHtml(ln.name)}</strong>
+              <span class="badge-rect mono ${toneForStatus(ln.status)}">[${escapeHtml(ln.status)}]</span>
+            </div>
+            <div class="row-meta mono">
+              <span>branch=${escapeHtml(ln.branch)}</span>
+              <span>task=${escapeHtml(ln.task)}</span>
+              ${shaChip}
+            </div>
+            <div class="mono" style="color:var(--code);font-size:11px;">→ ${escapeHtml(ln.note)}</div>
+          `;
+          box.appendChild(card);
+        });
+      }
+
+      function renderDagPanel(items) {
+        const box = $("panel-dag");
+        box.innerHTML = "";
+        items.forEach((t) => {
+          const card = document.createElement("div");
+          card.className = "dag-card anim-in";
+          card.innerHTML = `
+            <div class="row-top">
+              <strong class="mono">${escapeHtml(t.id)} · ${escapeHtml(t.title)}</strong>
+              <span class="badge-rect mono ${toneForStatus(t.state)}">[${escapeHtml(t.state)}]</span>
+            </div>
+            <div class="row-meta mono">
+              <span>owner=${escapeHtml(t.owner)}</span>
+            </div>
+          `;
+          box.appendChild(card);
+        });
+      }
+
+      function render() {
+        const scenario = SCENARIOS[currentMode];
+        const steps = scenario.steps;
+        if (stepIndex >= steps.length) stepIndex = steps.length - 1;
+        const st = steps[stepIndex];
+
+        document.querySelectorAll(".mode-pill").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.mode === currentMode);
+        });
+
+        $("step-counter").textContent = `Step ${stepIndex + 1} / ${steps.length}`;
+        $("btn-prev").disabled = stepIndex === 0;
+        $("btn-next").disabled = stepIndex === steps.length - 1;
+
+        const dots = $("timeline-dots");
+        dots.innerHTML = "";
+        steps.forEach((s, i) => {
+          const b = document.createElement("button");
+          b.className = "timeline-dot mono" + (i === stepIndex ? ` tint-${s.color}` : "");
+          b.textContent = `${i + 1}. ${s.turn}`;
+          b.onclick = () => { stopPlayback(); stepIndex = i; render(); };
+          dots.appendChild(b);
+        });
+
+        const tb = $("turn-badge");
+        tb.className = `badge-rect mono tint-${st.color}`;
+        tb.textContent = st.turn;
+        $("stage-title").textContent = st.title[lang];
+        $("step-heading").textContent = st.title[lang];
+        $("step-desc").textContent = st.desc[lang];
+        $("step-lines").textContent = st.lines;
+        $("step-code").textContent = st.code;
+
+        const callout = $("step-callout");
+        if (st.callout) {
+          callout.className = `callout tint-${st.callout.tone}`;
+          callout.style.color = "var(--text)";
+          callout.textContent = st.callout[lang];
+          callout.classList.remove("hidden");
+        } else {
+          callout.classList.add("hidden");
+        }
+
+        const activeSet = new Set(st.activeNodes || []);
+        ALL_NODES.forEach((nid) => {
+          const ring = $("ring-" + nid);
+          if (activeSet.has(nid)) {
+            ring.setAttribute("stroke", COLOR_VAR[st.color] || COLOR_VAR.primary);
+            ring.classList.add("node-pulse");
+          } else {
+            ring.setAttribute("stroke", "transparent");
+            ring.classList.remove("node-pulse");
+          }
+        });
+
+        $("lane-b-title").textContent = st.laneBName;
+        $("lane-b-path").textContent = st.laneBPath;
+        $("kernel-status-text").textContent = st.statuses.kernel;
+        $("dag-plugin-status").textContent = st.statuses.dag_plugin;
+        $("wt-plugin-status").textContent = st.statuses.wt_plugin;
+        $("audit-status").textContent = st.statuses.audit;
+        $("main-repo-status").textContent = st.statuses.main_repo;
+        $("lane-a-status").textContent = st.statuses.lane_a;
+        $("lane-b-status").textContent = st.statuses.lane_b;
+
+        ALL_EDGES.forEach((eid) => {
+          const p = $(eid);
+          if (!p) return;
+          if (eid === st.edge) {
+            p.setAttribute("stroke", COLOR_VAR[st.color] || COLOR_VAR.primary);
+            p.setAttribute("marker-end", `url(#arrow-${st.color})`);
+            p.classList.add("active-edge");
+          } else {
+            p.setAttribute("stroke", "var(--border)");
+            p.setAttribute("marker-end", "url(#arrow-idle)");
+            p.classList.remove("active-edge");
+          }
+        });
+        animatePacket(st.edge, st.color, st.packet);
+
+        st.kpis.forEach((k, idx) => {
+          const n = idx + 1;
+          $("kpi-l" + n).textContent = k.l[lang];
+          const valEl = $("kpi-v" + n);
+          valEl.textContent = k.v;
+          valEl.style.color = COLOR_VAR[k.c] || "var(--text)";
+        });
+        const kb = $("kpi-badge");
+        kb.className = `badge-rect mono tint-${st.color}`;
+        kb.textContent = st.turn;
+
+        renderLanesPanel(st.mainClean, st.lanes);
+        renderDagPanel(st.dag);
+        $("diff-pre").textContent = st.diffText;
+
+        const cb = $("console-box");
+        cb.innerHTML = "";
+        st.logs.forEach((line) => {
+          const d = document.createElement("div");
+          d.className = "console-line anim-in";
+          d.textContent = line;
+          cb.appendChild(d);
+        });
+      }
+
+      document.querySelectorAll(".lang-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          lang = btn.dataset.lang;
+          localStorage.setItem("lab08_walkthrough_lang", lang);
+          applyLanguage();
+        });
+      });
+
+      $("btn-theme").addEventListener("click", () => {
+        theme = theme === "dark" ? "light" : "dark";
+        localStorage.setItem("lab08_walkthrough_theme", theme);
+        applyTheme();
+      });
+
+      document.querySelectorAll(".mode-pill").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          stopPlayback();
+          currentMode = btn.dataset.mode;
+          stepIndex = 0;
+          setVTab(SCENARIOS[currentMode].focusTab);
+          render();
+        });
+      });
+
+      document.querySelectorAll(".view-tab").forEach((btn) => {
+        btn.addEventListener("click", () => setVTab(btn.dataset.vtab));
+      });
+
+      $("btn-play").addEventListener("click", togglePlayback);
+      $("btn-prev").addEventListener("click", () => { stopPlayback(); if (stepIndex > 0) { stepIndex -= 1; render(); } });
+      $("btn-next").addEventListener("click", () => { stopPlayback(); if (stepIndex < SCENARIOS[currentMode].steps.length - 1) { stepIndex += 1; render(); } });
+      $("btn-reset").addEventListener("click", () => { stopPlayback(); stepIndex = 0; render(); });
+      $("speed-select").addEventListener("change", () => {
+        if (playTimer) { stopPlayback(); togglePlayback(); }
+      });
+
+      document.querySelectorAll(".node-box").forEach((el) => {
+        el.addEventListener("click", () => renderInspector(el.dataset.node));
+      });
+      $("ni-close").addEventListener("click", () => {
+        selectedNode = null;
+        $("node-inspector").classList.add("hidden");
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+        if (e.key === "ArrowRight") { stopPlayback(); if (stepIndex < SCENARIOS[currentMode].steps.length - 1) { stepIndex += 1; render(); } }
+        else if (e.key === "ArrowLeft") { stopPlayback(); if (stepIndex > 0) { stepIndex -= 1; render(); } }
+        else if (e.key === " ") { e.preventDefault(); togglePlayback(); }
+      });
+
+      setVTab(SCENARIOS[currentMode].focusTab);
+      applyLanguage();
+    })();
+  </script>
+</body>
+</html>
