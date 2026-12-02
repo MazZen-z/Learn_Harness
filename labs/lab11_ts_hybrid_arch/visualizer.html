@@ -1,0 +1,1396 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 11 · TypeScript Hybrid Architecture (LangGraph.js + White-Box TS Harness &amp; MCP)</title>
+  <style>
+    :root,
+    [data-theme="dark"] {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-subtle: #11161d;
+      --border: #30363d;
+      --border-subtle: #21262d;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --code: #c9d1d9;
+      --primary: #58a6ff;
+      --primary-fg: #0d1117;
+      --success: #3fb950;
+      --warning: #d29922;
+      --error: #f85149;
+      --purple: #bc8cff;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    [data-theme="light"] {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-subtle: #f3f6f9;
+      --border: #d0d7de;
+      --border-subtle: #e5e9ef;
+      --text: #1f2328;
+      --text-muted: #59636e;
+      --code: #24292f;
+      --primary: #0969da;
+      --primary-fg: #ffffff;
+      --success: #1a7f37;
+      --warning: #9a6700;
+      --error: #cf222e;
+      --purple: #8250df;
+      --shadow: 0 1px 3px rgba(31, 35, 40, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; background-color: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .container { max-width: 1360px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+    .card { background-color: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+
+    .tint-primary { background-color: color-mix(in srgb, var(--primary) 12%, transparent); border-color: color-mix(in srgb, var(--primary) 45%, transparent); color: var(--primary); }
+    .tint-success { background-color: color-mix(in srgb, var(--success) 13%, transparent); border-color: color-mix(in srgb, var(--success) 45%, transparent); color: var(--success); }
+    .tint-warning { background-color: color-mix(in srgb, var(--warning) 14%, transparent); border-color: color-mix(in srgb, var(--warning) 48%, transparent); color: var(--warning); }
+    .tint-error   { background-color: color-mix(in srgb, var(--error) 14%, transparent);   border-color: color-mix(in srgb, var(--error) 50%, transparent);   color: var(--error); }
+    .tint-purple  { background-color: color-mix(in srgb, var(--purple) 14%, transparent);  border-color: color-mix(in srgb, var(--purple) 48%, transparent);  color: var(--purple); }
+    .tint-muted   { background-color: var(--surface-subtle); border-color: var(--border-subtle); color: var(--text-muted); }
+
+    .header-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    h2, h3 { margin: 0; font-size: 14px; font-weight: 600; }
+    .subtitle { margin: 6px 0 0; font-size: 12.5px; color: var(--text-muted); }
+
+    .badge { display: inline-flex; align-items: center; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); background-color: var(--surface-subtle); }
+    .badge-rect { display: inline-flex; align-items: center; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border-subtle); }
+
+    .util-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .lang-switch { display: inline-flex; align-items: center; background-color: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px; }
+    .lang-btn { border: none; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; }
+    .lang-btn.active { background-color: var(--primary); color: var(--primary-fg); }
+    .lang-btn:not(.active):hover { color: var(--text); }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text); cursor: pointer; transition: all 0.15s ease; white-space: nowrap; }
+    .btn:hover:not(:disabled) { border-color: var(--primary); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn-primary { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+    .btn-primary:hover:not(:disabled) { opacity: 0.92; }
+    .btn-muted { color: var(--text-muted); }
+    .btn-muted:hover:not(:disabled) { color: var(--text); }
+
+    .mode-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    .mode-pill { font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text-muted); cursor: pointer; transition: all 0.15s ease; }
+    .mode-pill:hover { color: var(--text); border-color: var(--primary); }
+    .mode-pill.active { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+
+    .playback-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    .playback-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    select.speed-select { font-size: 12px; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text); cursor: pointer; }
+    .kbd-hint { font-size: 12px; color: var(--text-muted); }
+
+    .timeline-strip { display: flex; align-items: center; gap: 6px; overflow-x: auto; margin-top: 12px; padding-bottom: 2px; }
+    .timeline-dot { flex-shrink: 0; font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); color: var(--text-muted); cursor: pointer; transition: all 0.15s ease; }
+    .timeline-dot:hover { border-color: var(--primary); color: var(--text); }
+
+    .main-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; align-items: start; }
+    .col-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    @media (max-width: 1060px) { .main-grid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 640px) { .container { padding: 10px; gap: 12px; } .card { padding: 12px; } .kbd-hint { display: none; } }
+
+    .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+
+    .svg-wrap { width: 100%; overflow-x: auto; border-radius: 10px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); }
+    svg#arch-svg { width: 100%; min-width: 580px; height: auto; display: block; user-select: none; }
+
+    @keyframes pulseRing { 0%, 100% { opacity: 0.92; transform: scale(1); } 50% { opacity: 0.30; transform: scale(1.016); } }
+    @keyframes dashFlow { to { stroke-dashoffset: -28; } }
+    @keyframes fadeSlideIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+    .active-edge { stroke-dasharray: 7 7; animation: dashFlow 0.8s linear infinite; }
+    .node-box { cursor: pointer; }
+    .node-box:hover .node-card-rect { stroke: var(--primary); }
+    .node-pulse { transform-box: fill-box; transform-origin: center; animation: pulseRing 1.6s ease-in-out infinite; }
+    .anim-in { animation: fadeSlideIn 0.24s ease-out both; }
+
+    .inspector-box { margin-top: 10px; padding: 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); font-size: 12.5px; }
+    .inspector-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+    .inspector-desc { margin: 0; color: var(--text-muted); line-height: 1.55; }
+
+    .narration-desc { margin: 6px 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.6; }
+    .callout { margin-top: 12px; padding: 10px 12px; border-radius: 8px; border: 1px solid transparent; font-size: 12.5px; line-height: 1.55; color: var(--text); }
+    .code-box { margin-top: 12px; padding: 12px; border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); overflow-x: auto; }
+    .code-box pre { margin: 0; font-size: 12px; line-height: 1.6; color: var(--code); white-space: pre; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .kpi-tile { border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); padding: 8px 10px; font-size: 11.5px; }
+    .kpi-val { font-size: 14.5px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+    .view-tabs {
+      display: inline-flex; flex-wrap: wrap; gap: 4px; background-color: var(--surface-subtle);
+      border: 1px solid var(--border); border-radius: 8px; padding: 3px; margin-bottom: 10px;
+    }
+    .view-tab {
+      border: none; background: transparent; color: var(--text-muted); font-size: 11.5px;
+      font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;
+    }
+    .view-tab.active { background-color: var(--primary); color: var(--primary-fg); }
+
+    .view-panel {
+      border-radius: 8px; border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle); padding: 10px; max-height: 270px; overflow-y: auto; font-size: 12px;
+    }
+    .view-panel pre { margin: 0; white-space: pre-wrap; word-break: break-word; line-height: 1.55; color: var(--code); font-size: 11.5px; }
+
+    .item-card {
+      display: flex; flex-direction: column; gap: 4px;
+      padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-subtle);
+      background-color: var(--surface); margin-bottom: 8px;
+    }
+    .item-card:last-child { margin-bottom: 0; }
+    .row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .row-meta { font-size: 11px; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .console-box { border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); padding: 12px; font-size: 12px; line-height: 1.6; max-height: 175px; overflow-y: auto; color: var(--code); }
+    .console-line { white-space: pre-wrap; word-break: break-all; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header -->
+    <header class="card">
+      <div class="header-top">
+        <div style="min-width: 0; flex: 1;">
+          <div class="title-row">
+            <h1 id="ui-title">Lab 11 · TypeScript 混合商业架构与 2026 框架选型矩阵</h1>
+            <span class="badge mono">labs/lab11_ts_hybrid_arch/ (TypeScript)</span>
+          </div>
+          <p id="ui-subtitle" class="subtitle"></p>
+        </div>
+
+        <div class="util-controls">
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button id="lang-zh" class="lang-btn active" data-lang="zh">中文</button>
+            <button id="lang-en" class="lang-btn" data-lang="en">EN</button>
+          </div>
+          <button id="btn-theme" class="btn btn-muted" title="Toggle Dark/Light Theme">
+            <span id="theme-icon">☀</span>
+            <span id="ui-theme-label">浅色</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 Modes -->
+      <div class="mode-bar" role="tablist" aria-label="Walkthrough Modes">
+        <button class="mode-pill active" data-mode="hybrid_seam" id="tab-hybrid_seam"></button>
+        <button class="mode-pill" data-mode="shield_reap" id="tab-shield_reap"></button>
+        <button class="mode-pill" data-mode="abort_chain" id="tab-abort_chain"></button>
+        <button class="mode-pill" data-mode="matrix_2026" id="tab-matrix_2026"></button>
+      </div>
+
+      <!-- Playback Bar -->
+      <div class="playback-bar">
+        <div class="playback-group">
+          <button id="btn-play" class="btn btn-primary">
+            <svg id="icon-play" width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.8v10.4L13 8 4 2.8z"/></svg>
+            <svg id="icon-pause" width="13" height="13" viewBox="0 0 16 16" fill="currentColor" class="hidden"><path d="M3.5 2.5h3v11h-3v-11zm6 0h3v11h-3v-11z"/></svg>
+            <span id="ui-play-label">自动播放</span>
+          </button>
+          <button id="btn-prev" class="btn"></button>
+          <button id="btn-next" class="btn"></button>
+          <button id="btn-reset" class="btn btn-muted"></button>
+        </div>
+
+        <div class="playback-group">
+          <span id="ui-kbd-hint" class="kbd-hint"></span>
+          <label class="kbd-hint" for="speed-select" id="ui-speed-label"></label>
+          <select id="speed-select" class="speed-select mono">
+            <option value="4400" id="opt-slow"></option>
+            <option value="2900" id="opt-med" selected></option>
+            <option value="1700" id="opt-fast"></option>
+          </select>
+          <span id="step-counter" class="badge-rect mono tint-muted">Step 1 / 4</span>
+        </div>
+      </div>
+
+      <div id="timeline-dots" class="timeline-strip"></div>
+    </header>
+
+    <!-- Main Grid -->
+    <div class="main-grid">
+
+      <!-- Left Column: Zero-Crossing 7-Node Orthogonal SVG + Narration & Code -->
+      <div class="col-stack">
+        <section class="card">
+          <div class="section-head">
+            <div class="title-row">
+              <span id="turn-badge" class="badge-rect mono tint-primary">STEP</span>
+              <h2 id="stage-title"></h2>
+            </div>
+            <span id="ui-click-hint" style="font-size: 12px; color: var(--text-muted);"></span>
+          </div>
+
+          <div class="svg-wrap">
+            <svg id="arch-svg" viewBox="0 0 768 380" role="img" aria-label="Lab 11 TypeScript Hybrid Commercial Architecture">
+              <defs>
+                <marker id="arrow-idle" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--text-muted)" opacity="0.45"></path>
+                </marker>
+                <marker id="arrow-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--primary)"></path>
+                </marker>
+                <marker id="arrow-success" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--success)"></path>
+                </marker>
+                <marker id="arrow-warning" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--warning)"></path>
+                </marker>
+                <marker id="arrow-error" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--error)"></path>
+                </marker>
+                <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--purple)"></path>
+                </marker>
+              </defs>
+
+              <!-- 3 Clean Vertical Zones -->
+              <rect x="12" y="10" width="240" height="358" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-outer" x="24" y="28" font-size="11.5" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="270" y="10" width="230" height="358" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-inner" x="282" y="28" font-size="11.5" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="518" y="10" width="238" height="358" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-os" x="530" y="28" font-size="11.5" fill="var(--text-muted)" font-weight="500"></text>
+
+              <!-- 10 Strictly Orthogonal Zero-Crossing Edges -->
+              <g id="edges-layer" fill="none" stroke-width="2" stroke-linecap="round">
+                <path id="edge-outer_to_hitl"   d="M 132 128 L 132 150" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-hitl_to_db"      d="M 132 236 L 132 258" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-outer_to_inner"  d="M 240 72 L 280 72" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-inner_to_outer"  d="M 282 108 L 242 108" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-kernel_to_mcp"   d="M 370 140 L 370 194" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-mcp_to_kernel"   d="M 400 196 L 400 142" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-abort_to_kernel" d="M 530 86 L 490 86" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-mcp_to_proc"     d="M 488 230 L 528 230" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-proc_to_mcp"     d="M 530 260 L 490 260" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-abort_to_proc"   d="M 637 128 L 637 194" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+              </g>
+
+              <!-- Node 1: Outer StateGraph -->
+              <g id="node-outer_graph" class="node-box" data-node="outer_graph">
+                <rect id="ring-outer_graph" x="20" y="40" width="224" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="24" y="44" width="216" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="36" y="67" font-size="12.5" font-weight="700" fill="var(--text)">Outer StateGraph</text>
+                <text x="36" y="85" font-size="10.5" class="mono" fill="var(--code)">LangGraph.js · hybrid</text>
+                <text id="outer-graph-status" x="36" y="108" font-size="11" class="mono" fill="var(--text-muted)">INC-503 Ready</text>
+              </g>
+
+              <!-- Node 2: Outer Cross-Process HITL -->
+              <g id="node-outer_hitl" class="node-box" data-node="outer_hitl">
+                <rect id="ring-outer_hitl" x="20" y="148" width="224" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="24" y="152" width="216" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="36" y="175" font-size="12.5" font-weight="700" fill="var(--text)">Cross-Process HITL</text>
+                <text x="36" y="193" font-size="10.5" class="mono" fill="var(--code)">interrupt() / Command</text>
+                <text id="outer-hitl-status" x="36" y="216" font-size="11" class="mono" fill="var(--text-muted)">Standby</text>
+              </g>
+
+              <!-- Node 3: Outer NodeSqliteSaver -->
+              <g id="node-outer_db" class="node-box" data-node="outer_db">
+                <rect id="ring-outer_db" x="20" y="256" width="224" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="24" y="260" width="216" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="36" y="283" font-size="12.5" font-weight="700" fill="var(--text)">NodeSqliteSaver</text>
+                <text x="36" y="301" font-size="10.5" class="mono" fill="var(--code)">Lab 10 WAL Checkpoints</text>
+                <text id="outer-db-status" x="36" y="324" font-size="11" class="mono" fill="var(--text-muted)">0 raw log bloat ✓</text>
+              </g>
+
+              <!-- Node 4: Inner TsMiniKernel -->
+              <g id="node-inner_kernel" class="node-box" data-node="inner_kernel">
+                <rect id="ring-inner_kernel" x="278" y="40" width="214" height="104" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="282" y="44" width="206" height="96" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="294" y="68" font-size="12.5" font-weight="700" fill="var(--text)">TsMiniKernel</text>
+                <text x="294" y="87" font-size="10.5" class="mono" fill="var(--code)">Async LIFO RAII + Zod</text>
+                <text x="294" y="106" font-size="10.5" class="mono" fill="var(--text-muted)">Ephemeral per node</text>
+                <text id="inner-kernel-status" x="294" y="126" font-size="11" class="mono" fill="var(--text-muted)">Standby</text>
+              </g>
+
+              <!-- Node 5: Native StdioMcpClient -->
+              <g id="node-mcp_client" class="node-box" data-node="mcp_client">
+                <rect id="ring-mcp_client" x="278" y="192" width="214" height="104" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="282" y="196" width="206" height="96" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="294" y="220" font-size="12.5" font-weight="700" fill="var(--text)">StdioMcpClient</text>
+                <text x="294" y="239" font-size="10.5" class="mono" fill="var(--code)">JSON-RPC 2.0 + Signal</text>
+                <text x="294" y="258" font-size="10.5" class="mono" fill="var(--text-muted)">RAII kill_mcp effect</text>
+                <text id="mcp-client-status" x="294" y="278" font-size="11" class="mono" fill="var(--text-muted)">Disconnected</text>
+              </g>
+
+              <!-- Node 6: AbortController -->
+              <g id="node-abort_ctrl" class="node-box" data-node="abort_ctrl">
+                <rect id="ring-abort_ctrl" x="526" y="40" width="222" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="530" y="44" width="214" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="542" y="67" font-size="12.5" font-weight="700" fill="var(--text)">AbortController</text>
+                <text x="542" y="85" font-size="10.5" class="mono" fill="var(--code)">signal -> LLM / Tool / MCP</text>
+                <text id="abort-ctrl-status" x="542" y="108" font-size="11" class="mono" fill="var(--text-muted)">Armed (10s budget)</text>
+              </g>
+
+              <!-- Node 7: OS Child mcp_server.mjs -->
+              <g id="node-mcp_proc" class="node-box" data-node="mcp_proc">
+                <rect id="ring-mcp_proc" x="526" y="192" width="222" height="104" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="530" y="196" width="214" height="96" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="542" y="220" font-size="12.5" font-weight="700" fill="var(--text)">mcp_server.mjs (OS)</text>
+                <text x="542" y="239" font-size="10.5" class="mono" fill="var(--code)">Child Process · stdio</text>
+                <text x="542" y="258" font-size="10.5" class="mono" fill="var(--text-muted)">60 heartbeat + 503</text>
+                <text id="mcp-proc-status" x="542" y="278" font-size="11" class="mono" fill="var(--text-muted)">alive = false</text>
+              </g>
+
+              <!-- Animated Data Packet -->
+              <g id="packet-group" opacity="0">
+                <circle id="packet-halo" cx="0" cy="0" r="11" fill="var(--primary)" opacity="0.22"/>
+                <circle id="packet-dot" cx="0" cy="0" r="5.5" fill="var(--primary)"/>
+                <g id="packet-tag">
+                  <rect id="packet-tag-bg" x="-72" y="-14" width="144" height="22" rx="6" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.2"/>
+                  <text id="packet-tag-text" x="0" y="1" text-anchor="middle" font-size="11" class="mono" font-weight="600" fill="var(--text)">rpc</text>
+                </g>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Module Inspector Drawer -->
+          <div id="node-inspector" class="inspector-box hidden anim-in">
+            <div class="inspector-head">
+              <strong id="ni-title"></strong>
+              <button id="ni-close" class="btn btn-muted" style="padding: 2px 8px;"></button>
+            </div>
+            <p id="ni-desc" class="inspector-desc"></p>
+          </div>
+        </section>
+
+        <!-- Narration & Code -->
+        <section class="card">
+          <div class="section-head" style="align-items: flex-start; margin-bottom: 0;">
+            <div style="min-width: 0; flex: 1;">
+              <h3 id="step-heading"></h3>
+              <p id="step-desc" class="narration-desc"></p>
+            </div>
+            <span id="step-lines" class="badge-rect mono tint-muted" style="flex-shrink: 0;"></span>
+          </div>
+
+          <div id="step-callout" class="callout hidden"></div>
+
+          <div class="code-box">
+            <pre id="step-code" class="mono"></pre>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: KPIs + 3-Tab Inspector + Console -->
+      <div class="col-stack">
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-kpi-title"></h2>
+            <span id="kpi-badge" class="badge-rect mono tint-primary">LIVE</span>
+          </div>
+          <div class="kpi-grid mono">
+            <div class="kpi-tile"><div id="kpi-l1" style="color:var(--text-muted);">Metric 1</div><div id="kpi-v1" class="kpi-val">—</div></div>
+            <div class="kpi-tile"><div id="kpi-l2" style="color:var(--text-muted);">Metric 2</div><div id="kpi-v2" class="kpi-val">—</div></div>
+            <div class="kpi-tile"><div id="kpi-l3" style="color:var(--text-muted);">Metric 3</div><div id="kpi-v3" class="kpi-val">—</div></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="section-head" style="margin-bottom: 8px;">
+            <h2 id="ui-insp-title"></h2>
+          </div>
+
+          <div class="view-tabs" role="tablist">
+            <button class="view-tab active" data-vtab="guard" id="vtab-guard"></button>
+            <button class="view-tab" data-vtab="matrix" id="vtab-matrix"></button>
+            <button class="view-tab" data-vtab="wire" id="vtab-wire"></button>
+          </div>
+
+          <div id="panel-guard" class="view-panel"></div>
+          <div id="panel-matrix" class="view-panel hidden"></div>
+          <div id="panel-wire" class="view-panel hidden"><pre id="wire-pre" class="mono"></pre></div>
+        </section>
+
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-console-title"></h2>
+            <span class="badge mono">demo_runner.ts</span>
+          </div>
+          <div id="console-box" class="console-box mono"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const I18N = {
+        zh: {
+          title: "Lab 11 · TypeScript 混合商业架构与 2026 框架选型矩阵",
+          subtitle: "外层 LangGraph.js 跨进程持久化审批 × 内层瞬态白盒 TS Cordis 微内核与真实 stdio MCP —— 96.5% 日志屏蔽、HITL 前零孤儿进程、84ms AbortSignal 全链路取消",
+          themeLight: "浅色",
+          themeDark: "深色",
+          play: "自动播放",
+          pause: "暂停播放",
+          prev: "← 上一步",
+          next: "下一步 →",
+          reset: "重置",
+          kbdHint: "快捷键：← / → 单步 · Space 播放",
+          speedLabel: "速度",
+          slow: "慢速",
+          med: "中速",
+          fast: "快速",
+          clickHint: "点击架构图任意模块查看源码职责",
+          close: "关闭",
+          kpiTitle: "混合架构实时遥测",
+          inspTitle: "隔离与进程守卫 · 2026 框架选型 · 载荷帧",
+          consoleTitle: "TypeScript 运行控制台",
+          vtabGuard: "隔离与资源守卫",
+          vtabMatrix: "2026 选型矩阵",
+          vtabWire: "SQLite / RPC 载荷",
+          zoneOuter: "外层 · LangGraph.js + SQLite",
+          zoneInner: "内层 · 瞬态白盒 TS Harness",
+          zoneOs: "OS 子进程与 Abort 总线",
+          modes: {
+            hybrid_seam: "1. 混合双层架构接缝",
+            shield_reap: "2. 96.5% 噪声屏蔽与预回收",
+            abort_chain: "3. AbortSignal 84ms 取消",
+            matrix_2026: "4. 2026 商业框架选型矩阵"
+          }
+        },
+        en: {
+          title: "Lab 11 · TypeScript Hybrid Architecture & 2026 Framework Matrix",
+          subtitle: "Outer LangGraph.js Durable HITL × Inner Ephemeral White-Box TS Cordis Kernel + Real stdio MCP — 96.5% Log Shielding, 0 Orphans Before Pause, 84ms AbortSignal Cancel",
+          themeLight: "Light",
+          themeDark: "Dark",
+          play: "Auto Play",
+          pause: "Pause",
+          prev: "← Prev",
+          next: "Next →",
+          reset: "Reset",
+          kbdHint: "Keys: ← / → Step · Space Play",
+          speedLabel: "Speed",
+          slow: "Slow",
+          med: "Med",
+          fast: "Fast",
+          clickHint: "Click any module node to inspect its TypeScript role",
+          close: "Close",
+          kpiTitle: "Hybrid Architecture Telemetry",
+          inspTitle: "Isolation Guard · 2026 Framework Matrix · Wire Payload",
+          consoleTitle: "TypeScript Execution Console",
+          vtabGuard: "Isolation & Guards",
+          vtabMatrix: "2026 Matrix",
+          vtabWire: "SQLite / RPC Wire",
+          zoneOuter: "Outer · LangGraph.js + SQLite",
+          zoneInner: "Inner · Ephemeral TS Harness",
+          zoneOs: "OS Child & Abort Bus",
+          modes: {
+            hybrid_seam: "1. Hybrid Outer × Inner Seam",
+            shield_reap: "2. 96.5% Shield & Pre-HITL Reap",
+            abort_chain: "3. AbortSignal 84ms Cancel",
+            matrix_2026: "4. 2026 Commercial Matrix"
+          }
+        }
+      };
+
+      const NODE_INFO = {
+        outer_graph: {
+          zh: { title: "Outer StateGraph (hybrid_workflow.ts:L222-L237)", desc: "用 LangGraph.js 托管确定性业务状态流转：investigate_with_harness → risk router → human_approval → apply_remediation / close_rejected。" },
+          en: { title: "Outer StateGraph (hybrid_workflow.ts:L222-L237)", desc: "LangGraph.js manages the deterministic workflow: investigate_with_harness -> risk router -> human_approval -> apply_remediation / close_rejected." }
+        },
+        outer_hitl: {
+          zh: { title: "Cross-Process HITL (hybrid_workflow.ts:L187-L208)", desc: "当内层排障确认 riskScore >= 50 时触发 interrupt() 冻结审批；审批人可在数小时后从全新进程提交 Command({ resume }) 恢复。" },
+          en: { title: "Cross-Process HITL (hybrid_workflow.ts:L187-L208)", desc: "Freezes high-risk remediations via interrupt() so humans can resume hours later in a fresh process via Command({ resume })." }
+        },
+        outer_db: {
+          zh: { title: "NodeSqliteSaver (Lab 10 复用)", desc: "只落盘 152 字符的 DistilledFinding 结构化结论，彻底屏蔽内层 4,329 字符原始心跳日志，保持检查点体积极小、重放极快！" },
+          en: { title: "NodeSqliteSaver (Reused from Lab 10)", desc: "Stores only the 152-char Zod-validated DistilledFinding, shielding SQLite checkpoints from 4,329 chars of raw heartbeat logs!" }
+        },
+        inner_kernel: {
+          zh: { title: "TsMiniKernel (ts_mini_kernel.ts:L109-L206)", desc: "瞬态内层白盒 TypeScript 微内核：支持异步 LIFO disposeAll()、Zod 参数校验与全链路 AbortSignal 透传，在 finally 块里 100% 释放资源。" },
+          en: { title: "TsMiniKernel (ts_mini_kernel.ts:L109-L206)", desc: "Ephemeral inner white-box TypeScript microkernel featuring async LIFO disposeAll(), Zod arg validation, and full AbortSignal propagation." }
+        },
+        mcp_client: {
+          zh: { title: "StdioMcpClient & Plugin (ts_mcp_bridge.ts:L27-L190)", desc: "零第三方依赖 JSON-RPC 2.0 客户端：每次 RPC 绑定 signal.addEventListener('abort')，卸载时通过 scope.effect 自动 SIGTERM/SIGKILL 回收子进程。" },
+          en: { title: "StdioMcpClient & Plugin (ts_mcp_bridge.ts:L27-L190)", desc: "Zero-dependency JSON-RPC 2.0 client binding per-RPC AbortSignal listeners and registering an async RAII teardown effect to terminate the child process." }
+        },
+        abort_ctrl: {
+          zh: { title: "AbortController 全链路取消总线", desc: "TypeScript/Node 原生并发杀手锏：一个 signal 串联超时定时器、DeepSeek fetch 请求、工具派发与挂起中的 MCP RPC，84ms 内干净取消！" },
+          en: { title: "AbortController Cancellation Bus", desc: "Native TypeScript/Node superpower: one signal cancels timeouts, DeepSeek fetch calls, tool dispatch, and pending MCP RPCs in ~84ms!" }
+        },
+        mcp_proc: {
+          zh: { title: "mcp_server.mjs 独立子进程", desc: "真实 Node 子进程：提供 query_telemetry_logs（60 行心跳+503 根因）、calc_blast_radius 与 5000ms slow_probe 供取消测试。" },
+          en: { title: "mcp_server.mjs OS Subprocess", desc: "Real child process serving query_telemetry_logs (60 heartbeats + 503 error), calc_blast_radius, and slow_probe for abort verification." }
+        }
+      };
+
+      const MATRIX_ITEMS = [
+        { id: "Hybrid: LangGraph.js + Custom TS", lang: "TypeScript", hitl: "Native", raii: "Full White-Box", fit: "Enterprise HITL + Open-Ended Coding Nodes" },
+        { id: "Custom TS Cordis Harness (Phase 3)", lang: "TypeScript", hitl: "External", raii: "Full White-Box", fit: "Proprietary Coding CLI / UE5 C++ Toolchains" },
+        { id: "Claude Agent SDK", lang: "TypeScript", hitl: "External", raii: "Hook-Based", fit: "Fastest Anthropic-Native Coding Automation" },
+        { id: "LangGraph.js / LangGraph", lang: "TS / Python", hitl: "Native", raii: "Framework-Bound", fit: "Deterministic Multi-Day Stateful Workflows" },
+        { id: "Vercel AI SDK / Mastra", lang: "TypeScript", hitl: "External", raii: "Hook-Based", fit: "Next.js / Web SaaS Streaming UI Apps" },
+        { id: "MAF / CrewAI Flows", lang: ".NET / Python", hitl: "External", raii: "Framework-Bound", fit: "Azure/.NET Enterprise or Rapid Python Demos" }
+      ];
+
+      const COLOR_VAR = {
+        primary: "var(--primary)",
+        success: "var(--success)",
+        warning: "var(--warning)",
+        error: "var(--error)",
+        purple: "var(--purple)",
+        muted: "var(--border)"
+      };
+
+      const SCENARIOS = {
+        hybrid_seam: {
+          focusTab: "guard",
+          steps: [
+            {
+              turn: "SEAM 1",
+              color: "primary",
+              edge: "edge-outer_to_inner",
+              packet: "Spawn Ephemeral TsMiniKernel",
+              activeNodes: ["outer_graph", "inner_kernel"],
+              statuses: {
+                outer_graph: "Node: investigate",
+                outer_hitl: "Standby",
+                outer_db: "INC-503 Started",
+                inner_kernel: "Mounting MCP Plugin...",
+                mcp_client: "Connecting stdio...",
+                abort_ctrl: "Armed (10s budget)",
+                mcp_proc: "Spawning Node child"
+              },
+              kpis: [
+                { l: { zh: "架构分层", en: "Architecture" }, v: "Outer + Inner", c: "primary" },
+                { l: { zh: "内层生命周期", en: "Inner Lifetime" }, v: "Single Node Only", c: "purple" },
+                { l: { zh: "取消预算", en: "Abort Budget" }, v: "10s AbortSignal", c: "primary" }
+              ],
+              title: { zh: "外层节点切入内层：瞬时创建白盒 TsMiniKernel + AbortController", en: "Outer Node Enters Inner Seam: Spawn Ephemeral TsMiniKernel" },
+              desc: {
+                zh: "外层 LangGraph.js 收到故障单 INC-503，进入 investigate_with_harness 节点。节点内部按需实例化一个全新的 TsMiniKernel 与 AbortController，外层框架完全不必关心内层怎么调工具或连 MCP！",
+                en: "Outer LangGraph.js enters investigate_with_harness for INC-503, instantiating a fresh ephemeral TsMiniKernel and AbortController inside try/finally — keeping outer workflow cleanly decoupled from inner tool execution."
+              },
+              callout: {
+                tone: "primary",
+                zh: "黄金分层原则：外层管“确定性业务流转与跨天持久化”，内层管“开放式多轮工具探索与 KV Cache 精细控制”。",
+                en: "Golden separation: Outer layer owns durable business flow; Inner layer owns free-form tool exploration and KV-cache discipline."
+              },
+              lines: "hybrid_workflow.ts:L133-L147",
+              code: `const innerKernel = new TsMiniKernel();
+const controller = new AbortController();
+const timer = setTimeout(() => controller.abort("inner_harness_timeout"), 10_000);
+try {
+  await innerKernel.mount("telemetry_mcp", async (scope) => {
+    mcpClient = await mountMcpBridgePlugin({ scope, alias: "telemetry", serverScriptPath });
+  });`,
+              guards: [
+                { name: "Outer StateGraph", status: "RUNNING", detail: "Entered investigate_with_harness" },
+                { name: "Inner TsMiniKernel", status: "MOUNTED", detail: "1 plugin (telemetry_mcp), 3 tools" },
+                { name: "mcp_server.mjs", status: "ALIVE", detail: "Real OS child process connected via stdio" }
+              ],
+              wire: `JSON-RPC 2.0 Handshake:
+  -> {"jsonrpc":"2.0","id":1,"method":"initialize"}
+  <- {"serverInfo":{"name":"lab11-ts-telemetry-mcp"}}
+  -> {"jsonrpc":"2.0","id":2,"method":"tools/list"}
+  <- [query_telemetry_logs, calc_blast_radius, slow_probe]`,
+              logs: [
+                "[outer] entered investigate_with_harness (INC-503, payment-gateway)",
+                "[inner] mounted telemetry_mcp -> discovered 3 real stdio MCP tools"
+              ]
+            },
+            {
+              turn: "SEAM 2",
+              color: "purple",
+              edge: "edge-mcp_to_proc",
+              packet: "tools/call (logs + blast)",
+              activeNodes: ["inner_kernel", "mcp_client", "mcp_proc"],
+              statuses: {
+                outer_graph: "Waiting Inner Loop",
+                outer_hitl: "Standby",
+                outer_db: "Shielded from Noise ✓",
+                inner_kernel: "Turn 1 & 2 (MCP)",
+                mcp_client: "2 RPCs Executed",
+                abort_ctrl: "Signal Attached ✓",
+                mcp_proc: "Returned 4,329B Logs"
+              },
+              kpis: [
+                { l: { zh: "MCP 工具调用", en: "MCP Tool Calls" }, v: "2 real RPCs", c: "purple" },
+                { l: { zh: "内层吞掉噪音", en: "Raw Noise In" }, v: "4,329 chars", c: "warning" },
+                { l: { zh: "外层 SQLite 污染", en: "Outer DB Bloat" }, v: "0 bytes ✓", c: "success" }
+              ],
+              title: { zh: "内层自由循环调用真实 MCP：吞掉 4,329 字符原始心跳日志", en: "Inner Loop Calls Real MCP Tools: Absorbs 4,329 Chars of Raw Logs" },
+              desc: {
+                zh: "内层 runInnerHarnessLoop() 连续调用 mcp__telemetry__query_telemetry_logs（吐出 60 行心跳噪音 + 1 行 CONN_POOL_EXHAUSTED_503）与 calc_blast_radius（算得 riskScore=82），所有原始日志严格关在内层内存中！",
+                en: "runInnerHarnessLoop() invokes query_telemetry_logs (60 heartbeat lines + CONN_POOL_EXHAUSTED_503) and calc_blast_radius (risk=82), trapping all 4,329 raw chars inside ephemeral inner memory!"
+              },
+              callout: {
+                tone: "purple",
+                zh: "为什么绝不把原始日志存进 LangGraph State？每超步 SQLite 都会序列化全量 State，把几万字日志放进外层 State 会瞬间拖垮数据库和后续节点上下文！",
+                en: "Why keep raw logs out of LangGraph State? Every superstep serializes state to SQLite — stuffing raw logs into outer state bloats checkpoints and poisons downstream prompts!"
+              },
+              lines: "hybrid_workflow.ts:L149-L160 · mcp_server.mjs:L44-L82",
+              code: `const run = await runInnerHarnessLoop({
+  kernel: innerKernel,
+  transport: transportFactory(),
+  signal: controller.signal,
+});
+// run.rawToolOutputChars === 4329  (60 [HEARTBEAT] + 1 [CRITICAL] 503)`,
+              guards: [
+                { name: "query_telemetry_logs", status: "DONE", detail: "4,167 chars raw logs (trapped inner)" },
+                { name: "calc_blast_radius", status: "DONE", detail: "error=503, nodes=6 -> riskScore=82" },
+                { name: "Outer SQLite State", status: "CLEAN", detail: "0 raw heartbeat lines leaked ✓" }
+              ],
+              wire: `Inner Tool Output #1 (4,167 chars):
+  [HEARTBEAT] ts=18:00:01 svc=payment-gateway ok=true
+  ... (40 lines) ...
+  [CRITICAL] svc=payment-gateway code=CONN_POOL_EXHAUSTED_503 affected_nodes=6
+  ... (20 lines) ...`,
+              logs: [
+                "[mcp]   query_telemetry_logs -> 4,167 chars (60 heartbeats + 503)",
+                "[mcp]   calc_blast_radius -> risk_score=82"
+              ]
+            },
+            {
+              turn: "SEAM 3",
+              color: "success",
+              edge: "edge-inner_to_outer",
+              packet: "152B Zod Finding + Kill MCP",
+              activeNodes: ["inner_kernel", "outer_graph", "mcp_proc"],
+              statuses: {
+                outer_graph: "Received 152B JSON ✓",
+                outer_hitl: "Routing risk=82...",
+                outer_db: "Only 152B Saved! ✓",
+                inner_kernel: "DISPOSED (0 tools) ✓",
+                mcp_client: "Closed Cleanly ✓",
+                abort_ctrl: "Timer Cleared ✓",
+                mcp_proc: "TERMINATED (alive=false)"
+              },
+              kpis: [
+                { l: { zh: "噪声屏蔽率", en: "Noise Shielded" }, v: "96.5% ✓", c: "success" },
+                { l: { zh: "外层落盘大小", en: "Distilled Size" }, v: "152 chars ✓", c: "success" },
+                { l: { zh: "MCP 存活状态", en: "MCP Child Alive" }, v: "false (0 leak) ✓", c: "success" }
+              ],
+              title: { zh: "越界蒸馏 + 异步 LIFO 回收：96.5% 降噪，HITL 前彻底杀掉 MCP 子进程！", en: "Distill Across Seam + Async RAII Reap: 96.5% Shielded, MCP Killed Before HITL!" },
+              desc: {
+                zh: "内层输出经 DistilledFindingSchema.parse()（Zod 校验）压缩成 152 字符 JSON；随后立即执行 await innerKernel.disposeAll()，在返回外层状态机之前 100% 终止 mcp_server.mjs 子进程！",
+                en: "Inner output passes DistilledFindingSchema.parse() (152 chars — 96.5% smaller!), and await innerKernel.disposeAll() terminates mcp_server.mjs BEFORE returning to outer LangGraph!"
+              },
+              callout: {
+                tone: "success",
+                zh: "最关键的生产边界：外层马上要进入可能长达数小时的人工审批挂起，如果不在离开内层节点时 kill MCP，就会造成严重的子进程句柄泄漏！",
+                en: "Critical boundary: outer HITL may sleep for hours — killing MCP inside finally guarantees ZERO leaked OS subprocesses while awaiting human review!"
+              },
+              lines: "hybrid_workflow.ts:L161-L180",
+              code: `const parsed = DistilledFindingSchema.parse(JSON.parse(run.finalAnswer));
+await innerKernel.disposeAll(); // Async LIFO -> kills mcp_server.mjs!
+// aliveAfter === false  |  4329 -> 152 chars (96.5% shielded!)`,
+              guards: [
+                { name: "Zod DistilledFinding", status: "VALID", detail: "152 chars (96.5% reduction ✓)" },
+                { name: "innerKernel.disposeAll", status: "DONE", detail: "Async LIFO -> kill_mcp_telemetry" },
+                { name: "mcp_server.mjs", status: "DEAD", detail: "alive === false BEFORE HITL pause ✓" }
+              ],
+              wire: `Persisted to Outer SQLite (152 bytes ONLY):
+{
+  "rootCause": "CONN_POOL_EXHAUSTED_503",
+  "affectedNodes": 6,
+  "riskScore": 82,
+  "recommendedAction": "Drain pool & fail over payment-gateway primary DB replica"
+}`,
+              logs: [
+                "[zod]   DistilledFinding valid (152 chars vs 4,329 raw -> 96.5% shielded!)",
+                "[raii]  innerKernel.disposeAll() -> mcp_server.mjs terminated (alive=false) ✓"
+              ]
+            },
+            {
+              turn: "SEAM 4",
+              color: "success",
+              edge: "edge-outer_to_hitl",
+              packet: "HITL Pause -> Process B Resume",
+              activeNodes: ["outer_hitl", "outer_db"],
+              statuses: {
+                outer_graph: "REMEDIATED ✓",
+                outer_hitl: "Approved by sre-oncall",
+                outer_db: "Process B Resumed ✓",
+                inner_kernel: "Disposed (0 RAM)",
+                mcp_client: "Closed",
+                abort_ctrl: "Clean",
+                mcp_proc: "0 Orphan Procs ✓"
+              },
+              kpis: [
+                { l: { zh: "跨进程恢复", en: "Cross-Process" }, v: "Process A -> B ✓", c: "success" },
+                { l: { zh: "挂起期孤儿进程", en: "Orphans in HITL" }, v: "0 ✓", c: "success" },
+                { l: { zh: "最终结果", en: "Final Outcome" }, v: "REMEDIATED ✓", c: "success" }
+              ],
+              title: { zh: "外层跨进程 HITL 审批通过：Process B 零重算执行修复交付", en: "Outer Cross-Process HITL Approved: Process B Remediates Cleanly" },
+              desc: {
+                zh: "外层状态机命中 riskScore=82 触发 interrupt() 落盘 SQLite，Process A 退出；Process B 重新打开 SQLite 并提交 sre-oncall 批准，直接进入 apply_remediation 完成处置（无需重拉 MCP 或重跑排障！）。",
+                en: "Outer graph interrupts on risk=82 and exits; Process B reopens SQLite, resumes with sre-oncall approval, and executes apply_remediation without re-spawning MCP!"
+              },
+              callout: {
+                tone: "success",
+                zh: "完美融合：既享有 LangGraph.js 的跨进程持久化与人工审批，又保留了白盒 TS Harness 对 MCP、上下文和资源的 100% 掌控！",
+                en: "Best of both worlds: LangGraph.js cross-process durability outside + 100% white-box TS Harness resource control inside!"
+              },
+              lines: "demo_runner.ts:L85-L98",
+              code: `const saverB = new NodeSqliteSaver(dbPath);
+const finalState = await graphB.invoke(
+  new Command({ resume: { approved: true, approver: "sre-oncall" } }), cfg
+);
+// Outcome: REMEDIATED (approved:sre-oncall): Drain pool & fail over primary DB replica`,
+              guards: [
+                { name: "Process A -> B", status: "RESUMED", detail: "Inner MCP was NOT re-run ✓" },
+                { name: "Outer Approval", status: "APPROVED", detail: "approver='sre-oncall'" },
+                { name: "Orphan Subprocesses", status: "ZERO", detail: "0 live processes ✓" }
+              ],
+              wire: `Outcome: REMEDIATED (approved:sre-oncall): Drain pool & fail over payment-gateway primary DB replica`,
+              logs: [
+                "[Process B] resumed from SQLite -> approved by sre-oncall",
+                "[done]      REMEDIATED payment-gateway (0 orphan procs, 96.5% shielded) ✓"
+              ]
+            }
+          ]
+        },
+
+        shield_reap: {
+          focusTab: "guard",
+          steps: [
+            {
+              turn: "SHIELD 1",
+              color: "warning",
+              edge: "edge-proc_to_mcp",
+              packet: "4,329 chars raw logs",
+              activeNodes: ["mcp_proc", "mcp_client", "inner_kernel"],
+              statuses: {
+                outer_graph: "Isolated",
+                outer_hitl: "Standby",
+                outer_db: "Protected (0 bytes)",
+                inner_kernel: "Absorbing Noise...",
+                mcp_client: "4,329B received",
+                abort_ctrl: "Active",
+                mcp_proc: "60 [HEARTBEAT] lines"
+              },
+              kpis: [
+                { l: { zh: "原始日志体积", en: "Raw Telemetry" }, v: "4,329 chars", c: "warning" },
+                { l: { zh: "有效根因行数", en: "Signal Lines" }, v: "1 / 61 lines", c: "primary" },
+                { l: { zh: "外层污染", en: "Outer Pollution" }, v: "0 chars ✓", c: "success" }
+              ],
+              title: { zh: "内层隔离墙：吞下 60 行高频心跳日志，定位唯一 503 根因", en: "Inner Firewall: Absorbs 60 Heartbeat Lines to Isolate 1 Root Cause" },
+              desc: {
+                zh: "生产排障工具天然是高噪音的（98%+ 都是心跳与正常指标）。通过将自由探索限制在瞬态内层 TsMiniKernel，脏数据永远不会越过节点返回值边界。",
+                en: "Production telemetry is 98% noise. Confining exploration to an ephemeral TsMiniKernel ensures raw logs never cross the LangGraph node boundary."
+              },
+              callout: {
+                tone: "warning",
+                zh: "延续 Lab 06 Sub-agent 思想，但在商业混合架构里直接将它升级为“外层图节点 × 内层瞬态内核”的天然隔离边界。",
+                en: "Extends Lab 06's context isolation directly into the commercial LangGraph node boundary."
+              },
+              lines: "hybrid_workflow.ts:L159-L176",
+              code: `// Raw tool output stays strictly in local inner messages[]:
+//   rawNoiseChars  = 4329
+//   distilledChars = 152  (only DistilledFinding JSON crosses into outer state!)`,
+              guards: [
+                { name: "Raw Tool Outputs", status: "TRAPPED", detail: "4,329 chars inside local inner loop" },
+                { name: "Outer Checkpoint DB", status: "CLEAN", detail: "Only structured DistilledFinding saved" }
+              ],
+              wire: `Reduction Ratio: (1 - 152 / 4329) * 100 = 96.5% shielded!`,
+              logs: [
+                "[shield] 4,329 raw chars trapped in ephemeral inner loop",
+                "[shield] 152-char Zod finding exported -> 96.5% reduction ✓"
+              ]
+            },
+            {
+              turn: "SHIELD 2",
+              color: "success",
+              edge: "edge-mcp_to_proc",
+              packet: "finally -> SIGTERM child",
+              activeNodes: ["inner_kernel", "mcp_client", "mcp_proc"],
+              statuses: {
+                outer_graph: "Proceeding to HITL",
+                outer_hitl: "Zero Orphans ✓",
+                outer_db: "152B Saved ✓",
+                inner_kernel: "Disposed (finally)",
+                mcp_client: "close() awaited ✓",
+                abort_ctrl: "Cleaned",
+                mcp_proc: "alive = false ✓"
+              },
+              kpis: [
+                { l: { zh: "异步析构", en: "Async Teardown" }, v: "await disposeAll()", c: "success" },
+                { l: { zh: "子进程退出", en: "Child Reaped" }, v: "alive === false ✓", c: "success" },
+                { l: { zh: "内核残留", en: "Kernel Leaks" }, v: "0 tools / 0 plugins", c: "success" }
+              ],
+              title: { zh: "异步 LIFO RAII 预回收：绝不把活子进程带入跨进程休眠！", en: "Async LIFO Pre-Reap: Zero Live Child Processes Carried Into HITL!" },
+              desc: {
+                zh: "相比 Python 同步析构，TypeScript 的 `await scope.dispose()` 可以直接等待 child.once('exit') 确认子进程彻底关闭（超时 1.2s 自动 SIGKILL 兜底），在进入外层 interrupt() 前保证 OS 进程表干干净净！",
+                en: "TypeScript's async LIFO `await scope.dispose()` awaits child.once('exit') (with 1.2s SIGKILL fallback), guaranteeing a spotless OS process table before outer interrupt() suspends."
+              },
+              callout: {
+                tone: "success",
+                zh: "Vitest 双重断言通过：mcpChildAliveAfterNode === false 且外部捕获句柄 capturedRef.client.alive === false！",
+                en: "Double-verified in Vitest: both mcpChildAliveAfterNode and capturedRef.client.alive assert false!"
+              },
+              lines: "ts_mcp_bridge.ts:L131-L163",
+              code: `// Inside StdioMcpClient.close():
+child.stdin.end();
+child.kill("SIGTERM");
+// Awaits child.once("exit") with 1200ms SIGKILL fallback -> alive === false ✓`,
+              guards: [
+                { name: "SIGTERM -> exit", status: "REAPED", detail: "Awaited exit cleanly before HITL pause" },
+                { name: "Vitest Proof", status: "PASSED", detail: "mcpChildAliveAfterNode === false ✓" }
+              ],
+              wire: `finally {
+  clearTimeout(timer);
+  await innerKernel.disposeAll(); // Guaranteed even on exceptions!
+}`,
+              logs: [
+                "[raii]  awaited kill_mcp_telemetry -> child exited cleanly",
+                "[check] mcpChildAliveAfterNode === false ✓"
+              ]
+            }
+          ]
+        },
+
+        abort_chain: {
+          focusTab: "guard",
+          steps: [
+            {
+              turn: "ABORT 1",
+              color: "warning",
+              edge: "edge-mcp_to_proc",
+              packet: "slow_probe(delay=5000ms)",
+              activeNodes: ["inner_kernel", "mcp_client", "mcp_proc"],
+              statuses: {
+                outer_graph: "Standby",
+                outer_hitl: "Standby",
+                outer_db: "Standby",
+                inner_kernel: "Dispatched slow_probe",
+                mcp_client: "RPC #3 Pending (5s)",
+                abort_ctrl: "Timer: abort at 80ms",
+                mcp_proc: "Sleeping 5000ms..."
+              },
+              kpis: [
+                { l: { zh: "工具计划耗时", en: "Planned Delay" }, v: "5,000 ms", c: "warning" },
+                { l: { zh: "取消信号计划", en: "Abort Schedule" }, v: "t = 80 ms", c: "error" },
+                { l: { zh: "挂起 RPC 数", en: "In-Flight RPCs" }, v: "1 (slow_probe)", c: "primary" }
+              ],
+              title: { zh: "启动 5,000ms 阻塞探针：测试用户 Ctrl+C / 超时中途强行取消", en: "Launch 5,000ms Slow Probe: Testing Mid-Flight Cancellation" },
+              desc: {
+                zh: "模拟真实世界卡死的构建/网络 MCP 工具（delay_ms = 5000）。StdioMcpClient.request() 在发出 JSON-RPC 的同时绑定了 signal.addEventListener('abort', onAbort, { once: true })。",
+                en: "Simulates a hung build/network MCP tool (delay_ms = 5000). StdioMcpClient.request() binds signal.addEventListener('abort', onAbort, { once: true }) directly to the in-flight Promise."
+              },
+              callout: {
+                tone: "warning",
+                zh: "为什么 TypeScript 比 Python 更适合商业交互式 Harness？JS/TS 的标准 AbortSignal 能穿透 fetch、定时器、流式读取和自定义 RPC，而 Python 线程无法安全异步抢占！",
+                en: "Why TypeScript excels for interactive commercial Harnesses: standard AbortSignal composes cleanly across fetch, timers, streams, and child RPCs!"
+              },
+              lines: "ts_mcp_bridge.ts:L97-L119",
+              code: `const onAbort = () => {
+  if (this.pending.has(id)) {
+    this.pending.delete(id);
+    reject(new AbortError(\`MCP request '\${method}' aborted: \${reason}\`));
+  }
+};
+signal?.addEventListener("abort", onAbort, { once: true });`,
+              guards: [
+                { name: "slow_probe RPC", status: "IN_FLIGHT", detail: "5,000ms child timer running" },
+                { name: "AbortListener", status: "BOUND", detail: "Attached to pending RPC #3" }
+              ],
+              wire: `-> {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"slow_probe","arguments":{"delay_ms":5000}}}`,
+              logs: [
+                "[probe] dispatched mcp__probe__slow_probe (delay_ms=5000)",
+                "[abort] scheduled controller.abort('user_pressed_ctrl_c') at 80ms"
+              ]
+            },
+            {
+              turn: "ABORT 2",
+              color: "error",
+              edge: "edge-abort_to_kernel",
+              packet: "ac.abort() at 80ms!",
+              activeNodes: ["abort_ctrl", "inner_kernel", "mcp_client"],
+              statuses: {
+                outer_graph: "Standby",
+                outer_hitl: "Standby",
+                outer_db: "Standby",
+                inner_kernel: "AbortError in 84.0ms!",
+                mcp_client: "Pending Map Cleared ✓",
+                abort_ctrl: "ABORTED (80ms)",
+                mcp_proc: "About to be killed"
+              },
+              kpis: [
+                { l: { zh: "实际取消耗时", en: "Actual Abort Time" }, v: "84.0 ms ✓", c: "success" },
+                { l: { zh: "节省等待时间", en: "Time Saved" }, v: "4,916 ms ✓", c: "success" },
+                { l: { zh: "抛出异常类型", en: "Error Type" }, v: "AbortError", c: "error" }
+              ],
+              title: { zh: "84.0ms 毫秒级穿透中断：立即 reject(AbortError)，不傻等 5 秒！", en: "84.0ms Instant Cancel: Rejects with AbortError Instead of Waiting 5s!" },
+              desc: {
+                zh: "80ms 时触发 ac.abort('user_pressed_ctrl_c')，事件循环在 4ms 内触发 onAbort 回调，立即清理 pending Map 并向上抛出强类型 AbortError（实测总耗时仅 84.0ms）！",
+                en: "At 80ms ac.abort() fires, immediately deleting the pending RPC entry and rejecting with typed AbortError in 84.0ms total — saving 4.9 seconds of dead hang!"
+              },
+              callout: {
+                tone: "error",
+                zh: "无内存泄漏细节：无论正常返回、报错还是 abort，都会 removeEventListener('abort', onAbort)，避免长跑进程监听器堆积！",
+                en: "Zero listener leaks: every settlement path removes the abort listener to prevent EventTarget listener buildup."
+              },
+              lines: "demo_runner.ts:L115-L127",
+              code: `setTimeout(() => ac.abort("user_pressed_ctrl_c"), 80);
+await abortKernel.dispatchTool("mcp__probe__slow_probe", '{"delay_ms":5000}', ac.signal);
+// Caught AbortError in 84.0ms: MCP request 'tools/call' aborted: user_pressed_ctrl_c`,
+              guards: [
+                { name: "Abort Latency", status: "84.0ms", detail: "Canceled 5,000ms call immediately ✓" },
+                { name: "Pending Map", status: "EMPTY", detail: "0 dangling promises ✓" }
+              ],
+              wire: `AbortError: MCP request 'tools/call' aborted: user_pressed_ctrl_c (elapsed=84.0ms)`,
+              logs: [
+                "[abort] Caught AbortError in 84.0ms: user_pressed_ctrl_c ✓"
+              ]
+            },
+            {
+              turn: "ABORT 3",
+              color: "success",
+              edge: "edge-abort_to_proc",
+              packet: "finally -> kill child (0 leaks)",
+              activeNodes: ["inner_kernel", "mcp_client", "mcp_proc"],
+              statuses: {
+                outer_graph: "Ready",
+                outer_hitl: "Ready",
+                outer_db: "Ready",
+                inner_kernel: "0 Tools · 0 Plugins ✓",
+                mcp_client: "Closed ✓",
+                abort_ctrl: "Handled Cleanly",
+                mcp_proc: "alive = false ✓"
+              },
+              kpis: [
+                { l: { zh: "子进程残留", en: "Child Orphans" }, v: "0 (alive=false) ✓", c: "success" },
+                { l: { zh: "内核注册残留", en: "Kernel Leaks" }, v: "0 tools / 0 plugins", c: "success" },
+                { l: { zh: "Vitest 验证", en: "Vitest Proof" }, v: "6 / 6 PASS ✓", c: "success" }
+              ],
+              title: { zh: "finally 异步 RAII 兜底：彻底杀死卡死子进程，工具表归零", en: "Async RAII in finally: Kills Hung Child & Zeroes Kernel Registries" },
+              desc: {
+                zh: "异常流顺理成章落入 finally { await abortKernel.disposeAll(); }，按 LIFO 逆序注销 MCP 工具并强杀仍在 sleep 的子进程，实测 alive=false、tools=0！",
+                en: "Exception unwinding lands straight in finally { await abortKernel.disposeAll(); }, unregistering tools and killing the still-sleeping child cleanly!"
+              },
+              callout: {
+                tone: "success",
+                zh: "这就是 Phase 3 自研商业级 TS Harness 的取消基石：AbortSignal + Async LIFO RAII 双剑合璧。",
+                en: "Foundation for Phase 3's production TS Harness: AbortSignal + Async LIFO RAII working in lockstep."
+              },
+              lines: "tests/lab11_core.test.ts:L103-L110",
+              code: `finally {
+  await kernel.disposeAll();
+}
+expect(clientRef.client?.alive).toBe(false);
+expect(kernel.toolNames).toEqual([]);`,
+              guards: [
+                { name: "mcp_server.mjs", status: "KILLED", detail: "alive === false ✓" },
+                { name: "TsMiniKernel", status: "EMPTY", detail: "0 tools, 0 active plugins ✓" }
+              ],
+              wire: `After disposeAll(): mcp alive=false, tools=0, activePlugins=0 ✓`,
+              logs: [
+                "[raii]  finally -> disposeAll() killed hung child -> alive=false, tools=0 ✓"
+              ]
+            }
+          ]
+        },
+
+        matrix_2026: {
+          focusTab: "matrix",
+          steps: [
+            {
+              turn: "MATRIX 1",
+              color: "primary",
+              edge: "edge-outer_to_inner",
+              packet: "Enterprise + Coding -> Hybrid",
+              activeNodes: ["outer_graph", "outer_db", "inner_kernel"],
+              statuses: {
+                outer_graph: "LangGraph.js (Durable)",
+                outer_hitl: "Multi-Day Approval",
+                outer_db: "SQLite / Postgres",
+                inner_kernel: "Custom TS + MCP",
+                mcp_client: "White-Box Tools",
+                abort_ctrl: "AbortSignal Native",
+                mcp_proc: "Zero-Leak RAII"
+              },
+              kpis: [
+                { l: { zh: "收录商业方案", en: "Cataloged Stacks" }, v: "6 Frameworks", c: "primary" },
+                { l: { zh: "复杂生产推荐", en: "Complex Prod Pick" }, v: "Hybrid TS ✓", c: "success" },
+                { l: { zh: "工具链推荐", en: "Coding CLI Pick" }, v: "Custom Cordis TS", c: "purple" }
+              ],
+              title: { zh: "2026 商业框架全景选型：不盲从黑盒，按工程边界选架构", en: "2026 Commercial Framework Matrix: Pick by Engineering Boundaries" },
+              desc: {
+                zh: "右侧面板完整对比 6 大主流商业方案：若兼需“多日跨进程审批 + 深度控制 KV Cache/Worktree”，选本章 Hybrid 架构；若打造专用 Coding CLI / UE5 工作室工具链，选 Phase 3 自研 Cordis TS Harness！",
+                en: "Inspect the right tab comparing all 6 major 2026 stacks: pick Hybrid for enterprise HITL + open-ended nodes; pick Custom Cordis TS for dedicated Coding CLI / UE5 toolchains!"
+              },
+              callout: {
+                tone: "purple",
+                zh: "下一站 · Lab 12（Phase 3 终极前置）：横向源码级深度拆解 Claude Code / Agent SDK vs DeepSeek Harness (dsh / Cordis)，正式定稿你的 Phase 3 商业级 TS Harness 架构 RFC！",
+                en: "Next Up · Lab 12: Deep white-box dissection of Claude Code / Agent SDK vs DeepSeek Harness (dsh / Cordis) -> producing the official Phase 3 Production TS Harness RFC!"
+              },
+              lines: "framework_matrix.ts:L18-L96",
+              code: `// Coding CLI / UE5 C++ Studio Toolchain -> Custom TS Cordis Harness (Phase 3!)
+recommendArchitecture({
+  needsCrossProcessHitl: false,
+  needsFullControlOverKvCacheAndWorktrees: true,
+  primarySurface: "coding_cli_or_ide",
+}); // -> { recommendedId: "custom_ts_cordis" }`,
+              guards: [
+                { name: "Enterprise + Coding", status: "HYBRID", detail: "LangGraph.js Outer + TS Harness Inner" },
+                { name: "Dedicated Coding CLI", status: "PHASE 3", detail: "Custom TS Cordis + EventStore + MCP" }
+              ],
+              wire: `2026 Decision Rules (framework_matrix.ts):
+  1. Cross-process HITL + KV/Worktree control -> hybrid_langgraph_custom
+  2. Dedicated Coding CLI / UE5 C++ pipeline  -> custom_ts_cordis (Phase 3!)
+  3. Pure business approval workflow          -> langgraph_js
+  4. Web SaaS streaming UI                    -> vercel_ai_mastra`,
+              logs: [
+                "[matrix] 6 commercial stacks evaluated (30/30 repo tests passing ✓)",
+                "[next]   Ready for Lab 12: Claude Code SDK vs DeepSeek Harness Dissection!"
+              ]
+            }
+          ]
+        }
+      };
+
+      const ALL_NODES = ["outer_graph", "outer_hitl", "outer_db", "inner_kernel", "mcp_client", "abort_ctrl", "mcp_proc"];
+      const ALL_EDGES = [
+        "edge-outer_to_hitl", "edge-hitl_to_db", "edge-outer_to_inner", "edge-inner_to_outer",
+        "edge-kernel_to_mcp", "edge-mcp_to_kernel", "edge-abort_to_kernel",
+        "edge-mcp_to_proc", "edge-proc_to_mcp", "edge-abort_to_proc"
+      ];
+
+      let lang = localStorage.getItem("lab11_walkthrough_lang") || "zh";
+      let theme = localStorage.getItem("lab11_walkthrough_theme") || "dark";
+      let currentMode = "hybrid_seam";
+      let stepIndex = 0;
+      let activeVTab = "guard";
+      let playTimer = null;
+      let packetRaf = null;
+      let selectedNode = null;
+
+      const $ = (id) => document.getElementById(id);
+      function escapeHtml(s) {
+        return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      }
+
+      function applyTheme() {
+        document.documentElement.setAttribute("data-theme", theme);
+        const t = I18N[lang];
+        $("theme-icon").textContent = theme === "dark" ? "☀" : "☾";
+        $("ui-theme-label").textContent = theme === "dark" ? t.themeLight : t.themeDark;
+      }
+
+      function applyLanguage() {
+        document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+        const t = I18N[lang];
+        $("ui-title").textContent = t.title;
+        $("ui-subtitle").textContent = t.subtitle;
+        $("ui-play-label").textContent = playTimer ? t.pause : t.play;
+        $("btn-prev").textContent = t.prev;
+        $("btn-next").textContent = t.next;
+        $("btn-reset").textContent = t.reset;
+        $("ui-kbd-hint").textContent = t.kbdHint;
+        $("ui-speed-label").textContent = t.speedLabel;
+        $("opt-slow").textContent = t.slow;
+        $("opt-med").textContent = t.med;
+        $("opt-fast").textContent = t.fast;
+        $("ui-click-hint").textContent = t.clickHint;
+        $("ni-close").textContent = t.close;
+        $("ui-kpi-title").textContent = t.kpiTitle;
+        $("ui-insp-title").textContent = t.inspTitle;
+        $("ui-console-title").textContent = t.consoleTitle;
+        $("vtab-guard").textContent = t.vtabGuard;
+        $("vtab-matrix").textContent = t.vtabMatrix;
+        $("vtab-wire").textContent = t.vtabWire;
+        $("svg-zone-outer").textContent = t.zoneOuter;
+        $("svg-zone-inner").textContent = t.zoneInner;
+        $("svg-zone-os").textContent = t.zoneOs;
+
+        Object.keys(t.modes).forEach((m) => { $("tab-" + m).textContent = t.modes[m]; });
+        $("lang-zh").classList.toggle("active", lang === "zh");
+        $("lang-en").classList.toggle("active", lang === "en");
+        applyTheme();
+        if (selectedNode) renderInspector(selectedNode);
+        render();
+      }
+
+      function setVTab(tabName) {
+        activeVTab = tabName;
+        ["guard", "matrix", "wire"].forEach((k) => {
+          $("vtab-" + k).classList.toggle("active", k === tabName);
+          $("panel-" + k).classList.toggle("hidden", k !== tabName);
+        });
+      }
+
+      function stopPlayback() {
+        if (playTimer) { clearInterval(playTimer); playTimer = null; }
+        $("icon-play").classList.remove("hidden");
+        $("icon-pause").classList.add("hidden");
+        $("ui-play-label").textContent = I18N[lang].play;
+      }
+
+      function togglePlayback() {
+        if (playTimer) { stopPlayback(); return; }
+        const steps = SCENARIOS[currentMode].steps;
+        if (stepIndex >= steps.length - 1) stepIndex = 0;
+        render();
+        $("icon-play").classList.add("hidden");
+        $("icon-pause").classList.remove("hidden");
+        $("ui-play-label").textContent = I18N[lang].pause;
+        const speed = Number($("speed-select").value) || 2900;
+        playTimer = setInterval(() => {
+          if (stepIndex < SCENARIOS[currentMode].steps.length - 1) { stepIndex += 1; render(); }
+          else { stopPlayback(); }
+        }, speed);
+      }
+
+      function animatePacket(edgeId, colorKey, label) {
+        if (packetRaf) cancelAnimationFrame(packetRaf);
+        const group = $("packet-group");
+        const path = $(edgeId);
+        if (!path || !label) { group.setAttribute("opacity", "0"); return; }
+        const col = COLOR_VAR[colorKey] || COLOR_VAR.primary;
+        $("packet-halo").setAttribute("fill", col);
+        $("packet-dot").setAttribute("fill", col);
+        $("packet-tag-bg").setAttribute("stroke", col);
+        $("packet-tag-text").textContent = label;
+        const w = Math.max(110, Math.min(196, label.length * 7.1 + 18));
+        $("packet-tag-bg").setAttribute("x", String(-w / 2));
+        $("packet-tag-bg").setAttribute("width", String(w));
+
+        const totalLen = path.getTotalLength();
+        const start = performance.now();
+        const duration = 950;
+        group.setAttribute("opacity", "1");
+        function tick(now) {
+          const p = Math.min(1, (now - start) / duration);
+          const eased = 1 - Math.pow(1 - p, 3);
+          const pt = path.getPointAtLength(eased * totalLen);
+          group.setAttribute("transform", `translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`);
+          $("packet-tag").setAttribute("transform", `translate(0, ${pt.y < 52 ? 22 : -22})`);
+          if (p < 1) packetRaf = requestAnimationFrame(tick);
+        }
+        packetRaf = requestAnimationFrame(tick);
+      }
+
+      function renderInspector(nodeId) {
+        selectedNode = nodeId;
+        const info = NODE_INFO[nodeId]?.[lang];
+        if (!info) return;
+        $("ni-title").textContent = info.title;
+        $("ni-desc").textContent = info.desc;
+        $("node-inspector").classList.remove("hidden");
+      }
+
+      function badgeTone(st) {
+        if (["CLEAN", "VALID", "DONE", "DEAD", "REAPED", "KILLED", "EMPTY", "ZERO", "APPROVED", "RESUMED", "PASSED", "84.0ms", "HYBRID"].includes(st)) return "tint-success";
+        if (["PHASE 3"].includes(st)) return "tint-purple";
+        if (["ALIVE", "TRAPPED", "IN_FLIGHT"].includes(st)) return "tint-warning";
+        return "tint-primary";
+      }
+
+      function renderGuards(items) {
+        const box = $("panel-guard");
+        box.innerHTML = "";
+        items.forEach((g) => {
+          const d = document.createElement("div");
+          d.className = "item-card anim-in";
+          d.innerHTML = `
+            <div class="row-top">
+              <strong class="mono">${escapeHtml(g.name)}</strong>
+              <span class="badge-rect mono ${badgeTone(g.status)}">${escapeHtml(g.status)}</span>
+            </div>
+            <div class="mono" style="color:var(--code);font-size:11px;">${escapeHtml(g.detail)}</div>
+          `;
+          box.appendChild(d);
+        });
+      }
+
+      function renderMatrix() {
+        const box = $("panel-matrix");
+        box.innerHTML = "";
+        MATRIX_ITEMS.forEach((m, idx) => {
+          const d = document.createElement("div");
+          d.className = "item-card";
+          const tone = idx === 0 ? "tint-success" : idx === 1 ? "tint-purple" : "tint-muted";
+          d.innerHTML = `
+            <div class="row-top">
+              <strong class="mono" style="font-size:11.5px;">${escapeHtml(m.id)}</strong>
+              <span class="badge-rect mono ${tone}">${escapeHtml(m.raii)}</span>
+            </div>
+            <div class="row-meta mono">
+              <span>lang=${escapeHtml(m.lang)}</span>
+              <span>HITL=${escapeHtml(m.hitl)}</span>
+            </div>
+            <div style="color:var(--code);font-size:11px;">${escapeHtml(m.fit)}</div>
+          `;
+          box.appendChild(d);
+        });
+      }
+
+      function render() {
+        const scenario = SCENARIOS[currentMode];
+        const steps = scenario.steps;
+        if (stepIndex >= steps.length) stepIndex = steps.length - 1;
+        const st = steps[stepIndex];
+
+        document.querySelectorAll(".mode-pill").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.mode === currentMode);
+        });
+
+        $("step-counter").textContent = `Step ${stepIndex + 1} / ${steps.length}`;
+        $("btn-prev").disabled = stepIndex === 0;
+        $("btn-next").disabled = stepIndex === steps.length - 1;
+
+        const dots = $("timeline-dots");
+        dots.innerHTML = "";
+        steps.forEach((s, i) => {
+          const b = document.createElement("button");
+          b.className = "timeline-dot mono" + (i === stepIndex ? ` tint-${s.color}` : "");
+          b.textContent = `${i + 1}. ${s.turn}`;
+          b.onclick = () => { stopPlayback(); stepIndex = i; render(); };
+          dots.appendChild(b);
+        });
+
+        const tb = $("turn-badge");
+        tb.className = `badge-rect mono tint-${st.color}`;
+        tb.textContent = st.turn;
+        $("stage-title").textContent = st.title[lang];
+        $("step-heading").textContent = st.title[lang];
+        $("step-desc").textContent = st.desc[lang];
+        $("step-lines").textContent = st.lines;
+        $("step-code").textContent = st.code;
+
+        const callout = $("step-callout");
+        if (st.callout) {
+          callout.className = `callout tint-${st.callout.tone}`;
+          callout.style.color = "var(--text)";
+          callout.textContent = st.callout[lang];
+          callout.classList.remove("hidden");
+        } else {
+          callout.classList.add("hidden");
+        }
+
+        const activeSet = new Set(st.activeNodes || []);
+        ALL_NODES.forEach((nid) => {
+          const ring = $("ring-" + nid);
+          if (activeSet.has(nid)) {
+            ring.setAttribute("stroke", COLOR_VAR[st.color] || COLOR_VAR.primary);
+            ring.classList.add("node-pulse");
+          } else {
+            ring.setAttribute("stroke", "transparent");
+            ring.classList.remove("node-pulse");
+          }
+        });
+
+        $("outer-graph-status").textContent = st.statuses.outer_graph;
+        $("outer-hitl-status").textContent = st.statuses.outer_hitl;
+        $("outer-db-status").textContent = st.statuses.outer_db;
+        $("inner-kernel-status").textContent = st.statuses.inner_kernel;
+        $("mcp-client-status").textContent = st.statuses.mcp_client;
+        $("abort-ctrl-status").textContent = st.statuses.abort_ctrl;
+        $("mcp-proc-status").textContent = st.statuses.mcp_proc;
+
+        ALL_EDGES.forEach((eid) => {
+          const p = $(eid);
+          if (!p) return;
+          if (eid === st.edge) {
+            p.setAttribute("stroke", COLOR_VAR[st.color] || COLOR_VAR.primary);
+            p.setAttribute("marker-end", `url(#arrow-${st.color})`);
+            p.classList.add("active-edge");
+          } else {
+            p.setAttribute("stroke", "var(--border)");
+            p.setAttribute("marker-end", "url(#arrow-idle)");
+            p.classList.remove("active-edge");
+          }
+        });
+        animatePacket(st.edge, st.color, st.packet);
+
+        st.kpis.forEach((k, idx) => {
+          const n = idx + 1;
+          $("kpi-l" + n).textContent = k.l[lang];
+          const valEl = $("kpi-v" + n);
+          valEl.textContent = k.v;
+          valEl.style.color = COLOR_VAR[k.c] || "var(--text)";
+        });
+        const kb = $("kpi-badge");
+        kb.className = `badge-rect mono tint-${st.color}`;
+        kb.textContent = st.turn;
+
+        renderGuards(st.guards);
+        $("wire-pre").textContent = st.wire;
+
+        const cb = $("console-box");
+        cb.innerHTML = "";
+        st.logs.forEach((line) => {
+          const d = document.createElement("div");
+          d.className = "console-line anim-in";
+          d.textContent = line;
+          cb.appendChild(d);
+        });
+      }
+
+      document.querySelectorAll(".lang-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          lang = btn.dataset.lang;
+          localStorage.setItem("lab11_walkthrough_lang", lang);
+          applyLanguage();
+        });
+      });
+
+      $("btn-theme").addEventListener("click", () => {
+        theme = theme === "dark" ? "light" : "dark";
+        localStorage.setItem("lab11_walkthrough_theme", theme);
+        applyTheme();
+      });
+
+      document.querySelectorAll(".mode-pill").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          stopPlayback();
+          currentMode = btn.dataset.mode;
+          stepIndex = 0;
+          setVTab(SCENARIOS[currentMode].focusTab);
+          render();
+        });
+      });
+
+      document.querySelectorAll(".view-tab").forEach((btn) => {
+        btn.addEventListener("click", () => setVTab(btn.dataset.vtab));
+      });
+
+      $("btn-play").addEventListener("click", togglePlayback);
+      $("btn-prev").addEventListener("click", () => { stopPlayback(); if (stepIndex > 0) { stepIndex -= 1; render(); } });
+      $("btn-next").addEventListener("click", () => { stopPlayback(); if (stepIndex < SCENARIOS[currentMode].steps.length - 1) { stepIndex += 1; render(); } });
+      $("btn-reset").addEventListener("click", () => { stopPlayback(); stepIndex = 0; render(); });
+      $("speed-select").addEventListener("change", () => { if (playTimer) { stopPlayback(); togglePlayback(); } });
+
+      document.querySelectorAll(".node-box").forEach((el) => {
+        el.addEventListener("click", () => renderInspector(el.dataset.node));
+      });
+      $("ni-close").addEventListener("click", () => {
+        selectedNode = null;
+        $("node-inspector").classList.add("hidden");
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+        if (e.key === "ArrowRight") { stopPlayback(); if (stepIndex < SCENARIOS[currentMode].steps.length - 1) { stepIndex += 1; render(); } }
+        else if (e.key === "ArrowLeft") { stopPlayback(); if (stepIndex > 0) { stepIndex -= 1; render(); } }
+        else if (e.key === " ") { e.preventDefault(); togglePlayback(); }
+      });
+
+      renderMatrix();
+      setVTab(SCENARIOS[currentMode].focusTab);
+      applyLanguage();
+    })();
+  </script>
+</body>
+</html>

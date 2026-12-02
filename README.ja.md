@@ -15,8 +15,8 @@
 <p align="center">
   <img alt="Python & TypeScript" src="https://img.shields.io/badge/Python%20%2B%20TypeScript-Node%2022%2B-1D4ED8?style=flat-square" />
   <img alt="エージェントフレームワーク不使用" src="https://img.shields.io/badge/Labs%2001--09-フレームワーク不使用-1F2937?style=flat-square" />
-  <img alt="オフラインテスト" src="https://img.shields.io/badge/オフラインテスト-27%20件成功%20(24%20Py%20%2B%203%20TS)-047857?style=flat-square" />
-  <img alt="ビジュアライザー" src="https://img.shields.io/badge/ビジュアライザー-10%20本%20(EN%2FZH)-374151?style=flat-square" />
+  <img alt="オフラインテスト" src="https://img.shields.io/badge/オフラインテスト-30%20件成功%20(24%20Py%20%2B%206%20TS)-047857?style=flat-square" />
+  <img alt="ビジュアライザー" src="https://img.shields.io/badge/ビジュアライザー-11%20本%20(EN%2FZH)-374151?style=flat-square" />
 </p>
 
 多くの AI エージェント入門は、ランタイムの挙動をフレームワークの裏側に隠してしまいます。しかし本番運用で KV Cache の無効化、作業ツリーの競合破壊、エラーの無限ループ、孤立サブプロセスの残留が起きたとき、ブラックボックスのラッパーでは原因を追えません。
@@ -121,7 +121,7 @@ npm run lab10:offline
 | 章 | ディレクトリ | 実装と検証のポイント | 可視化 | 状況 |
 | :---: | :--- | :--- | :---: | :---: |
 | **10** | [`lab10_ts_langgraph`](./labs/lab10_ts_langgraph/README.md) | 商用 `@langchain/langgraph`（TS）：ネイティブコンパイル不要の `NodeSqliteSaver`（`node:sqlite` WAL + `WRITES_IDX_MAP`）、再計算 0 のクロスプロセス HITL `interrupt()` / `Command({ resume })`、Zod 契約検証と Time-Travel 分岐 | [開く](./labs/lab10_ts_langgraph/visualizer.html) | 完了 |
-| **11** | `lab11_ts_hybrid_arch` | TypeScript ハイブリッド本番構成（外層 LangGraph.js + 内層自作 TS ハーネス・ネイティブ MCP・`AbortSignal`）と 2026 年商用フレームワーク選定マトリクス | — | 計画中 |
+| **11** | [`lab11_ts_hybrid_arch`](./labs/lab11_ts_hybrid_arch/README.md) | TypeScript ハイブリッド本番構成：外層 LangGraph.js × 内層自作 TS RAII カーネル＆実 `stdio` MCP（96.5% ノイズ遮断・84ms `AbortSignal` キャンセル）＋ 2026 フレームワーク選定マトリクス | [開く](./labs/lab11_ts_hybrid_arch/visualizer.html) | 完了 |
 | **12** | `lab12_harness_dissection` | ソースコード水準の徹底比較：**Claude Code / Agent SDK** vs **DeepSeek Harness（`dsh` / Cordis）** と **Phase 3 実用ハーネス RFC・TS インターフェース設計** | — | 計画中 |
 
 ---

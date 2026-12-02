@@ -102,9 +102,9 @@
   <text x="816" y="126" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#047857">L10  LangGraph.js ✓</text>
   <text x="816" y="144" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#374151">SQLite + cross-proc HITL</text>
 
-  <rect x="806" y="168" width="154" height="54" rx="6" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1" stroke-dasharray="4 3"/>
-  <text x="816" y="188" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#111827">L11  Hybrid Arch</text>
-  <text x="816" y="206" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#526071">Outer graph + inner MCP</text>
+  <rect x="806" y="168" width="154" height="54" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/>
+  <text x="816" y="188" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#047857">L11  Hybrid Arch ✓</text>
+  <text x="816" y="206" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#374151">Outer graph + inner MCP</text>
 
   <rect x="806" y="230" width="154" height="54" rx="6" fill="#FFFFFF" stroke="#B45309" stroke-width="1" stroke-dasharray="4 3"/>
   <text x="816" y="250" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#B45309">L12  SDK Dissection</text>

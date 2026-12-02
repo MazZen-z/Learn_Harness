@@ -15,8 +15,8 @@
 <p align="center">
   <img alt="Python & TypeScript" src="https://img.shields.io/badge/Python%20%2B%20TypeScript-Node%2022%2B-1D4ED8?style=flat-square" />
   <img alt="零第三方 Agent 框架" src="https://img.shields.io/badge/Labs%2001--09-零第三方%20Agent%20框架-1F2937?style=flat-square" />
-  <img alt="离线测试" src="https://img.shields.io/badge/离线测试-27%20项通过%20(24%20Py%20%2B%203%20TS)-047857?style=flat-square" />
-  <img alt="交互可视化" src="https://img.shields.io/badge/交互演示-10%20个双语网页-374151?style=flat-square" />
+  <img alt="离线测试" src="https://img.shields.io/badge/离线测试-30%20项通过%20(24%20Py%20%2B%206%20TS)-047857?style=flat-square" />
+  <img alt="交互可视化" src="https://img.shields.io/badge/交互演示-11%20个双语网页-374151?style=flat-square" />
 </p>
 
 绝大多数 Agent 教程把运行时藏在厚重的框架封装之后。一旦生产环境出现 Prefix KV Cache 击穿、多任务写坏工作目录、模型陷入重复报错死循环，或会话异常退出留下孤儿进程，黑盒封装让你无从下手。
@@ -129,7 +129,7 @@ npm run lab10:offline
 | 章节 | 目录 | 核心实现与验证 | 交互演示 | 状态 |
 | :---: | :--- | :--- | :---: | :---: |
 | **10** | [`lab10_ts_langgraph`](./labs/lab10_ts_langgraph/README.md) | 商业级 `@langchain/langgraph`（TS）：零原生编译坑的 `NodeSqliteSaver`（`node:sqlite` WAL + `WRITES_IDX_MAP`）、跨进程 HITL `interrupt()` / `Command({ resume })` 零重算续跑、Zod 契约与 SQLite Time-Travel 分叉 | [打开](./labs/lab10_ts_langgraph/visualizer.html) | 已完成 |
-| **11** | `lab11_ts_hybrid_arch` | TypeScript 混合生产架构（外层 LangGraph.js 确定性状态机 + 内层白盒 TS Harness / 原生 MCP / `AbortSignal`）与 2026 商业框架选型矩阵 | — | 规划中 |
+| **11** | [`lab11_ts_hybrid_arch`](./labs/lab11_ts_hybrid_arch/README.md) | TypeScript 混合生产架构：外层 LangGraph.js × 内层白盒 TS RAII 微内核与真实 `stdio` MCP（96.5% 噪声屏蔽、84ms `AbortSignal` 取消）+ 2026 商业框架选型矩阵 | [打开](./labs/lab11_ts_hybrid_arch/visualizer.html) | 已完成 |
 | **12** | `lab12_harness_dissection` | 源码级双强横向拆解：**Claude Code / Agent SDK** vs **DeepSeek Harness（`dsh` / Cordis）**，输出 **Phase 3 自研生产级 Harness 架构 RFC 与 TS 接口契约** | — | 规划中 |
 
 ---

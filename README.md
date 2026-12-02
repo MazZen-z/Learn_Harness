@@ -15,8 +15,8 @@
 <p align="center">
   <img alt="Python & TypeScript" src="https://img.shields.io/badge/Python%20%2B%20TypeScript-Node%2022%2B-1D4ED8?style=flat-square" />
   <img alt="Zero Agent Frameworks" src="https://img.shields.io/badge/Labs%2001--09-Zero%20Agent%20Frameworks-1F2937?style=flat-square" />
-  <img alt="Offline Tests" src="https://img.shields.io/badge/Offline%20Tests-27%20Passing%20(24%20Py%20%2B%203%20TS)-047857?style=flat-square" />
-  <img alt="Visualizers" src="https://img.shields.io/badge/Visualizers-10%20Interactive%20(EN%2FZH)-374151?style=flat-square" />
+  <img alt="Offline Tests" src="https://img.shields.io/badge/Offline%20Tests-30%20Passing%20(24%20Py%20%2B%206%20TS)-047857?style=flat-square" />
+  <img alt="Visualizers" src="https://img.shields.io/badge/Visualizers-11%20Interactive%20(EN%2FZH)-374151?style=flat-square" />
 </p>
 
 Most AI agent tutorials hide the runtime behind framework abstractions. When a production agent drops KV cache, corrupts a working tree, loops on the same compiler error, or leaves orphaned subprocesses behind, black-box wrappers give you nowhere to look.
@@ -127,7 +127,7 @@ Commercial coding harnesses converge on **TypeScript** (event loop without GIL, 
 | Lab | Module | What You Build & Prove | Visualizer | Status |
 | :---: | :--- | :--- | :---: | :---: |
 | **10** | [`lab10_ts_langgraph`](./labs/lab10_ts_langgraph/README.md) | Commercial `@langchain/langgraph` (TS): zero-addon `NodeSqliteSaver` (`node:sqlite` WAL + `WRITES_IDX_MAP`), cross-process HITL `interrupt()` / `Command({ resume })` with 0 recompute, Zod validation, and SQLite Time-Travel forking | [Open](./labs/lab10_ts_langgraph/visualizer.html) | Done |
-| **11** | `lab11_ts_hybrid_arch` | TypeScript hybrid production architecture (outer deterministic LangGraph.js + inner white-box TS harness, native MCP & `AbortSignal`) and 2026 commercial framework selection matrix | — | Planned |
+| **11** | [`lab11_ts_hybrid_arch`](./labs/lab11_ts_hybrid_arch/README.md) | TypeScript hybrid production architecture: outer LangGraph.js + inner white-box TS RAII kernel & real `stdio` MCP (96.5% log shielding, 84ms `AbortSignal` cancel) + 2026 framework matrix | [Open](./labs/lab11_ts_hybrid_arch/visualizer.html) | Done |
 | **12** | `lab12_harness_dissection` | White-box side-by-side dissection: **Claude Code / Agent SDK** vs **DeepSeek Harness (`dsh` / Cordis)**, producing the **Phase 3 Production Harness RFC & TS Interface Contracts** | — | Planned |
 
 ---
