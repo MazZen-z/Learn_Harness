@@ -1,0 +1,8 @@
+[HEARTBEAT] 2026-12-01T00:00:01Z svc=prefix-cache shard=0 hit_ratio=0.91 ok=true
+[HEARTBEAT] 2026-12-01T00:00:02Z svc=prefix-cache shard=1 hit_ratio=0.89 ok=true
+[HEALTHCHECK] 2026-12-01T00:00:03Z svc=prefix-cache disk_io_util=22% ok=true
+[HEARTBEAT] 2026-12-01T00:00:04Z svc=prefix-cache shard=2 hit_ratio=0.93 ok=true
+[HEARTBEAT] 2026-12-01T00:00:05Z svc=prefix-cache shard=3 hit_ratio=0.90 ok=true
+[WARN] 2026-12-01T00:02:11Z svc=prefix-cache minor eviction burst (recovered in 180ms, 0 failed requests)
+[HEARTBEAT] 2026-12-01T00:02:15Z svc=prefix-cache shard=0 hit_ratio=0.92 ok=true
+[SUMMARY] prefix-cache remained healthy; minor eviction did NOT cause 503 errors.

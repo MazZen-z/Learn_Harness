@@ -1,0 +1,12 @@
+[HEARTBEAT] 2026-12-01T00:00:01Z svc=auth-gw node=01 cpu=14% mem=42% ok=true
+[HEARTBEAT] 2026-12-01T00:00:02Z svc=auth-gw node=02 cpu=15% mem=41% ok=true
+[HEALTHCHECK] 2026-12-01T00:00:03Z svc=auth-gw jwt_jwks_cache=warm keys=3
+[HEARTBEAT] 2026-12-01T00:00:04Z svc=auth-gw node=01 cpu=13% mem=42% ok=true
+[HEARTBEAT] 2026-12-01T00:00:05Z svc=auth-gw node=02 cpu=16% mem=43% ok=true
+[HEALTHCHECK] 2026-12-01T00:00:06Z svc=auth-gw latency_p99_ms=11.4 status=200
+[HEARTBEAT] 2026-12-01T00:00:07Z svc=auth-gw node=03 cpu=12% mem=40% ok=true
+[HEARTBEAT] 2026-12-01T00:00:08Z svc=auth-gw node=01 cpu=14% mem=42% ok=true
+[INFO] 2026-12-01T00:01:00Z svc=auth-gw token_refresh_rate=1240/min errors=0 (normal)
+[HEARTBEAT] 2026-12-01T00:01:05Z svc=auth-gw node=02 cpu=15% mem=42% ok=true
+[HEARTBEAT] 2026-12-01T00:01:10Z svc=auth-gw node=03 cpu=13% mem=41% ok=true
+[SUMMARY] auth-gw had ZERO incidents during the outage window.

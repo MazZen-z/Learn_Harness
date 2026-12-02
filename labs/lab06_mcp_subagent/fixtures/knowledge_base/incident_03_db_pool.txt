@@ -1,0 +1,9 @@
+[HEARTBEAT] 2026-12-01T00:00:01Z svc=order-db-pool active=18/64 wait_q=0 ok=true
+[HEARTBEAT] 2026-12-01T00:00:02Z svc=order-db-pool active=22/64 wait_q=0 ok=true
+[HEARTBEAT] 2026-12-01T00:00:03Z svc=order-db-pool active=29/64 wait_q=0 ok=true
+[HEALTHCHECK] 2026-12-01T00:00:04Z svc=order-db-pool replica_lag_ms=4 ok=true
+[HEARTBEAT] 2026-12-01T00:00:05Z svc=order-db-pool active=41/64 wait_q=2 ok=true
+[HEARTBEAT] 2026-12-01T00:00:06Z svc=order-db-pool active=58/64 wait_q=9 ok=true
+[ERROR] 2026-12-01T00:02:30Z svc=order-db-pool ROOT_CAUSE_CODE=DB_POOL_EXHAUSTED_503 active=64/64 wait_q=312 timeout_ms=5000 failed_requests=184 total_requests=10000
+[ERROR] 2026-12-01T00:02:31Z svc=order-db-pool leaked_connections=47 caused_by=missing_context_manager_in_batch_exporter
+[HEARTBEAT] 2026-12-01T00:03:10Z svc=order-db-pool pool_restarted active=12/64 wait_q=0 ok=true

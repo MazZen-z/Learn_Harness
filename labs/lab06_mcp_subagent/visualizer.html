@@ -1,0 +1,1268 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 06 · Native MCP (JSON-RPC 2.0), Sub-agent Isolation &amp; K=3 Denoised Gate</title>
+  <style>
+    /* =========================================================================
+       Design Tokens (Consistent across all 6 Labs · Self-Contained · Zero CDN)
+       ========================================================================= */
+    :root,
+    [data-theme="dark"] {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-subtle: #11161d;
+      --border: #30363d;
+      --border-subtle: #21262d;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --code: #c9d1d9;
+      --primary: #58a6ff;
+      --primary-fg: #0d1117;
+      --success: #3fb950;
+      --warning: #d29922;
+      --error: #f85149;
+      --purple: #bc8cff;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    [data-theme="light"] {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-subtle: #f3f6f9;
+      --border: #d0d7de;
+      --border-subtle: #e5e9ef;
+      --text: #1f2328;
+      --text-muted: #59636e;
+      --code: #24292f;
+      --primary: #0969da;
+      --primary-fg: #ffffff;
+      --success: #1a7f37;
+      --warning: #9a6700;
+      --error: #cf222e;
+      --purple: #8250df;
+      --shadow: 0 1px 3px rgba(31, 35, 40, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; background-color: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .container { max-width: 1360px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+    .card { background-color: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+
+    .tint-primary { background-color: color-mix(in srgb, var(--primary) 12%, transparent); border-color: color-mix(in srgb, var(--primary) 45%, transparent); }
+    .tint-success { background-color: color-mix(in srgb, var(--success) 13%, transparent); border-color: color-mix(in srgb, var(--success) 45%, transparent); }
+    .tint-warning { background-color: color-mix(in srgb, var(--warning) 14%, transparent); border-color: color-mix(in srgb, var(--warning) 48%, transparent); }
+    .tint-error   { background-color: color-mix(in srgb, var(--error) 14%, transparent);   border-color: color-mix(in srgb, var(--error) 50%, transparent); }
+    .tint-purple  { background-color: color-mix(in srgb, var(--purple) 14%, transparent);  border-color: color-mix(in srgb, var(--purple) 48%, transparent); }
+    .tint-muted   { background-color: var(--surface-subtle); border-color: var(--border-subtle); }
+
+    .header-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    h2, h3 { margin: 0; font-size: 14px; font-weight: 600; }
+    .subtitle { margin: 6px 0 0; font-size: 12.5px; color: var(--text-muted); }
+
+    .badge { display: inline-flex; align-items: center; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); background-color: var(--surface-subtle); }
+    .badge-rect { display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border-subtle); }
+
+    .util-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .lang-switch { display: inline-flex; align-items: center; background-color: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px; }
+    .lang-btn { border: none; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; }
+    .lang-btn.active { background-color: var(--primary); color: var(--primary-fg); }
+    .lang-btn:not(.active):hover { color: var(--text); }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text); cursor: pointer; transition: all 0.15s ease; white-space: nowrap; }
+    .btn:hover:not(:disabled) { border-color: var(--primary); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn-primary { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+    .btn-primary:hover:not(:disabled) { opacity: 0.92; }
+    .btn-muted { color: var(--text-muted); }
+    .btn-muted:hover:not(:disabled) { color: var(--text); }
+
+    .mode-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    .mode-pill { font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text-muted); cursor: pointer; transition: all 0.15s ease; }
+    .mode-pill:hover { color: var(--text); border-color: var(--primary); }
+    .mode-pill.active { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+
+    .playback-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    .playback-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    select.speed-select { font-size: 12px; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text); cursor: pointer; }
+    .kbd-hint { font-size: 12px; color: var(--text-muted); }
+
+    .timeline-strip { display: flex; align-items: center; gap: 6px; overflow-x: auto; margin-top: 12px; padding-bottom: 2px; }
+    .timeline-dot { flex-shrink: 0; font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); color: var(--text-muted); cursor: pointer; transition: all 0.15s ease; }
+    .timeline-dot:hover { border-color: var(--primary); color: var(--text); }
+
+    .main-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; align-items: start; }
+    .col-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    @media (max-width: 1060px) { .main-grid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 640px) { .container { padding: 10px; gap: 12px; } .card { padding: 12px; } .kbd-hint { display: none; } }
+
+    .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+
+    /* SVG */
+    .svg-wrap { width: 100%; overflow-x: auto; border-radius: 10px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); }
+    svg#arch-svg { width: 100%; min-width: 580px; height: auto; display: block; user-select: none; }
+
+    @keyframes pulseRing { 0%, 100% { opacity: 0.92; transform: scale(1); } 50% { opacity: 0.30; transform: scale(1.016); } }
+    @keyframes dashFlow { to { stroke-dashoffset: -28; } }
+    @keyframes fadeSlideIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+    .active-edge { stroke-dasharray: 7 7; animation: dashFlow 0.8s linear infinite; }
+    .node-box { cursor: pointer; }
+    .node-box:hover .node-card-rect { stroke: var(--primary); }
+    .node-pulse { transform-box: fill-box; transform-origin: center; animation: pulseRing 1.6s ease-in-out infinite; }
+    .anim-in { animation: fadeSlideIn 0.24s ease-out both; }
+
+    .inspector-box { margin-top: 10px; padding: 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); font-size: 12.5px; }
+    .inspector-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+    .inspector-desc { margin: 0; color: var(--text-muted); line-height: 1.55; }
+
+    .narration-desc { margin: 6px 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.6; }
+    .callout { margin-top: 12px; padding: 10px 12px; border-radius: 8px; border: 1px solid transparent; font-size: 12.5px; line-height: 1.55; color: var(--text); }
+    .code-box { margin-top: 12px; padding: 12px; border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); overflow-x: auto; }
+    .code-box pre { margin: 0; font-size: 12px; line-height: 1.6; color: var(--code); white-space: pre; }
+
+    /* KPI Strip */
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .kpi-tile { border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); padding: 8px 10px; font-size: 11.5px; }
+    .kpi-val { font-size: 15px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+    /* 3-Tab Right Inspector */
+    .view-tabs {
+      display: inline-flex; flex-wrap: wrap; gap: 4px; background-color: var(--surface-subtle);
+      border: 1px solid var(--border); border-radius: 8px; padding: 3px; margin-bottom: 10px;
+    }
+    .view-tab {
+      border: none; background: transparent; color: var(--text-muted); font-size: 11.5px;
+      font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer;
+    }
+    .view-tab.active { background-color: var(--primary); color: var(--primary-fg); }
+
+    .view-panel {
+      border-radius: 8px; border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle); padding: 10px; max-height: 255px; overflow-y: auto; font-size: 11.5px;
+    }
+    .view-panel pre { margin: 0; white-space: pre-wrap; word-break: break-word; line-height: 1.55; color: var(--code); }
+
+    .gate-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 9px; border-radius: 7px; border: 1px solid var(--border-subtle);
+      background-color: var(--surface); margin-bottom: 6px;
+    }
+
+    .console-box { border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); padding: 12px; font-size: 12px; line-height: 1.6; max-height: 175px; overflow-y: auto; color: var(--code); }
+    .console-line { white-space: pre-wrap; word-break: break-all; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header -->
+    <header class="card">
+      <div class="header-top">
+        <div style="min-width: 0; flex: 1;">
+          <div class="title-row">
+            <h1 id="ui-title">Lab 06 · 原生 MCP 协议、Sub-agent 上下文隔离与 K=3 去噪门禁</h1>
+            <span class="badge mono">labs/lab06_mcp_subagent/</span>
+          </div>
+          <p id="ui-subtitle" class="subtitle"></p>
+        </div>
+
+        <div class="util-controls">
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button id="lang-zh" class="lang-btn active" data-lang="zh">中文</button>
+            <button id="lang-en" class="lang-btn" data-lang="en">EN</button>
+          </div>
+          <button id="btn-theme" class="btn btn-muted" title="Toggle Dark/Light Theme">
+            <span id="theme-icon">☀</span>
+            <span id="ui-theme-label">浅色</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 Modes -->
+      <div class="mode-bar" role="tablist" aria-label="Walkthrough Modes">
+        <button class="mode-pill active" data-mode="mcp_stdio" id="tab-mcp_stdio"></button>
+        <button class="mode-pill" data-mode="subagent_iso" id="tab-subagent_iso"></button>
+        <button class="mode-pill" data-mode="k3_gate" id="tab-k3_gate"></button>
+        <button class="mode-pill" data-mode="capstone_map" id="tab-capstone_map"></button>
+      </div>
+
+      <!-- Playback -->
+      <div class="playback-bar">
+        <div class="playback-group">
+          <button id="btn-play" class="btn btn-primary">
+            <svg id="icon-play" width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.8v10.4L13 8 4 2.8z"/></svg>
+            <svg id="icon-pause" width="13" height="13" viewBox="0 0 16 16" fill="currentColor" class="hidden"><path d="M3.5 2.5h3v11h-3v-11zm6 0h3v11h-3v-11z"/></svg>
+            <span id="ui-play-label">自动播放</span>
+          </button>
+          <button id="btn-prev" class="btn"></button>
+          <button id="btn-next" class="btn"></button>
+          <button id="btn-reset" class="btn btn-muted"></button>
+        </div>
+
+        <div class="playback-group">
+          <span id="ui-kbd-hint" class="kbd-hint"></span>
+          <label class="kbd-hint" for="speed-select" id="ui-speed-label"></label>
+          <select id="speed-select" class="speed-select mono">
+            <option value="4400" id="opt-slow"></option>
+            <option value="2900" id="opt-med" selected></option>
+            <option value="1700" id="opt-fast"></option>
+          </select>
+          <span id="step-counter" class="badge-rect mono tint-muted">Step 1 / 4</span>
+        </div>
+      </div>
+
+      <div id="timeline-dots" class="timeline-strip"></div>
+    </header>
+
+    <!-- Main Grid -->
+    <div class="main-grid">
+
+      <!-- Left Column: SVG Architecture + Narration & Code -->
+      <div class="col-stack">
+        <section class="card">
+          <div class="section-head">
+            <div class="title-row">
+              <span id="turn-badge" class="badge-rect mono tint-primary">STEP</span>
+              <h2 id="stage-title"></h2>
+            </div>
+            <span id="ui-click-hint" style="font-size: 12px; color: var(--text-muted);"></span>
+          </div>
+
+          <div class="svg-wrap">
+            <svg id="arch-svg" viewBox="0 0 768 380" role="img" aria-label="Lab 06 MCP, Sub-agent Isolation & K=3 Gate Architecture">
+              <defs>
+                <marker id="arrow-idle" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--text-muted)" opacity="0.45"></path>
+                </marker>
+                <marker id="arrow-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--primary)"></path>
+                </marker>
+                <marker id="arrow-success" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--success)"></path>
+                </marker>
+                <marker id="arrow-warning" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--warning)"></path>
+                </marker>
+                <marker id="arrow-error" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--error)"></path>
+                </marker>
+                <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--purple)"></path>
+                </marker>
+              </defs>
+
+              <!-- Zones -->
+              <rect x="12" y="10" width="468" height="358" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-host" x="24" y="28" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="524" y="10" width="232" height="126" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-childlog" x="536" y="28" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="524" y="144" width="232" height="108" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-mcp" x="536" y="161" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="524" y="260" width="232" height="108" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-gate" x="536" y="277" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <!-- Zero-Crossing Edges -->
+              <g id="edges-layer" fill="none" stroke-width="2" stroke-linecap="round">
+                <path id="edge-parent_to_subagent"   d="M 110 144 C 110 74, 185 72, 264 72" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-subagent_to_parent"   d="M 268 102 C 198 102, 152 108, 152 142" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-subagent_to_childlog" d="M 462 76 L 534 76" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-subagent_to_mcp"      d="M 345 126 L 345 154" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-mcp_to_subagent"      d="M 385 156 L 385 130" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-parent_to_mcp"        d="M 206 196 L 264 196" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-mcp_to_server"        d="M 462 184 L 534 184" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-server_to_mcp"        d="M 538 214 L 466 214" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-parent_to_gate"       d="M 115 248 C 115 312, 185 312, 264 312" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-gate_to_verdict"      d="M 462 320 L 534 320" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+              </g>
+
+              <!-- Node 1: Parent Kernel -->
+              <g id="node-parent" class="node-box" data-node="parent">
+                <rect id="ring-parent" x="20" y="142" width="190" height="110" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="24" y="146" width="182" height="102" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="36" y="170" font-size="13" font-weight="700" fill="var(--text)">Parent Kernel</text>
+                <text x="36" y="189" font-size="11.5" class="mono" fill="var(--code)">Lab 05 AgentKernel</text>
+                <text id="svg-sub-parent" x="36" y="211" font-size="11.5" fill="var(--text-muted)"></text>
+                <text id="parent-status-text" x="36" y="232" font-size="11" class="mono" fill="var(--text-muted)">Clean Context ✓</text>
+              </g>
+
+              <!-- Node 2: Isolated Child Sub-agent -->
+              <g id="node-subagent" class="node-box" data-node="subagent">
+                <rect id="ring-subagent" x="264" y="38" width="202" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="42" width="194" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="280" y="65" font-size="13" font-weight="700" fill="var(--text)">Child Sub-agent</text>
+                <text x="280" y="84" font-size="11.5" class="mono" fill="var(--code)">subagent_plugin.py</text>
+                <text id="subagent-status-text" x="280" y="106" font-size="11.5" class="mono" fill="var(--text-muted)">Read-Only Kernel</text>
+              </g>
+
+              <!-- Node 3: MCP Bridge Plugin -->
+              <g id="node-mcp_client" class="node-box" data-node="mcp_client">
+                <rect id="ring-mcp_client" x="264" y="154" width="202" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="158" width="194" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="280" y="181" font-size="13" font-weight="700" fill="var(--text)">MCP Bridge Plugin</text>
+                <text x="280" y="200" font-size="11.5" class="mono" fill="var(--code)">mcp_plugin · client</text>
+                <text id="mcp-client-status" x="280" y="222" font-size="11.5" class="mono" fill="var(--text-muted)">JSON-RPC 2.0 stdio</text>
+              </g>
+
+              <!-- Node 4: HarnessDev K=3 Gate -->
+              <g id="node-gate" class="node-box" data-node="gate">
+                <rect id="ring-gate" x="264" y="268" width="202" height="90" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="272" width="194" height="82" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="280" y="295" font-size="13" font-weight="700" fill="var(--text)">HarnessDev Gate</text>
+                <text x="280" y="314" font-size="11.5" class="mono" fill="var(--code)">denoised_eval.py</text>
+                <text id="gate-status-text" x="280" y="336" font-size="11.5" class="mono" fill="var(--text-muted)">K>=3 · Multi-Bucket</text>
+              </g>
+
+              <!-- Node 5: Child EventStore (Noise Trapped) -->
+              <g id="node-childlog" class="node-box" data-node="childlog">
+                <rect id="ring-childlog" x="534" y="38" width="212" height="90" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="42" width="204" height="82" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="550" y="65" font-size="13" font-weight="700" fill="var(--text)">Child EventStore</text>
+                <text x="550" y="84" font-size="11.5" class="mono" fill="var(--code)">sub_01_events.jsonl</text>
+                <text id="childlog-status-text" x="550" y="106" font-size="11.5" class="mono" fill="var(--text-muted)">Noise Trapped Here</text>
+              </g>
+
+              <!-- Node 6: MCP Server Subprocess -->
+              <g id="node-mcp_server" class="node-box" data-node="mcp_server">
+                <rect id="ring-mcp_server" x="534" y="168" width="212" height="76" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="172" width="204" height="68" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="550" y="195" font-size="13" font-weight="700" fill="var(--text)">MCP Server (Proc)</text>
+                <text x="550" y="214" font-size="11.5" class="mono" fill="var(--code)">mcp_server.py</text>
+                <text id="mcp-server-status" x="550" y="231" font-size="11" class="mono" fill="var(--text-muted)">Tools · Res · Prompts</text>
+              </g>
+
+              <!-- Node 7: Promotion Verdict -->
+              <g id="node-verdict" class="node-box" data-node="verdict">
+                <rect id="ring-verdict" x="534" y="284" width="212" height="76" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="288" width="204" height="68" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="550" y="311" font-size="13" font-weight="700" fill="var(--text)">Promotion Verdict</text>
+                <text x="550" y="330" font-size="11.5" class="mono" fill="var(--code)">GateDecision</text>
+                <text id="verdict-status-text" x="550" y="347" font-size="11" class="mono" fill="var(--text-muted)">Standby</text>
+              </g>
+
+              <!-- Animated Data Packet -->
+              <g id="packet-group" opacity="0">
+                <circle id="packet-halo" cx="0" cy="0" r="11" fill="var(--primary)" opacity="0.22"/>
+                <circle id="packet-dot" cx="0" cy="0" r="5.5" fill="var(--primary)"/>
+                <g id="packet-tag">
+                  <rect id="packet-tag-bg" x="-66" y="-14" width="132" height="22" rx="6" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.2"/>
+                  <text id="packet-tag-text" x="0" y="1" text-anchor="middle" font-size="11.5" class="mono" font-weight="600" fill="var(--text)">rpc</text>
+                </g>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Module Inspector Drawer -->
+          <div id="node-inspector" class="inspector-box hidden anim-in">
+            <div class="inspector-head">
+              <strong id="ni-title"></strong>
+              <button id="ni-close" class="btn btn-muted" style="padding: 2px 8px;"></button>
+            </div>
+            <p id="ni-desc" class="inspector-desc"></p>
+          </div>
+        </section>
+
+        <!-- Narration & Code -->
+        <section class="card">
+          <div class="section-head" style="align-items: flex-start; margin-bottom: 0;">
+            <div style="min-width: 0; flex: 1;">
+              <h3 id="step-heading"></h3>
+              <p id="step-desc" class="narration-desc"></p>
+            </div>
+            <span id="step-lines" class="badge-rect mono tint-muted" style="flex-shrink: 0;"></span>
+          </div>
+
+          <div id="step-callout" class="callout hidden"></div>
+
+          <div class="code-box">
+            <pre id="step-code" class="mono"></pre>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: KPIs + 3-Tab Inspector + Console -->
+      <div class="col-stack">
+
+        <!-- Panel 1: Live KPIs -->
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-kpi-title"></h2>
+            <span id="kpi-badge" class="badge-rect mono tint-primary">LIVE</span>
+          </div>
+          <div class="kpi-grid mono">
+            <div class="kpi-tile"><div id="kpi-l1" style="color:var(--text-muted);">Metric 1</div><div id="kpi-v1" class="kpi-val">—</div></div>
+            <div class="kpi-tile"><div id="kpi-l2" style="color:var(--text-muted);">Metric 2</div><div id="kpi-v2" class="kpi-val">—</div></div>
+            <div class="kpi-tile"><div id="kpi-l3" style="color:var(--text-muted);">Metric 3</div><div id="kpi-v3" class="kpi-val">—</div></div>
+          </div>
+        </section>
+
+        <!-- Panel 2: 3-Tab Live Inspector -->
+        <section class="card">
+          <div class="section-head" style="margin-bottom: 8px;">
+            <h2 id="ui-insp-title"></h2>
+          </div>
+
+          <div class="view-tabs" role="tablist">
+            <button class="view-tab active" data-vtab="rpc" id="vtab-rpc"></button>
+            <button class="view-tab" data-vtab="iso" id="vtab-iso"></button>
+            <button class="view-tab" data-vtab="gate" id="vtab-gate"></button>
+          </div>
+
+          <div id="panel-rpc" class="view-panel mono"><pre id="rpc-pre"></pre></div>
+          <div id="panel-iso" class="view-panel mono hidden"><pre id="iso-pre"></pre></div>
+          <div id="panel-gate" class="view-panel mono hidden"></div>
+        </section>
+
+        <!-- Panel 3: Console -->
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-console-title"></h2>
+            <span id="proc-pill" class="badge-rect mono tint-muted">stdio</span>
+          </div>
+          <div id="console-output" class="console-box mono"></div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const UI_I18N = {
+      zh: {
+        pageTitle: "Lab 06 · 原生 MCP 协议、Sub-agent 上下文隔离与 K=3 去噪门禁",
+        title: "Lab 06 · 原生 MCP 协议、Sub-agent 上下文隔离与 K=3 去噪门禁",
+        subtitle: "收官闭环：在 Lab 05 RAII 微内核上挂载原生 JSON-RPC 2.0 MCP 与只读 Sub-agent 隔离插件，再接入 HarnessDev K=3 多桶去噪晋级门禁。",
+        themeLight: "浅色", themeDark: "深色",
+        tabs: {
+          mcp_stdio: "支柱 1 · 原生 MCP (JSON-RPC 2.0)",
+          subagent_iso: "支柱 2 · Sub-agent 上下文隔离",
+          k3_gate: "支柱 3 · HarnessDev K=3 去噪门禁",
+          capstone_map: "收官 · 全 6 章完整架构地图"
+        },
+        play: "自动播放", pause: "暂停播放", prev: "上一步", next: "下一步", reset: "重置",
+        kbdHint: "快捷键: ← / → 单步 · Space 播放", speedLabel: "速度",
+        speedSlow: "0.75x 慢速", speedMed: "1.0x 标准", speedFast: "1.5x 快速",
+        clickHint: "点击任意模块查看源码职责", close: "关闭",
+        svgZoneHost: "Host 进程 · Lab 05 RAII 内核 + Lab 06 插件",
+        svgZoneChildlog: "子上下文噪音隔离舱",
+        svgZoneMcp: "外部 MCP Server 子进程",
+        svgZoneGate: "统计晋级验收门禁",
+        svgSubParent: "编排决策 · 零日志污染",
+        kpiTitle: "实时架构指标",
+        inspTitle: "三合一协议 / 隔离 / 门禁透视（随时手点切换）",
+        vtabs: { rpc: "1. JSON-RPC 2.0 报文", iso: "2. 父/子上下文隔离", gate: "3. K=3 统计门禁表" },
+        consoleTitle: "终端实测日志"
+      },
+      en: {
+        pageTitle: "Lab 06 · Native MCP (JSON-RPC 2.0), Sub-agent Isolation & K=3 Denoised Gate",
+        title: "Lab 06 · Native MCP (JSON-RPC 2.0), Sub-agent Isolation & K=3 Denoised Gate",
+        subtitle: "Capstone: mount zero-dependency JSON-RPC 2.0 MCP & read-only Sub-agent Isolation plugins onto Lab 05's RAII kernel, and enforce HarnessDev K=3 multi-bucket promotion gates.",
+        themeLight: "Light", themeDark: "Dark",
+        tabs: {
+          mcp_stdio: "Pillar 1 · Native MCP (JSON-RPC 2.0)",
+          subagent_iso: "Pillar 2 · Sub-agent Context Isolation",
+          k3_gate: "Pillar 3 · HarnessDev K=3 Gate",
+          capstone_map: "Capstone · Full 6-Lab Blueprint"
+        },
+        play: "Auto Play", pause: "Pause", prev: "Prev", next: "Next", reset: "Reset",
+        kbdHint: "Keys: ← / → step · Space play", speedLabel: "Speed",
+        speedSlow: "0.75x Slow", speedMed: "1.0x Normal", speedFast: "1.5x Fast",
+        clickHint: "Click any module to inspect its role", close: "Close",
+        svgZoneHost: "Host Process · Lab 05 RAII Kernel + Lab 06 Plugins",
+        svgZoneChildlog: "Isolated Child Noise Cabin",
+        svgZoneMcp: "External MCP Server Subprocess",
+        svgZoneGate: "Statistical Promotion Gate",
+        svgSubParent: "Orchestrator · Zero Log Spam",
+        kpiTitle: "Live Architectural Telemetry",
+        inspTitle: "3-in-1 Protocol / Isolation / Gate Inspector",
+        vtabs: { rpc: "1. JSON-RPC 2.0 Frames", iso: "2. Parent vs Child Context", gate: "3. K=3 Gate Scorecard" },
+        consoleTitle: "Live Execution Log"
+      }
+    };
+
+    const NODE_INFO = {
+      parent: {
+        title: { zh: "Parent Kernel · 复用 Lab 05 AgentKernel", en: "Parent Kernel · Reuses Lab 05 AgentKernel" },
+        desc: {
+          zh: "主智能体仅负责高层编排与最终综合，只挂载 spawn_subagent（或受控工具），绝不让几千行心跳日志污染主推理窗口。",
+          en: "Parent agent handles high-level orchestration and final synthesis; delegates noisy reading via spawn_subagent so raw log spam never enters its window."
+        }
+      },
+      subagent: {
+        title: { zh: "Isolated Child Sub-agent · subagent_plugin.py [L51–L148]", en: "Isolated Child Sub-agent · subagent_plugin.py [L51–L148]" },
+        desc: {
+          zh: "每次调用 spawn_subagent 都会 new 一个干净的独立子 AgentKernel，只装只读 MCP 工具（最小权限、不装 spawn_subagent 防递归），跑完在 finally 中 dispose_all() 零泄漏释放。",
+          en: "Spawns a brand-new isolated child AgentKernel with read-only MCP tools only (least privilege, no recursion), returning only a <=1200-char distilled summary and calling dispose_all() in finally."
+        }
+      },
+      mcp_client: {
+        title: { zh: "MCP Bridge Plugin & StdioMcpClient · mcp_plugin.py / mcp_client.py", en: "MCP Bridge Plugin & StdioMcpClient · mcp_plugin.py / mcp_client.py" },
+        desc: {
+          zh: "零外部 SDK 封装：拉起子进程完成 initialize 握手，动态发现 tools/list 映射为 mcp__kb__* 并登记 scope.effect(client.close)，卸载时自动关闭子进程。",
+          en: "Zero third-party MCP SDK: spawns child process, completes initialize handshake, maps discovered tools to mcp__kb__*, and registers scope.effect(client.close) for clean RAII process termination."
+        }
+      },
+      mcp_server: {
+        title: { zh: "DemoMcpServer · mcp_server.py [L27–L214]", en: "DemoMcpServer · mcp_server.py [L27–L214]" },
+        desc: {
+          zh: "完整实现 MCP 规范三原语：Tools（search_docs / read_doc / calc_sla）、Resources（memo://kb/*）与 Prompts（incident_triage），纯 stdin/stdout JSON-RPC 2.0 通信。",
+          en: "Implements all 3 canonical MCP primitives over line-delimited JSON-RPC 2.0 stdio: Tools (search_docs / read_doc / calc_sla), Resources (memo://kb/*), and Prompts (incident_triage)."
+        }
+      },
+      childlog: {
+        title: { zh: "Child EventStore · sub_01_events.jsonl", en: "Child EventStore · sub_01_events.jsonl" },
+        desc: {
+          zh: "所有高噪音 [HEARTBEAT] 原始日志全部隔离留存在子会话事件日志里供事后审计，父会话完全免疫上下文污染！",
+          en: "Traps all verbose [HEARTBEAT] logs inside the child's own durable event store for forensics while keeping the parent context 100% clean."
+        }
+      },
+      gate: {
+        title: { zh: "HarnessDev Gatekeeper · denoised_eval.py [L140–L222]", en: "HarnessDev Gatekeeper · denoised_eval.py [L140–L222]" },
+        desc: {
+          zh: "落地四重晋级红线：K>=3 重复试验去噪、加权净提升 >= min_score_delta、多桶零退化、Token 成本涨幅 <= 1.25x，并区分 pass@k 与 pass^k。",
+          en: "Enforces 4 promotion gates: K>=3 denoising trials, net weighted gain >= min_score_delta, zero bucket regression, token ratio <= 1.25x, distinguishing pass@k vs pass^k."
+        }
+      },
+      verdict: {
+        title: { zh: "GateDecision (PROMOTE / REJECT)", en: "GateDecision (PROMOTE / REJECT)" },
+        desc: {
+          zh: "只有四条红线全部绿灯才允许合并/发布新一代 Harness 基因组；任意红线触发即拒绝并输出精确归因清单。",
+          en: "Only promotes a candidate Harness genome when all 4 gates pass; rejects immediately with structured reasons on any violation."
+        }
+      }
+    };
+
+    function t(v) { return (v && typeof v === "object" && ("zh" in v || "en" in v)) ? (v[currentLang] ?? v.en ?? v.zh) : v; }
+
+    const SCENARIOS = {
+      mcp_stdio: [
+        {
+          turn: "HANDSHAKE",
+          title: { zh: "1. RAII 挂载 MCP 插件 → 拉起子进程 + JSON-RPC initialize 握手", en: "1. Mount MCP Plugin → Spawn Subprocess + JSON-RPC initialize" },
+          heading: { zh: "MCP 协议没有黑魔法：stdin/stdout 逐行 JSON-RPC 2.0 握手", en: "Zero Magic: Line-Delimited JSON-RPC 2.0 Over stdin/stdout" },
+          desc: {
+            zh: "kernel.mount('mcp_kb', create_mcp_bridge_plugin(...)) 拉起 mcp_server.py 子进程，发送 id=1 的 initialize 请求完成能力协商，并立即向 PluginScope 登记 scope.effect(client.close) 兜底回收。",
+            en: "kernel.mount('mcp_kb', ...) spawns mcp_server.py, sends JSON-RPC id=1 'initialize' to negotiate capabilities (tools/resources/prompts), and registers scope.effect(client.close) immediately."
+          },
+          lines: "mcp_client.py L33–L53 · mcp_plugin.py L25–L31",
+          code: {
+            zh: `client = StdioMcpClient(command=[sys.executable, "mcp_server.py", "--kb-dir", ...])\nclient.start()  # POST {"jsonrpc":"2.0","id":1,"method":"initialize",...}\nscope.effect("close_mcp_subprocess:kb", client.close)  # RAII 保证零孤儿进程！`,
+            en: `client = StdioMcpClient(command=[sys.executable, "mcp_server.py", "--kb-dir", ...])\nclient.start()  # {"jsonrpc":"2.0","id":1,"method":"initialize",...}\nscope.effect("close_mcp_subprocess:kb", client.close)  # RAII guarantees no zombie proc!`
+          },
+          activeNodes: ["parent", "mcp_client", "mcp_server"],
+          tone: "primary",
+          routes: [
+            { edge: "parent_to_mcp", label: { zh: "mount('mcp_kb')", en: "mount('mcp_kb')" }, tone: "primary" },
+            { edge: "mcp_to_server", label: { zh: "RPC: initialize", en: "RPC: initialize" }, tone: "primary" },
+            { edge: "server_to_mcp", label: { zh: "capabilities: T/R/P", en: "capabilities: T/R/P" }, tone: "success" }
+          ],
+          status: { parent: "Mounting MCP", subagent: "Standby", mcpClient: "Handshake OK", mcpServer: "PID Alive ✓", childlog: "—", gate: "Standby", verdict: "—" },
+          kpis: { l1: "Subprocess", v1: "ALIVE", l2: "Wire Frames", v2: "3", l3: "Dynamic Tools", v3: "0 -> 4", badge: "MCP INIT" },
+          defaultVTab: "rpc",
+          rpcText: `// client -> server (stdin)\n{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}\n\n// server -> client (stdout)\n{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"learn-harness-demo-mcp"},"capabilities":{"tools":{},"resources":{},"prompts":{}}}}\n\n// client -> server (notification)\n{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}`,
+          isoText: "(Switch to Pillar 2 mode to inspect Parent vs Child context isolation.)",
+          gateRows: [],
+          logs: [
+            "[MCP] Spawned subprocess: python mcp_server.py --kb-dir fixtures/knowledge_base",
+            "[MCP] Handshake OK: learn-harness-demo-mcp (tools, resources, prompts)"
+          ]
+        },
+        {
+          turn: "DISCOVER",
+          title: { zh: "2. 动态发现 tools/list & resources/list → 自动映射进内核", en: "2. Dynamic Discovery: tools/list & resources/list → Kernel ToolSpec" },
+          heading: { zh: "工具一次封装、跨框架通用：零手写胶水代码！", en: "Wrap Once, Mount Anywhere: Zero Custom Glue Code" },
+          desc: {
+            zh: "MCP Bridge Plugin 调用 tools/list 与 resources/list，把远端工具自动加命名空间前缀注册为 mcp__kb__search_docs、mcp__kb__read_doc、mcp__kb__calc_sla 与 mcp__kb__read_resource。",
+            en: "MCP Bridge calls tools/list and resources/list, dynamically registering namespaced ToolSpecs (mcp__kb__search_docs, read_doc, calc_sla, read_resource) into AgentKernel."
+          },
+          lines: "mcp_plugin.py L33–L71",
+          code: {
+            zh: `for remote_tool in client.list_tools():\n    scope.register_tool(ToolSpec(\n        name=f"mcp__{server_alias}__{remote_tool['name']}",\n        parameters=remote_tool["inputSchema"], handler=..., risk_level="read_only"\n    ))`,
+            en: `for remote_tool in client.list_tools():\n    scope.register_tool(ToolSpec(\n        name=f"mcp__{server_alias}__{remote_tool['name']}",\n        parameters=remote_tool["inputSchema"], handler=..., risk_level="read_only"\n    ))`
+          },
+          activeNodes: ["mcp_client", "mcp_server"],
+          tone: "purple",
+          routes: [
+            { edge: "mcp_to_server", label: { zh: "tools/list + resources/list", en: "tools/list + resources/list" }, tone: "purple" },
+            { edge: "server_to_mcp", label: { zh: "4 tools + 4 URIs", en: "4 tools + 4 URIs" }, tone: "purple" }
+          ],
+          status: { parent: "4 MCP Tools Ready", subagent: "Standby", mcpClient: "4 Tools Mounted", mcpServer: "Serving 3 Primitives", childlog: "—", gate: "Standby", verdict: "—" },
+          kpis: { l1: "Subprocess", v1: "ALIVE", l2: "Wire Frames", v2: "9", l3: "Dynamic Tools", v3: "4", badge: "DISCOVERED" },
+          defaultVTab: "rpc",
+          rpcText: `// tools/list response:\n[\n  "search_docs" -> registered as "mcp__kb__search_docs",\n  "read_doc"    -> registered as "mcp__kb__read_doc",\n  "calc_sla"    -> registered as "mcp__kb__calc_sla"\n]\n// resources/list URIs:\n["memo://kb/incident_01_auth_log.txt", ..., "memo://kb/runbook.md"]\n// prompts/list:\n["incident_triage(service)"]`,
+          isoText: "Dynamic MCP tools mounted cleanly with namespace prefix 'mcp__kb__'.",
+          gateRows: [],
+          logs: [
+            "[MCP] Dynamic Tools : ['mcp__kb__search_docs', 'mcp__kb__read_doc', 'mcp__kb__calc_sla', 'mcp__kb__read_resource']",
+            "[MCP] Prompts       : ['incident_triage']"
+          ]
+        },
+        {
+          turn: "CALL & DISPOSE",
+          title: { zh: "3. tools/call 精准算 SLA → scope.dispose() 自动杀子进程零泄漏！", en: "3. tools/call Computes SLA → scope.dispose() Kills Subprocess Cleanly!" },
+          heading: { zh: "Lab 05 RAII 与 Lab 06 MCP 完美合体：工具注销 + 进程退出一气呵成", en: "Lab 05 RAII + Lab 06 MCP Synergy: Tools Revoked & Process Terminated" },
+          desc: {
+            zh: "调用 mcp__kb__calc_sla(184, 10000) 经 JSON-RPC 拿到精确结果 availability_pct=98.16%。任务结束调用 scope.dispose()，LIFO 逆序撤销 4 个动态工具并关闭 stdin/终止子进程（is_running=False，剩余工具=[]）。",
+            en: "mcp__kb__calc_sla(184, 10000) returns exact availability_pct=98.16% via JSON-RPC. On scope.dispose(), LIFO teardown revokes all 4 dynamic tools and cleanly closes the MCP subprocess (is_running=False)!"
+          },
+          lines: "demo_runner.py L68–L79 · mcp_client.py L99–L118",
+          code: {
+            zh: `out_sla, _, _ = kernel.dispatch_tool("mcp__kb__calc_sla", '{"error_count":184,"total_requests":10000}')\n# -> {"availability_pct": 98.16, "breached_99_9_sla": true}\nscope.dispose()  # client.is_running: True -> False | kernel.tool_names: []`,
+            en: `out_sla, _, _ = kernel.dispatch_tool("mcp__kb__calc_sla", '{"error_count":184,"total_requests":10000}')\n# -> {"availability_pct": 98.16, "breached_99_9_sla": true}\nscope.dispose()  # client.is_running: True -> False | kernel.tool_names: []`
+          },
+          activeNodes: ["parent", "mcp_client", "mcp_server"],
+          tone: "success",
+          routes: [
+            { edge: "mcp_to_server", label: { zh: "tools/call calc_sla", en: "tools/call calc_sla" }, tone: "success" },
+            { edge: "server_to_mcp", label: { zh: "98.16% -> RAII close ✓", en: "98.16% -> RAII close ✓" }, tone: "success" }
+          ],
+          status: { parent: "0 Tools (Clean ✓)", subagent: "Standby", mcpClient: "Disposed ✓", mcpServer: "Exited (False) ✓", childlog: "—", gate: "Standby", verdict: "—" },
+          kpis: { l1: "Subprocess", v1: "EXITED ✓", l2: "Wire Frames", v2: "15", l3: "Remaining Tools", v3: "0", badge: "ZERO LEAKS ✓" },
+          defaultVTab: "rpc",
+          rpcText: `// tools/call request:\n{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"calc_sla","arguments":{"error_count":184,"total_requests":10000}}}\n\n// tools/call response:\n{"availability_pct": 98.16, "breached_99_9_sla": true}\n\n// scope.dispose() -> RAII teardown:\nSubprocess alive after dispose(): False\nRemaining kernel tools          : []`,
+          isoText: "Zero zombie MCP subprocesses; zero leaked dynamic tools!",
+          gateRows: [],
+          logs: [
+            "[tools/call calc_sla] availability_pct=98.16, breached_99_9_sla=True",
+            "Subprocess alive before dispose(): True -> after dispose(): False | tools=[] ✓"
+          ]
+        }
+      ],
+
+      subagent_iso: [
+        {
+          turn: "DELEGATE",
+          title: { zh: "1. 主 Agent 遇高噪音排障任务 → 调 spawn_subagent 委派隔离探索", en: "1. Parent Encounters Noisy Outage Logs → Calls spawn_subagent" },
+          heading: { zh: "Sub-agent 的本质不是角色扮演，而是“隔离上下文的函数调用”", en: "Sub-agent = Context-Isolated, Least-Privilege Function Call" },
+          desc: {
+            zh: "主 Agent（强推理 deepseek-reasoner）绝不直接把 3 份满屏 [HEARTBEAT] 的原始日志读进自己的上下文，而是通过 spawn_subagent 下达明确目标与输出格式要求。",
+            en: "The parent orchestrator (deepseek-reasoner) never pulls noisy [HEARTBEAT] logs into its own context—it invokes spawn_subagent with a concrete objective and output format."
+          },
+          lines: "subagent_plugin.py L65–L97",
+          code: {
+            zh: `-> spawn_subagent(\n    objective="Search all incident logs, isolate ROOT_CAUSE_CODE & exact SLA.",\n    output_format="Concise bullet summary under 1200 chars with exact citations."\n)`,
+            en: `-> spawn_subagent(\n    objective="Search all incident logs, isolate ROOT_CAUSE_CODE & exact SLA.",\n    output_format="Concise bullet summary under 1200 chars with exact citations."\n)`
+          },
+          activeNodes: ["parent", "subagent"],
+          tone: "primary",
+          routes: [
+            { edge: "parent_to_subagent", label: { zh: "spawn_subagent(objective)", en: "spawn_subagent(objective)" }, tone: "primary" }
+          ],
+          status: { parent: "Waiting (Clean)", subagent: "New Child Kernel", mcpClient: "Mounting Read-Only", mcpServer: "Ready", childlog: "sub_01 Created", gate: "—", verdict: "—" },
+          kpis: { l1: "Child Noise", v1: "0 c", l2: "Parent Summary", v2: "0 c", l3: "Shielded", v3: "—", badge: "ISOLATING" },
+          defaultVTab: "iso",
+          rpcText: "// Parent only owns 1 orchestration tool: ['spawn_subagent']",
+          isoText: `=== PARENT CONTEXT (deepseek-reasoner) ===\n[0] system: Orchestrator\n[1] user: Investigate 503 outage\n[2] assistant: call spawn_subagent(...)\n\n=== CHILD CONTEXT (Isolated Read-Only Kernel) ===\nBooting fresh AgentKernel (NO write/delete, NO spawn_subagent recursion!)`,
+          gateRows: [],
+          logs: [
+            "[Parent] Delegating noisy log triage via spawn_subagent()",
+            "[Sub-agent sub_01] Created fresh isolated AgentKernel + read-only MCP bridge"
+          ]
+        },
+        {
+          turn: "CHILD NOISE",
+          title: { zh: "2. 子 Agent 在隔离舱内吞下全部 3 份心跳日志 + 算准 SLA", en: "2. Child Absorbs All 3 Noisy Logs & Calls MCP calc_sla Inside Cabin" },
+          heading: { zh: "最小权限 + 噪音囚禁：2,600+ 字符原始心跳日志全锁在子上下文内！", en: "Least Privilege + Noise Containment: 2,600+ Chars Trapped in Child" },
+          desc: {
+            zh: "子 Agent（可配更便宜的快速模型实现异构降本）连调 4 次只读 MCP 工具读完 3 份日志并算准 SLA=98.16%。全部 [HEARTBEAT] 噪音只落盘到 sub_01_events.jsonl，丝毫不碰主 Agent 窗口！",
+            en: "The child (optionally a cheaper fast model) executes 4 read-only MCP calls reading all 3 logs and computing SLA=98.16%. Every [HEARTBEAT] noise line stays trapped in sub_01_events.jsonl!"
+          },
+          lines: "subagent_plugin.py L99–L130 · tests/test_lab06_core.py L94–L115",
+          code: {
+            zh: `# 子内核工具白名单（最小权限校验）：\nassert "spawn_subagent" not in child_tools  # 禁止递归套娃！\nassert "delete_file" not in child_tools     # 严格只读！\n# 子上下文吞下 ~2,600 字符原始心跳日志，全锁在 sub_01_events.jsonl`,
+            en: `# Child kernel least-privilege boundary:\nassert "spawn_subagent" not in child_tools  # no infinite recursion!\nassert "delete_file" not in child_tools     # strictly read-only!\n# Child ingests ~2,600 chars of [HEARTBEAT] spam inside sub_01_events.jsonl`
+          },
+          activeNodes: ["subagent", "mcp_client", "mcp_server", "childlog"],
+          tone: "warning",
+          routes: [
+            { edge: "subagent_to_mcp", label: { zh: "4x read-only MCP calls", en: "4x read-only MCP calls" }, tone: "warning" },
+            { edge: "subagent_to_childlog", label: { zh: "2,600c [HEARTBEAT] trapped!", en: "2,600c [HEARTBEAT] trapped!" }, tone: "warning" }
+          ],
+          status: { parent: "100% Untouched ✓", subagent: "4 MCP Tools Run", mcpClient: "Read-Only ✓", mcpServer: "Served 3 Logs + SLA", childlog: "2,600c Trapped!", gate: "—", verdict: "—" },
+          kpis: { l1: "Child Noise", v1: "2,640 c", l2: "Parent Summary", v2: "pending", l3: "Child Perms", v3: "READ-ONLY", badge: "TRAPPING NOISE" },
+          defaultVTab: "iso",
+          rpcText: `Child executed 4 read-only MCP calls:\n  1. mcp__kb__read_doc("incident_01_auth_log.txt")\n  2. mcp__kb__read_doc("incident_02_cache_log.txt")\n  3. mcp__kb__read_doc("incident_03_db_pool.txt")\n  4. mcp__kb__calc_sla(184, 10000) -> 98.16%`,
+          isoText: `=== CHILD CONTEXT (TRAPS ALL NOISE!) ===\n[HEARTBEAT] svc=auth-gw cpu=14% ok=true ...\n[HEARTBEAT] svc=prefix-cache shard=0 ...\n[ERROR] ROOT_CAUSE_CODE=DB_POOL_EXHAUSTED_503 leaked_connections=47\nTotal raw log chars absorbed by child: ~2,640 chars\n\n=== PARENT CONTEXT ===\n(ZERO [HEARTBEAT] lines! Completely clean!)`,
+          gateRows: [],
+          logs: [
+            "[sub_01] read 3 incident logs + calc_sla(184, 10000) -> 98.16%",
+            "[sub_01] All 2,640 chars of heartbeat logs trapped inside sub_01_events.jsonl"
+          ]
+        },
+        {
+          turn: "DISTILL RETURN",
+          title: { zh: "3. 子内核 RAII 销毁 → 仅向主 Agent 返回 108 字符精炼结论（屏蔽 95.9% 噪音！）", en: "3. Child RAII Disposed → Parent Gets 108-Char Summary (95.9% Shielded!)" },
+          heading: { zh: "2,640 字符日志噪音 → 108 字符高密度根因，主上下文零污染完赛", en: "2,640 Chars Distilled to 108-Char Root Cause — Parent Context Stays Crystal Clean" },
+          desc: {
+            zh: "finally 块调用 child_kernel.dispose_all() 自动回收子 MCP 子进程与全部工具；主 Agent 仅收到一条包含 DB_POOL_EXHAUSTED_503 与 98.16% 的精炼 tool_result（屏蔽 95.9% 噪音），轻松写出精准复盘！",
+            en: "finally calls child_kernel.dispose_all(), closing the child's MCP subprocess cleanly. Parent receives a single 108-char summary with DB_POOL_EXHAUSTED_503 & 98.16% (95.9% noise shielded)!"
+          },
+          lines: "subagent_plugin.py L120–L148",
+          code: {
+            zh: `finally:\n    child_kernel.dispose_all()  # 子 MCP 进程 + 工具彻底归零！\n# 返回主上下文 (仅 108 字符，0 行 [HEARTBEAT]):\n# "Root cause: DB_POOL_EXHAUSTED_503 (47 leaked conns); SLA=98.16% (<99.9%)."`,
+            en: `finally:\n    child_kernel.dispose_all()  # Child MCP subprocess + tools zeroed!\n# Returned to Parent (108 chars, ZERO [HEARTBEAT] lines):\n# "Root cause: DB_POOL_EXHAUSTED_503 (47 leaked conns); SLA=98.16% (<99.9%)."`
+          },
+          callout: {
+            tone: "success",
+            text: {
+              zh: "什么时候才拆多 Agent？记住四大硬瓶颈：上下文严重污染、并行提速、权责分离（防既当运动员又当裁判）、权限与模型成本异构。本实验完美命中第 1 和第 4 条！",
+              en: "When to scale to Multi-Agent? Only on 4 hard bottlenecks: context pollution, parallelism, independent verification, or privilege/model cost heterogeneity. This hits #1 and #4 cleanly!"
+            }
+          },
+          activeNodes: ["subagent", "parent"],
+          tone: "success",
+          routes: [
+            { edge: "subagent_to_parent", label: { zh: "108c Summary (95.9% shielded!)", en: "108c Summary (95.9% shielded!)" }, tone: "success" }
+          ],
+          status: { parent: "Postmortem Ready ✓", subagent: "Disposed ✓", mcpClient: "Child Closed ✓", mcpServer: "Exited ✓", childlog: "Archived ✓", gate: "—", verdict: "—" },
+          kpis: { l1: "Child Noise", v1: "2,640 c", l2: "Parent Summary", v2: "108 c", l3: "Noise Shielded", v3: "95.9% ✓", badge: "ISOLATED ✓" },
+          defaultVTab: "iso",
+          rpcText: "Child MCP subprocess automatically closed by child_kernel.dispose_all()!",
+          isoText: `=== PARENT RECEIVED TOOL RESULT (108 chars · ZERO [HEARTBEAT]!) ===\n[SUBAGENT sub_01 SUMMARY | isolated_noise=2640c -> summary=108c (95.9% shielded)]\nRoot cause: DB_POOL_EXHAUSTED_503 in incident_03_db_pool.txt (47 leaked conns); SLA=98.16% (<99.9%).`,
+          gateRows: [],
+          logs: [
+            "[sub_01] child_kernel.dispose_all() -> zero leaked tools or MCP child processes ✓",
+            "[Parent] Received 108c summary (95.9% shielded) -> Postmortem completed cleanly!"
+          ]
+        }
+      ],
+
+      k3_gate: [
+        {
+          turn: "VARIANCE",
+          title: { zh: "1. 为什么单次评测（K=1）会骗人？pass@k vs pass^k + 蒙特卡洛证明", en: "1. Why K=1 Evals Lie: pass@k vs pass^k + Monte Carlo Proof" },
+          heading: { zh: "零真实提升的候选，K=1 仍有 53.8% 概率靠运气骗过门禁！", en: "A Candidate with ZERO True Gain Fools a K=1 Gate 53.8% of the Time!" },
+          desc: {
+            zh: "在 8 题小评测集上，面对固有采样方差，一次跑分波动极大（pass@3=True 但 pass^3=False 说明很不稳定）。500 次蒙特卡洛实测：从 K=1 提升到 K=3 / K=5，噪声误晋级率从 53.8% 骤降到 38.2% / 31.6%！",
+            en: "On small benchmarks, natural variance makes single-run scores deceptive (pass@3=True vs pass^3=False reveals flakiness). Across 500 Monte Carlo runs, raising K=1 -> K=3 -> K=5 cuts false positives from 53.8% down to 38.2% -> 31.6%!"
+          },
+          lines: "denoised_eval.py L83–L106 · L201–L222",
+          code: {
+            zh: `# 500 轮零真实提升仿真 (--demo-gate 实测):\n#   K=1 误晋级率 = 53.8%  (几乎抛硬币!)\n#   K=3 误晋级率 = 38.2%  (HarnessDev 门禁基线)\n#   K=5 误晋级率 = 31.6%\n# 同时追踪 pass@k (潜力上限) vs pass^k (全部 K 次稳定通过)`,
+            en: `# 500-run zero-true-gain simulation (--demo-gate):\n#   K=1 false-positive rate = 53.8%  (coin flip!)\n#   K=3 false-positive rate = 38.2%  (HarnessDev baseline)\n#   K=5 false-positive rate = 31.6%\n# Track both pass@k (upper bound) & pass^k (production reliability)`
+          },
+          activeNodes: ["parent", "gate"],
+          tone: "warning",
+          routes: [
+            { edge: "parent_to_gate", label: { zh: "K=3 trials per task", en: "K=3 trials per task" }, tone: "warning" }
+          ],
+          status: { parent: "Evaluating K=3", subagent: "—", mcpClient: "—", mcpServer: "—", childlog: "—", gate: "Denoising K=3", verdict: "Checking..." },
+          kpis: { l1: "K=1 False Pos", v1: "53.8%", l2: "K=3 False Pos", v2: "38.2%", l3: "K=5 False Pos", v3: "31.6%", badge: "VARIANCE" },
+          defaultVTab: "gate",
+          rpcText: "Denoised evaluation requires K >= 3 independent trials per task.",
+          isoText: "Flaky task example (2/3 passed): pass@3=True, pass^3=False, std=0.4714!",
+          gateRows: [
+            { rule: "K=1 Single Trial FPR", val: "53.8% (UNSAFE)", tone: "error" },
+            { rule: "K=3 Denoised FPR", val: "38.2% (BETTER)", tone: "warning" },
+            { rule: "K=5 Denoised FPR", val: "31.6% (TIGHTER)", tone: "success" }
+          ],
+          logs: [
+            "$ uv run python labs/lab06_mcp_subagent/demo_runner.py --demo-gate",
+            "Monte Carlo (500 runs, 0 true gain): K=1 53.8% -> K=3 38.2% -> K=5 31.6%"
+          ]
+        },
+        {
+          turn: "REJECTED",
+          title: { zh: "2. 多桶偏科 / Token 暴涨 → Gatekeeper 坚决 REJECT！", en: "2. Single-Bucket Regression or Token Bloat → Hard REJECT!" },
+          heading: { zh: "防“修好 A 桶弄坏 B 桶”与“靠烧 1.6x Token 买涨分”", en: "Block Overfitting Regressions & Runaway Token Budgets" },
+          desc: {
+            zh: "Candidate A 把 log_forensics 拉高 +0.3333，却把 mcp_protocol 弄坏 -0.3334（偏科退化）；Candidate Expensive 虽然涨分但平均 Token 涨到 1.60x（突破 1.25x 红线）。两条均被 evaluate_promotion_gate() 当场拦截！",
+            en: "Candidate A boosts log_forensics (+0.33) while breaking mcp_protocol (-0.33); another blows tokens to 1.60x (>1.25x cap). evaluate_promotion_gate() deterministically REJECTS both!"
+          },
+          lines: "denoised_eval.py L140–L198",
+          code: {
+            zh: `# Candidate A 判定结果:\n{\n  "decision": "REJECT",\n  "bucket_deltas": {"mcp_protocol": -0.3334, "log_forensics": +0.3333},\n  "reasons": ["BUCKET_REGRESSION: bucket 'mcp_protocol' regressed -0.3334"]\n}`,
+            en: `# Candidate A GateDecision:\n{\n  "decision": "REJECT",\n  "bucket_deltas": {"mcp_protocol": -0.3334, "log_forensics": +0.3333},\n  "reasons": ["BUCKET_REGRESSION: bucket 'mcp_protocol' regressed -0.3334"]\n}`
+          },
+          activeNodes: ["gate", "verdict"],
+          tone: "error",
+          routes: [
+            { edge: "gate_to_verdict", label: { zh: "REJECT: BUCKET_REGRESSION", en: "REJECT: BUCKET_REGRESSION" }, tone: "error" }
+          ],
+          status: { parent: "Rolled Back", subagent: "—", mcpClient: "—", mcpServer: "—", childlog: "—", gate: "4 Red Lines Checked", verdict: "REJECTED ✗" },
+          kpis: { l1: "mcp_protocol", v1: "-0.3334", l2: "log_forensics", v2: "+0.3333", l3: "Decision", v3: "REJECT", badge: "REJECTED" },
+          defaultVTab: "gate",
+          rpcText: "Candidate rejected -> write failure attribution to SIM memory and rollback.",
+          isoText: "Anti-overfitting: never promote a change that regresses any task bucket.",
+          gateRows: [
+            { rule: "Rule 1: K >= 3 trials", val: "PASS (K=3)", tone: "success" },
+            { rule: "Rule 2: weighted_delta >= +0.03", val: "FAIL (-0.0001)", tone: "error" },
+            { rule: "Rule 3: all bucket_delta >= 0.00", val: "FAIL (mcp -0.3334)", tone: "error" },
+            { rule: "Rule 4: token_ratio <= 1.25x", val: "PASS (1.00x)", tone: "success" }
+          ],
+          logs: [
+            "[Gatekeeper] Candidate A -> REJECT (BUCKET_REGRESSION: mcp_protocol -0.3334)",
+            "[Gatekeeper] Expensive Candidate (1.60x tokens) -> REJECT (TOKEN_BUDGET_EXCEEDED)"
+          ]
+        },
+        {
+          turn: "PROMOTE",
+          title: { zh: "3. K=3 多桶均衡提升 (+0.3333) 且省 Token (0.92x) → PROMOTE！", en: "3. Balanced K=3 Gain (+0.3333) & Cheaper Tokens (0.92x) → PROMOTE!" },
+          heading: { zh: "四条红线全部绿灯：安全合并发布新一代 Harness 基因组", en: "All 4 Red Lines Green: Safe Promotion of Next-Gen Harness Genome" },
+          desc: {
+            zh: "Candidate B 在两个桶上均实现 K=3 稳定 100% 通过（pass^3=1.0, weighted_delta=+0.3333），同时平均 Token 反而下降到 0.92x！Gatekeeper 输出 PROMOTE，正式放行合并。",
+            en: "Candidate B hits K=3 100% pass^3 across both buckets (weighted_delta=+0.3333) while cutting average tokens to 0.92x! Gatekeeper emits PROMOTE for safe merge."
+          },
+          lines: "demo_runner.py L108–L119",
+          code: {
+            zh: `{\n  "decision": "PROMOTE",\n  "weighted_delta": +0.3333, "token_cost_ratio": 0.9194,\n  "bucket_deltas": {"mcp_protocol": +0.3333, "log_forensics": +0.3333}\n}`,
+            en: `{\n  "decision": "PROMOTE",\n  "weighted_delta": +0.3333, "token_cost_ratio": 0.9194,\n  "bucket_deltas": {"mcp_protocol": +0.3333, "log_forensics": +0.3333}\n}`
+          },
+          activeNodes: ["gate", "verdict"],
+          tone: "success",
+          routes: [
+            { edge: "gate_to_verdict", label: { zh: "PROMOTE (+0.333, 0.92x)", en: "PROMOTE (+0.333, 0.92x)" }, tone: "success" }
+          ],
+          status: { parent: "Promoted ✓", subagent: "—", mcpClient: "—", mcpServer: "—", childlog: "—", gate: "4/4 Green ✓", verdict: "PROMOTE ✓" },
+          kpis: { l1: "Weighted Delta", v1: "+0.3333", l2: "Token Ratio", v2: "0.92x ✓", l3: "Decision", v3: "PROMOTE", badge: "PROMOTED ✓" },
+          defaultVTab: "gate",
+          rpcText: "All HarnessDev gates passed -> generate PR / tag next stable genome!",
+          isoText: "Matches gatekeeper.py in UE_DSH_RSI_Engineering_Spec.md.",
+          gateRows: [
+            { rule: "Rule 1: K >= 3 trials", val: "PASS (K=3, pass^3=1.0)", tone: "success" },
+            { rule: "Rule 2: weighted_delta >= +0.03", val: "PASS (+0.3333)", tone: "success" },
+            { rule: "Rule 3: all bucket_delta >= 0.00", val: "PASS (+0.333 / +0.333)", tone: "success" },
+            { rule: "Rule 4: token_ratio <= 1.25x", val: "PASS (0.92x cheaper!)", tone: "success" }
+          ],
+          logs: [
+            "[Gatekeeper] Candidate B -> PROMOTE (+0.3333 weighted_delta, 0.92x token cost) ✓"
+          ]
+        }
+      ],
+
+      capstone_map: [
+        {
+          turn: "GRADUATED",
+          title: { zh: "全 6 章毕业全景：从裸 HTTP 到工业级可控 Agent Harness", en: "All 6 Labs Complete: From Raw HTTP to Production Agent Harness" },
+          heading: { zh: "每一层原理都已白盒跑通，现在你已具备完整的落地管控力！", en: "Every Layer Mastered from First Principles — Ready for Production!" },
+          desc: {
+            zh: "Lab 01 裸协议与 KV Cache → Lab 02 事件溯源/三路投影/防作弊评测 → Lab 03 ACI 防呆与 94% 蒸馏 → Lab 04 非破坏性压缩/三层 Skills/PLAN.md → Lab 05 Cordis RAII 微内核 → Lab 06 原生 MCP/Sub-agent 隔离/K=3 门禁。全仓 16/16 离线测试全绿！",
+            en: "Lab 01 Raw Protocol & KV Cache → Lab 02 Event Sourcing/Projections/Eval → Lab 03 ACI & 94% Distillation → Lab 04 Compaction/3-Tier Skills/PLAN.md → Lab 05 Cordis RAII Kernel → Lab 06 Native MCP/Sub-agent/K=3 Gate. All 16/16 tests green!"
+          },
+          lines: "Learn_Harness · Labs 01–06 Complete",
+          code: {
+            zh: `# Modern Production Agent Harness Blueprint:\n#   [L1 Protocol]  Stateless Replay · 1:1 tool_call_id · Prefix KV Cache · reasoning_content\n#   [L2 Truth]     Append-Only EventStore · Deterministic Projections · Crash Resume · Anti-Cheat Eval\n#   [L3 Interface] Poka-Yoke ACI (AST Rollback) · 94% Log Distillation · Loop Breaker\n#   [L4 Context]   3-Tier Skills (-82.9% Prefix) · Safe Turn-Boundary Compaction · External PLAN.md\n#   [L5 Kernel]    Cordis RAII PluginScope (LIFO + Service Cascade) · 5 Standard Seams\n#   [L6 Ecosystem] Native JSON-RPC MCP · Read-Only Sub-agent Isolation · HarnessDev K=3 Gate`,
+            en: `# Modern Production Agent Harness Blueprint:\n#   [L1 Protocol]  Stateless Replay · 1:1 tool_call_id · Prefix KV Cache · reasoning_content\n#   [L2 Truth]     Append-Only EventStore · Deterministic Projections · Crash Resume · Anti-Cheat Eval\n#   [L3 Interface] Poka-Yoke ACI (AST Rollback) · 94% Log Distillation · Loop Breaker\n#   [L4 Context]   3-Tier Skills (-82.9% Prefix) · Safe Turn-Boundary Compaction · External PLAN.md\n#   [L5 Kernel]    Cordis RAII PluginScope (LIFO + Service Cascade) · 5 Standard Seams\n#   [L6 Ecosystem] Native JSON-RPC MCP · Read-Only Sub-agent Isolation · HarnessDev K=3 Gate`
+          },
+          callout: {
+            tone: "success",
+            text: {
+              zh: "下一步落地路线：你现在可以直接把这套白盒掌控力带入你的 UE5 工程（无论是基于 DeepSeek Harness dsh 按 UE_DSH_RSI_Engineering_Spec.md 写工作室插件，还是演化这套自研微内核）。",
+              en: "Ready for real-world landing: bring this white-box mastery directly into your UE5 workflow—either authoring plugins atop DeepSeek Harness (dsh) per UE_DSH_RSI_Engineering_Spec.md, or evolving this custom microkernel."
+            }
+          },
+          activeNodes: ["parent", "subagent", "mcp_client", "mcp_server", "childlog", "gate", "verdict"],
+          tone: "success",
+          routes: [
+            { edge: "parent_to_subagent", label: { zh: "Isolate", en: "Isolate" }, tone: "primary" },
+            { edge: "mcp_to_server", label: { zh: "MCP JSON-RPC", en: "MCP JSON-RPC" }, tone: "purple" },
+            { edge: "gate_to_verdict", label: { zh: "K=3 PROMOTE ✓", en: "K=3 PROMOTE ✓" }, tone: "success" }
+          ],
+          status: { parent: "6/6 Labs Done ✓", subagent: "95.9% Shield ✓", mcpClient: "RAII Clean ✓", mcpServer: "3 Primitives ✓", childlog: "Lossless ✓", gate: "16/16 Tests ✓", verdict: "READY FOR PROD ✓" },
+          kpis: { l1: "Chapters", v1: "6 / 6 ✓", l2: "Unit Tests", v2: "16 / 16 ✓", l3: "Visualizers", v3: "6 Bilingual ✓", badge: "COMPLETE ✓" },
+          defaultVTab: "gate",
+          rpcText: "All 6 interactive bilingual visualizers + 16 automated pytest checks verified!",
+          isoText: "Every chapter builds monotonically on the previous chapter's invariants.",
+          gateRows: [
+            { rule: "Lab 01 · Raw HTTP + KV Cache", val: "DONE ✓", tone: "success" },
+            { rule: "Lab 02 · EventStore + Projections + Eval", val: "DONE ✓", tone: "success" },
+            { rule: "Lab 03 · ACI AST Gate + 94% Distill + Recovery", val: "DONE ✓", tone: "success" },
+            { rule: "Lab 04 · Compaction + 3-Tier Skills + PLAN.md", val: "DONE ✓", tone: "success" },
+            { rule: "Lab 05 · Cordis RAII PluginScope + 5 Seams", val: "DONE ✓", tone: "success" },
+            { rule: "Lab 06 · Native MCP + Sub-agent + K=3 Gate", val: "DONE ✓", tone: "success" }
+          ],
+          logs: [
+            "=== Learn_Harness Full Curriculum Completed (16/16 pytest PASSED) ===",
+            "Repository: https://github.com/MazZen-z/Learn_Harness"
+          ]
+        }
+      ]
+    };
+
+    // =========================================================================
+    // State & DOM
+    // =========================================================================
+    const ALL_NODES = ["parent", "subagent", "mcp_client", "gate", "childlog", "mcp_server", "verdict"];
+    const ALL_EDGES = [
+      "parent_to_subagent", "subagent_to_parent", "subagent_to_childlog",
+      "subagent_to_mcp", "mcp_to_subagent", "parent_to_mcp",
+      "mcp_to_server", "server_to_mcp", "parent_to_gate", "gate_to_verdict"
+    ];
+
+    let currentLang = "zh";
+    let currentTheme = "dark";
+    let currentMode = "mcp_stdio";
+    let currentStep = 0;
+    let currentVTab = "rpc";
+    let userPinnedVTab = false;
+    let isPlaying = false;
+    let playTimer = null;
+    let playIntervalMs = 2900;
+    let selectedNodeId = null;
+    let rafId = null;
+
+    try {
+      const sl = localStorage.getItem("lab06_walkthrough_lang");
+      if (sl === "zh" || sl === "en") currentLang = sl;
+      const st = localStorage.getItem("lab06_walkthrough_theme");
+      if (st === "dark" || st === "light") currentTheme = st;
+    } catch (_) {}
+
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      title: $("ui-title"), subtitle: $("ui-subtitle"),
+      langZh: $("lang-zh"), langEn: $("lang-en"),
+      btnTheme: $("btn-theme"), themeIcon: $("theme-icon"), themeLabel: $("ui-theme-label"),
+      modeBtns: Array.from(document.querySelectorAll(".mode-pill")),
+      btnPlay: $("btn-play"), iconPlay: $("icon-play"), iconPause: $("icon-pause"), uiPlayLabel: $("ui-play-label"),
+      btnPrev: $("btn-prev"), btnNext: $("btn-next"), btnReset: $("btn-reset"),
+      kbdHint: $("ui-kbd-hint"), speedLabel: $("ui-speed-label"), speedSelect: $("speed-select"),
+      optSlow: $("opt-slow"), optMed: $("opt-med"), optFast: $("opt-fast"),
+      stepCounter: $("step-counter"), timelineDots: $("timeline-dots"),
+      turnBadge: $("turn-badge"), stageTitle: $("stage-title"), clickHint: $("ui-click-hint"),
+      nodeInspector: $("node-inspector"), niTitle: $("ni-title"), niDesc: $("ni-desc"), niClose: $("ni-close"),
+      stepHeading: $("step-heading"), stepDesc: $("step-desc"), stepLines: $("step-lines"),
+      stepCallout: $("step-callout"), stepCode: $("step-code"),
+      parentStatus: $("parent-status-text"), subagentStatus: $("subagent-status-text"),
+      mcpClientStatus: $("mcp-client-status"), gateStatus: $("gate-status-text"),
+      childlogStatus: $("childlog-status-text"), mcpServerStatus: $("mcp-server-status"), verdictStatus: $("verdict-status-text"),
+      packetGroup: $("packet-group"), packetHalo: $("packet-halo"), packetDot: $("packet-dot"),
+      packetTag: $("packet-tag"), packetTagBg: $("packet-tag-bg"), packetTagText: $("packet-tag-text"),
+      kpiTitle: $("ui-kpi-title"), kpiBadge: $("kpi-badge"),
+      kpiL1: $("kpi-l1"), kpiV1: $("kpi-v1"), kpiL2: $("kpi-l2"), kpiV2: $("kpi-v2"), kpiL3: $("kpi-l3"), kpiV3: $("kpi-v3"),
+      inspTitle: $("ui-insp-title"), viewTabs: Array.from(document.querySelectorAll(".view-tab")),
+      panelRpc: $("panel-rpc"), panelIso: $("panel-iso"), panelGate: $("panel-gate"),
+      rpcPre: $("rpc-pre"), isoPre: $("iso-pre"),
+      consoleTitle: $("ui-console-title"), procPill: $("proc-pill"), consoleOutput: $("console-output")
+    };
+
+    function escapeHtml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+    function toneToVar(tone) {
+      if (tone === "success") return "var(--success)";
+      if (tone === "warning") return "var(--warning)";
+      if (tone === "error") return "var(--error)";
+      if (tone === "purple") return "var(--purple)";
+      return "var(--primary)";
+    }
+    function toneToTint(tone) {
+      if (tone === "success") return "tint-success";
+      if (tone === "warning") return "tint-warning";
+      if (tone === "error") return "tint-error";
+      if (tone === "purple") return "tint-purple";
+      return "tint-primary";
+    }
+
+    function applyTheme() {
+      document.documentElement.setAttribute("data-theme", currentTheme);
+      const dict = UI_I18N[currentLang];
+      els.themeIcon.textContent = currentTheme === "dark" ? "☀" : "☾";
+      els.themeLabel.textContent = currentTheme === "dark" ? dict.themeLight : dict.themeDark;
+    }
+
+    function applyStaticChrome() {
+      const dict = UI_I18N[currentLang];
+      document.documentElement.lang = currentLang === "zh" ? "zh-CN" : "en";
+      document.title = dict.pageTitle;
+      els.title.textContent = dict.title;
+      els.subtitle.textContent = dict.subtitle;
+      els.langZh.classList.toggle("active", currentLang === "zh");
+      els.langEn.classList.toggle("active", currentLang === "en");
+
+      $("tab-mcp_stdio").textContent = dict.tabs.mcp_stdio;
+      $("tab-subagent_iso").textContent = dict.tabs.subagent_iso;
+      $("tab-k3_gate").textContent = dict.tabs.k3_gate;
+      $("tab-capstone_map").textContent = dict.tabs.capstone_map;
+
+      els.btnPrev.textContent = dict.prev;
+      els.btnNext.textContent = dict.next;
+      els.btnReset.textContent = dict.reset;
+      els.kbdHint.textContent = dict.kbdHint;
+      els.speedLabel.textContent = dict.speedLabel;
+      els.optSlow.textContent = dict.speedSlow;
+      els.optMed.textContent = dict.speedMed;
+      els.optFast.textContent = dict.speedFast;
+      els.clickHint.textContent = dict.clickHint;
+      els.niClose.textContent = dict.close;
+
+      $("svg-zone-host").textContent = dict.svgZoneHost;
+      $("svg-zone-childlog").textContent = dict.svgZoneChildlog;
+      $("svg-zone-mcp").textContent = dict.svgZoneMcp;
+      $("svg-zone-gate").textContent = dict.svgZoneGate;
+      $("svg-sub-parent").textContent = dict.svgSubParent;
+
+      els.kpiTitle.textContent = dict.kpiTitle;
+      els.inspTitle.textContent = dict.inspTitle;
+      $("vtab-rpc").textContent = dict.vtabs.rpc;
+      $("vtab-iso").textContent = dict.vtabs.iso;
+      $("vtab-gate").textContent = dict.vtabs.gate;
+      els.consoleTitle.textContent = dict.consoleTitle;
+
+      applyTheme();
+      updatePlayButton();
+      renderNodeInspector();
+    }
+
+    function renderNodeInspector() {
+      if (!selectedNodeId || !NODE_INFO[selectedNodeId]) { els.nodeInspector.classList.add("hidden"); return; }
+      const info = NODE_INFO[selectedNodeId];
+      els.niTitle.textContent = t(info.title);
+      els.niDesc.textContent = t(info.desc);
+      els.nodeInspector.classList.remove("hidden");
+    }
+
+    function renderTimeline() {
+      const steps = SCENARIOS[currentMode];
+      els.timelineDots.innerHTML = "";
+      steps.forEach((s, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "timeline-dot mono";
+        btn.textContent = `${idx + 1}. ${s.turn}`;
+        if (idx === currentStep) {
+          btn.classList.add(toneToTint(s.tone));
+          btn.style.color = toneToVar(s.tone);
+          btn.style.fontWeight = "700";
+        } else if (idx < currentStep) btn.style.color = "var(--text)";
+        btn.addEventListener("click", () => { stopPlayback(); currentStep = idx; userPinnedVTab = false; render(); });
+        els.timelineDots.appendChild(btn);
+      });
+    }
+
+    function renderDiagram(step) {
+      const color = toneToVar(step.tone);
+      ALL_NODES.forEach(nodeId => {
+        const ring = document.getElementById(`ring-${nodeId}`);
+        const card = document.querySelector(`#node-${nodeId} .node-card-rect`);
+        const active = step.activeNodes.includes(nodeId);
+        ring.setAttribute("stroke", active ? color : "transparent");
+        ring.classList.toggle("node-pulse", active);
+        card.setAttribute("stroke", active ? color : "var(--border)");
+      });
+
+      const routeMap = new Map((step.routes || []).map(r => [r.edge, r]));
+      ALL_EDGES.forEach(edgeId => {
+        const path = document.getElementById(`edge-${edgeId}`);
+        if (!path) return;
+        const route = routeMap.get(edgeId);
+        if (route) {
+          const rTone = route.tone || step.tone;
+          path.setAttribute("stroke", toneToVar(rTone));
+          path.setAttribute("stroke-width", "2.6");
+          path.setAttribute("marker-end", `url(#arrow-${rTone})`);
+          path.classList.add("active-edge");
+        } else {
+          path.setAttribute("stroke", "var(--border)");
+          path.setAttribute("stroke-width", "1.6");
+          path.setAttribute("marker-end", "url(#arrow-idle)");
+          path.classList.remove("active-edge");
+        }
+      });
+
+      const st = step.status;
+      els.parentStatus.textContent = st.parent;
+      els.subagentStatus.textContent = st.subagent;
+      els.mcpClientStatus.textContent = st.mcpClient;
+      els.mcpServerStatus.textContent = st.mcpServer;
+      els.childlogStatus.textContent = st.childlog;
+      els.gateStatus.textContent = st.gate;
+      els.verdictStatus.textContent = st.verdict;
+
+      animateRoutes(step.routes || []);
+    }
+
+    function animateRoutes(routes) {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      if (!routes || routes.length === 0) { els.packetGroup.setAttribute("opacity", "0"); return; }
+      els.packetGroup.setAttribute("opacity", "1");
+      const segDuration = 1150;
+      const startTime = performance.now();
+
+      function tick(now) {
+        const elapsed = now - startTime;
+        const totalDur = segDuration * routes.length;
+        const loopT = elapsed % totalDur;
+        const idx = Math.min(routes.length - 1, Math.floor(loopT / segDuration));
+        const localT = (loopT - idx * segDuration) / segDuration;
+        const eased = localT < 0.5 ? 2 * localT * localT : 1 - Math.pow(-2 * localT + 2, 2) / 2;
+
+        const route = routes[idx];
+        const pathEl = document.getElementById(`edge-${route.edge}`);
+        if (pathEl) {
+          const pt = pathEl.getPointAtLength(pathEl.getTotalLength() * eased);
+          const color = toneToVar(route.tone || "primary");
+          els.packetDot.setAttribute("cx", pt.x); els.packetDot.setAttribute("cy", pt.y); els.packetDot.setAttribute("fill", color);
+          els.packetHalo.setAttribute("cx", pt.x); els.packetHalo.setAttribute("cy", pt.y); els.packetHalo.setAttribute("fill", color);
+
+          const label = t(route.label) || "";
+          let textPx = 0;
+          for (const ch of label) textPx += ch.charCodeAt(0) > 255 ? 12.5 : 7.4;
+          const approxWidth = Math.max(96, Math.min(255, textPx + 20));
+          const halfW = approxWidth / 2;
+          const clampedX = Math.max(halfW + 10, Math.min(758 - halfW, pt.x));
+          const offsetY = pt.y < 52 ? 28 : -18;
+
+          els.packetTag.setAttribute("transform", `translate(${clampedX}, ${pt.y + offsetY})`);
+          els.packetTagBg.setAttribute("x", -halfW);
+          els.packetTagBg.setAttribute("width", approxWidth);
+          els.packetTagBg.setAttribute("stroke", color);
+          els.packetTagText.textContent = label;
+        }
+        rafId = requestAnimationFrame(tick);
+      }
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function applyVTabVisibility() {
+      els.viewTabs.forEach(b => b.classList.toggle("active", b.dataset.vtab === currentVTab));
+      els.panelRpc.classList.toggle("hidden", currentVTab !== "rpc");
+      els.panelIso.classList.toggle("hidden", currentVTab !== "iso");
+      els.panelGate.classList.toggle("hidden", currentVTab !== "gate");
+    }
+
+    function renderRightPanels(step) {
+      const k = step.kpis;
+      els.kpiL1.textContent = k.l1; els.kpiV1.textContent = k.v1;
+      els.kpiL2.textContent = k.l2; els.kpiV2.textContent = k.v2;
+      els.kpiL3.textContent = k.l3; els.kpiV3.textContent = k.v3;
+      els.kpiBadge.textContent = k.badge;
+      els.kpiBadge.className = `badge-rect mono ${toneToTint(step.tone)}`;
+      els.kpiBadge.style.color = toneToVar(step.tone);
+
+      if (!userPinnedVTab && step.defaultVTab) currentVTab = step.defaultVTab;
+      applyVTabVisibility();
+
+      els.rpcPre.textContent = step.rpcText || "";
+      els.isoPre.textContent = step.isoText || "";
+
+      els.panelGate.innerHTML = "";
+      if (step.gateRows && step.gateRows.length > 0) {
+        step.gateRows.forEach(r => {
+          const div = document.createElement("div");
+          div.className = `gate-row ${toneToTint(r.tone)}`;
+          div.innerHTML = `<span>${escapeHtml(r.rule)}</span><strong style="color:${toneToVar(r.tone)};">${escapeHtml(r.val)}</strong>`;
+          els.panelGate.appendChild(div);
+        });
+      } else {
+        els.panelGate.textContent = "(Switch to Pillar 3 or Capstone mode to inspect K=3 Gate rules.)";
+      }
+
+      els.procPill.textContent = step.turn;
+      els.consoleOutput.innerHTML = "";
+      (step.logs || []).forEach(line => {
+        const div = document.createElement("div");
+        div.className = "console-line";
+        if (line.includes("REJECT") || line.includes("EXCEEDED")) { div.style.color = "var(--error)"; div.style.fontWeight = "700"; }
+        else if (line.includes("PROMOTE") || line.includes("✓") || line.includes("PASSED") || line.includes("95.9%") || line.includes("98.16")) { div.style.color = "var(--success)"; }
+        else if (line.includes("Monte Carlo") || line.includes("53.8%")) { div.style.color = "var(--warning)"; }
+        div.textContent = line || "\u00A0";
+        els.consoleOutput.appendChild(div);
+      });
+      els.consoleOutput.scrollTop = els.consoleOutput.scrollHeight;
+    }
+
+    function render() {
+      const steps = SCENARIOS[currentMode];
+      const step = steps[currentStep];
+
+      els.stepCounter.textContent = `Step ${currentStep + 1} / ${steps.length}`;
+      els.btnPrev.disabled = currentStep === 0;
+      els.btnNext.disabled = currentStep === steps.length - 1;
+
+      els.turnBadge.textContent = step.turn;
+      els.turnBadge.className = `badge-rect mono ${toneToTint(step.tone)}`;
+      els.turnBadge.style.color = toneToVar(step.tone);
+      els.stageTitle.textContent = t(step.title);
+
+      els.stepHeading.textContent = t(step.heading);
+      els.stepDesc.textContent = t(step.desc);
+      els.stepLines.textContent = step.lines;
+      els.stepCode.textContent = t(step.code);
+
+      if (step.callout) {
+        els.stepCallout.className = `callout ${toneToTint(step.callout.tone)}`;
+        els.stepCallout.textContent = t(step.callout.text);
+      } else {
+        els.stepCallout.className = "callout hidden";
+      }
+
+      renderTimeline();
+      renderDiagram(step);
+      renderRightPanels(step);
+    }
+
+    function updatePlayButton() {
+      const dict = UI_I18N[currentLang];
+      els.iconPlay.classList.toggle("hidden", isPlaying);
+      els.iconPause.classList.toggle("hidden", !isPlaying);
+      els.uiPlayLabel.textContent = isPlaying ? dict.pause : dict.play;
+    }
+    function stopPlayback() { isPlaying = false; if (playTimer) { clearInterval(playTimer); playTimer = null; } updatePlayButton(); }
+    function startPlayback() {
+      const steps = SCENARIOS[currentMode];
+      if (currentStep >= steps.length - 1) { currentStep = 0; userPinnedVTab = false; render(); }
+      isPlaying = true; updatePlayButton();
+      if (playTimer) clearInterval(playTimer);
+      playTimer = setInterval(() => {
+        const list = SCENARIOS[currentMode];
+        if (currentStep < list.length - 1) { currentStep += 1; userPinnedVTab = false; render(); }
+        else stopPlayback();
+      }, playIntervalMs);
+    }
+    function setLanguage(lang) {
+      if (lang !== "zh" && lang !== "en") return;
+      currentLang = lang;
+      try { localStorage.setItem("lab06_walkthrough_lang", lang); } catch (_) {}
+      applyStaticChrome(); render();
+    }
+
+    els.langZh.addEventListener("click", () => setLanguage("zh"));
+    els.langEn.addEventListener("click", () => setLanguage("en"));
+    els.btnTheme.addEventListener("click", () => {
+      currentTheme = currentTheme === "dark" ? "light" : "dark";
+      try { localStorage.setItem("lab06_walkthrough_theme", currentTheme); } catch (_) {}
+      applyTheme();
+    });
+    els.btnPlay.addEventListener("click", () => isPlaying ? stopPlayback() : startPlayback());
+    els.btnPrev.addEventListener("click", () => { stopPlayback(); if (currentStep > 0) { currentStep -= 1; userPinnedVTab = false; render(); } });
+    els.btnNext.addEventListener("click", () => { stopPlayback(); if (currentStep < SCENARIOS[currentMode].length - 1) { currentStep += 1; userPinnedVTab = false; render(); } });
+    els.btnReset.addEventListener("click", () => { stopPlayback(); currentStep = 0; userPinnedVTab = false; render(); });
+    els.speedSelect.addEventListener("change", (e) => { playIntervalMs = Number(e.target.value) || 2900; if (isPlaying) startPlayback(); });
+    els.modeBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        stopPlayback(); currentMode = btn.dataset.mode; currentStep = 0; userPinnedVTab = false;
+        els.modeBtns.forEach(b => b.classList.toggle("active", b.dataset.mode === currentMode));
+        render();
+      });
+    });
+    els.viewTabs.forEach(btn => {
+      btn.addEventListener("click", () => { currentVTab = btn.dataset.vtab; userPinnedVTab = true; applyVTabVisibility(); });
+    });
+    ALL_NODES.forEach(nodeId => {
+      const el = document.getElementById(`node-${nodeId}`);
+      if (el) el.addEventListener("click", () => { selectedNodeId = selectedNodeId === nodeId ? null : nodeId; renderNodeInspector(); });
+    });
+    els.niClose.addEventListener("click", () => { selectedNodeId = null; renderNodeInspector(); });
+    window.addEventListener("keydown", (e) => {
+      if (e.target && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+      if (e.key === "ArrowRight") { e.preventDefault(); stopPlayback(); if (currentStep < SCENARIOS[currentMode].length - 1) { currentStep += 1; userPinnedVTab = false; render(); } }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); stopPlayback(); if (currentStep > 0) { currentStep -= 1; userPinnedVTab = false; render(); } }
+      else if (e.key === " ") { e.preventDefault(); if (isPlaying) stopPlayback(); else startPlayback(); }
+    });
+
+    applyStaticChrome();
+    render();
+  </script>
+</body>
+</html>
