@@ -6,7 +6,7 @@
     <text x="28" y="34">1. Protocol &amp; Memory (L01-L04)</text>
     <text x="286" y="34">2. Microkernel Spine (L05)</text>
     <text x="520" y="34">3. Pluggable Harness (L06-L09)</text>
-    <text x="794" y="34">4. Commercial (L10-L11)</text>
+    <text x="794" y="34">4. TS Commercial (L10-L12)</text>
   </g>
 
   <!-- Tier 1 -->
@@ -93,18 +93,20 @@
   </g>
   <polygon points="790,171 782,166.5 782,175.5" fill="#94A3B8"/>
 
-  <!-- Tier 4: Commercial Stage 2B -->
-  <rect x="794" y="48" width="178" height="246" rx="9" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.4" stroke-dasharray="5 4"/>
-  <text x="883" y="84" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#1F2937">Stage 2B Bridge</text>
-  <text x="883" y="104" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#64748B">Planned next</text>
+  <!-- Tier 4: Commercial Stage 2B (TypeScript) -->
+  <rect x="794" y="48" width="178" height="246" rx="9" fill="#F8FAFC" stroke="#1D4ED8" stroke-width="1.4"/>
+  <text x="883" y="76" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111827">Stage 2B (TypeScript)</text>
+  <text x="883" y="93" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#1D4ED8">Node 22 + Zod + Vitest</text>
 
-  <rect x="806" y="124" width="154" height="68" rx="6" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1"/>
-  <text x="816" y="146" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#111827">L10  LangGraph</text>
-  <text x="816" y="164" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#526071">SQLite checkpointer</text>
-  <text x="816" y="180" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#526071">HITL interrupt/resume</text>
+  <rect x="806" y="106" width="154" height="54" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/>
+  <text x="816" y="126" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#047857">L10  LangGraph.js ✓</text>
+  <text x="816" y="144" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#374151">SQLite + cross-proc HITL</text>
 
-  <rect x="806" y="206" width="154" height="68" rx="6" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1"/>
-  <text x="816" y="228" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#111827">L11  Hybrid Arch</text>
-  <text x="816" y="246" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#526071">Outer state machine</text>
-  <text x="816" y="262" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#526071">+ inner custom kernel</text>
+  <rect x="806" y="168" width="154" height="54" rx="6" fill="#FFFFFF" stroke="#CFD9E5" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="816" y="188" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#111827">L11  Hybrid Arch</text>
+  <text x="816" y="206" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#526071">Outer graph + inner MCP</text>
+
+  <rect x="806" y="230" width="154" height="54" rx="6" fill="#FFFFFF" stroke="#B45309" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="816" y="250" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#B45309">L12  SDK Dissection</text>
+  <text x="816" y="268" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#526071">Claude vs dsh -> Phase 3</text>
 </svg>

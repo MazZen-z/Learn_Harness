@@ -1,0 +1,1551 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 10 · TypeScript LangGraph.js Durable StateGraph &amp; SQLite HITL</title>
+  <style>
+    :root,
+    [data-theme="dark"] {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-subtle: #11161d;
+      --border: #30363d;
+      --border-subtle: #21262d;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --code: #c9d1d9;
+      --primary: #58a6ff;
+      --primary-fg: #0d1117;
+      --success: #3fb950;
+      --warning: #d29922;
+      --error: #f85149;
+      --purple: #bc8cff;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    [data-theme="light"] {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-subtle: #f3f6f9;
+      --border: #d0d7de;
+      --border-subtle: #e5e9ef;
+      --text: #1f2328;
+      --text-muted: #59636e;
+      --code: #24292f;
+      --primary: #0969da;
+      --primary-fg: #ffffff;
+      --success: #1a7f37;
+      --warning: #9a6700;
+      --error: #cf222e;
+      --purple: #8250df;
+      --shadow: 0 1px 3px rgba(31, 35, 40, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; background-color: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .container { max-width: 1360px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+    .card { background-color: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+
+    .tint-primary { background-color: color-mix(in srgb, var(--primary) 12%, transparent); border-color: color-mix(in srgb, var(--primary) 45%, transparent); color: var(--primary); }
+    .tint-success { background-color: color-mix(in srgb, var(--success) 13%, transparent); border-color: color-mix(in srgb, var(--success) 45%, transparent); color: var(--success); }
+    .tint-warning { background-color: color-mix(in srgb, var(--warning) 14%, transparent); border-color: color-mix(in srgb, var(--warning) 48%, transparent); color: var(--warning); }
+    .tint-error   { background-color: color-mix(in srgb, var(--error) 14%, transparent);   border-color: color-mix(in srgb, var(--error) 50%, transparent);   color: var(--error); }
+    .tint-purple  { background-color: color-mix(in srgb, var(--purple) 14%, transparent);  border-color: color-mix(in srgb, var(--purple) 48%, transparent);  color: var(--purple); }
+    .tint-muted   { background-color: var(--surface-subtle); border-color: var(--border-subtle); color: var(--text-muted); }
+
+    .header-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    h2, h3 { margin: 0; font-size: 14px; font-weight: 600; }
+    .subtitle { margin: 6px 0 0; font-size: 12.5px; color: var(--text-muted); }
+
+    .badge { display: inline-flex; align-items: center; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); background-color: var(--surface-subtle); }
+    .badge-rect { display: inline-flex; align-items: center; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border-subtle); }
+
+    .util-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .lang-switch { display: inline-flex; align-items: center; background-color: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px; }
+    .lang-btn { border: none; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; }
+    .lang-btn.active { background-color: var(--primary); color: var(--primary-fg); }
+    .lang-btn:not(.active):hover { color: var(--text); }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text); cursor: pointer; transition: all 0.15s ease; white-space: nowrap; }
+    .btn:hover:not(:disabled) { border-color: var(--primary); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn-primary { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+    .btn-primary:hover:not(:disabled) { opacity: 0.92; }
+    .btn-muted { color: var(--text-muted); }
+    .btn-muted:hover:not(:disabled) { color: var(--text); }
+
+    .mode-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    .mode-pill { font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text-muted); cursor: pointer; transition: all 0.15s ease; }
+    .mode-pill:hover { color: var(--text); border-color: var(--primary); }
+    .mode-pill.active { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+
+    .playback-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    .playback-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    select.speed-select { font-size: 12px; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text); cursor: pointer; }
+    .kbd-hint { font-size: 12px; color: var(--text-muted); }
+
+    .timeline-strip { display: flex; align-items: center; gap: 6px; overflow-x: auto; margin-top: 12px; padding-bottom: 2px; }
+    .timeline-dot { flex-shrink: 0; font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); color: var(--text-muted); cursor: pointer; transition: all 0.15s ease; }
+    .timeline-dot:hover { border-color: var(--primary); color: var(--text); }
+
+    .main-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; align-items: start; }
+    .col-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    @media (max-width: 1060px) { .main-grid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 640px) { .container { padding: 10px; gap: 12px; } .card { padding: 12px; } .kbd-hint { display: none; } }
+
+    .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+
+    .svg-wrap { width: 100%; overflow-x: auto; border-radius: 10px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); }
+    svg#arch-svg { width: 100%; min-width: 580px; height: auto; display: block; user-select: none; }
+
+    @keyframes pulseRing { 0%, 100% { opacity: 0.92; transform: scale(1); } 50% { opacity: 0.30; transform: scale(1.016); } }
+    @keyframes dashFlow { to { stroke-dashoffset: -28; } }
+    @keyframes fadeSlideIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+    .active-edge { stroke-dasharray: 7 7; animation: dashFlow 0.8s linear infinite; }
+    .node-box { cursor: pointer; }
+    .node-box:hover .node-card-rect { stroke: var(--primary); }
+    .node-pulse { transform-box: fill-box; transform-origin: center; animation: pulseRing 1.6s ease-in-out infinite; }
+    .anim-in { animation: fadeSlideIn 0.24s ease-out both; }
+
+    .inspector-box { margin-top: 10px; padding: 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); font-size: 12.5px; }
+    .inspector-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+    .inspector-desc { margin: 0; color: var(--text-muted); line-height: 1.55; }
+
+    .narration-desc { margin: 6px 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.6; }
+    .callout { margin-top: 12px; padding: 10px 12px; border-radius: 8px; border: 1px solid transparent; font-size: 12.5px; line-height: 1.55; color: var(--text); }
+    .code-box { margin-top: 12px; padding: 12px; border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); overflow-x: auto; }
+    .code-box pre { margin: 0; font-size: 12px; line-height: 1.6; color: var(--code); white-space: pre; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .kpi-tile { border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); padding: 8px 10px; font-size: 11.5px; }
+    .kpi-val { font-size: 14.5px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+    .view-tabs {
+      display: inline-flex; flex-wrap: wrap; gap: 4px; background-color: var(--surface-subtle);
+      border: 1px solid var(--border); border-radius: 8px; padding: 3px; margin-bottom: 10px;
+    }
+    .view-tab {
+      border: none; background: transparent; color: var(--text-muted); font-size: 11.5px;
+      font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;
+    }
+    .view-tab.active { background-color: var(--primary); color: var(--primary-fg); }
+
+    .view-panel {
+      border-radius: 8px; border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle); padding: 10px; max-height: 270px; overflow-y: auto; font-size: 12px;
+    }
+    .view-panel pre { margin: 0; white-space: pre-wrap; word-break: break-word; line-height: 1.55; color: var(--code); font-size: 11.5px; }
+
+    .cp-card, .exec-row {
+      display: flex; flex-direction: column; gap: 4px;
+      padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-subtle);
+      background-color: var(--surface); margin-bottom: 8px;
+    }
+    .cp-card:last-child, .exec-row:last-child { margin-bottom: 0; }
+    .row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .row-meta { font-size: 11px; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .console-box { border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); padding: 12px; font-size: 12px; line-height: 1.6; max-height: 175px; overflow-y: auto; color: var(--code); }
+    .console-line { white-space: pre-wrap; word-break: break-all; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header -->
+    <header class="card">
+      <div class="header-top">
+        <div style="min-width: 0; flex: 1;">
+          <div class="title-row">
+            <h1 id="ui-title">Lab 10 · TypeScript LangGraph.js 持久化状态机与跨进程 HITL</h1>
+            <span class="badge mono">labs/lab10_ts_langgraph/ (TypeScript)</span>
+          </div>
+          <p id="ui-subtitle" class="subtitle"></p>
+        </div>
+
+        <div class="util-controls">
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button id="lang-zh" class="lang-btn active" data-lang="zh">中文</button>
+            <button id="lang-en" class="lang-btn" data-lang="en">EN</button>
+          </div>
+          <button id="btn-theme" class="btn btn-muted" title="Toggle Dark/Light Theme">
+            <span id="theme-icon">☀</span>
+            <span id="ui-theme-label">浅色</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 Modes -->
+      <div class="mode-bar" role="tablist" aria-label="Walkthrough Modes">
+        <button class="mode-pill active" data-mode="hitl_cross_proc" id="tab-hitl_cross_proc"></button>
+        <button class="mode-pill" data-mode="fast_track" id="tab-fast_track"></button>
+        <button class="mode-pill" data-mode="zod_reject" id="tab-zod_reject"></button>
+        <button class="mode-pill" data-mode="time_travel_fork" id="tab-time_travel_fork"></button>
+      </div>
+
+      <!-- Playback Bar -->
+      <div class="playback-bar">
+        <div class="playback-group">
+          <button id="btn-play" class="btn btn-primary">
+            <svg id="icon-play" width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.8v10.4L13 8 4 2.8z"/></svg>
+            <svg id="icon-pause" width="13" height="13" viewBox="0 0 16 16" fill="currentColor" class="hidden"><path d="M3.5 2.5h3v11h-3v-11zm6 0h3v11h-3v-11z"/></svg>
+            <span id="ui-play-label">自动播放</span>
+          </button>
+          <button id="btn-prev" class="btn"></button>
+          <button id="btn-next" class="btn"></button>
+          <button id="btn-reset" class="btn btn-muted"></button>
+        </div>
+
+        <div class="playback-group">
+          <span id="ui-kbd-hint" class="kbd-hint"></span>
+          <label class="kbd-hint" for="speed-select" id="ui-speed-label"></label>
+          <select id="speed-select" class="speed-select mono">
+            <option value="4400" id="opt-slow"></option>
+            <option value="2900" id="opt-med" selected></option>
+            <option value="1700" id="opt-fast"></option>
+          </select>
+          <span id="step-counter" class="badge-rect mono tint-muted">Step 1 / 4</span>
+        </div>
+      </div>
+
+      <div id="timeline-dots" class="timeline-strip"></div>
+    </header>
+
+    <!-- Main Grid -->
+    <div class="main-grid">
+
+      <!-- Left Column: Zero-Crossing SVG Architecture + Narration & Code -->
+      <div class="col-stack">
+        <section class="card">
+          <div class="section-head">
+            <div class="title-row">
+              <span id="turn-badge" class="badge-rect mono tint-primary">STEP</span>
+              <h2 id="stage-title"></h2>
+            </div>
+            <span id="ui-click-hint" style="font-size: 12px; color: var(--text-muted);"></span>
+          </div>
+
+          <div class="svg-wrap">
+            <svg id="arch-svg" viewBox="0 0 768 380" role="img" aria-label="Lab 10 TypeScript LangGraph Durable StateGraph and SQLite HITL">
+              <defs>
+                <marker id="arrow-idle" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--text-muted)" opacity="0.45"></path>
+                </marker>
+                <marker id="arrow-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--primary)"></path>
+                </marker>
+                <marker id="arrow-success" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--success)"></path>
+                </marker>
+                <marker id="arrow-warning" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--warning)"></path>
+                </marker>
+                <marker id="arrow-error" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--error)"></path>
+                </marker>
+                <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--purple)"></path>
+                </marker>
+              </defs>
+
+              <!-- 2 Clean Horizontal Zones -->
+              <rect x="12" y="10" width="744" height="218" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-graph" x="24" y="28" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="12" y="242" width="744" height="126" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-disk" x="24" y="260" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <!-- 10 Zero-Crossing Edges -->
+              <g id="edges-layer" fill="none" stroke-width="2" stroke-linecap="round">
+                <path id="edge-analyze_to_checks" d="M 176 95 L 204 95" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-checks_to_deploy"  d="M 360 76 L 588 76" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-checks_to_gate"    d="M 283 134 C 283 171, 330 171, 390 171" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-gate_to_deploy"    d="M 556 156 C 574 156, 570 94, 588 94" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-gate_to_rollback"  d="M 556 178 L 588 178" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-checks_to_sqlite"  d="M 244 134 C 244 234, 386 234, 386 272" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-gate_to_sqlite"    d="M 454 210 L 454 272" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-sqlite_to_gate"    d="M 494 274 L 494 212" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-proc_to_sqlite"    d="M 266 302 L 342 302" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-sqlite_to_proc"    d="M 344 328 L 268 328" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+              </g>
+
+              <!-- Node 1: analyze_patch -->
+              <g id="node-analyze" class="node-box" data-node="analyze">
+                <rect id="ring-analyze" x="22" y="52" width="158" height="86" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="26" y="56" width="150" height="78" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="36" y="79" font-size="12.5" font-weight="700" fill="var(--text)">analyze_patch</text>
+                <text x="36" y="97" font-size="10.5" class="mono" fill="var(--code)">LLM / Deterministic</text>
+                <text id="analyze-status" x="36" y="119" font-size="11" class="mono" fill="var(--text-muted)">runs=0</text>
+              </g>
+
+              <!-- Node 2: run_static_checks -->
+              <g id="node-checks" class="node-box" data-node="checks">
+                <rect id="ring-checks" x="202" y="52" width="162" height="86" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="206" y="56" width="154" height="78" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="216" y="79" font-size="12.5" font-weight="700" fill="var(--text)">run_static_checks</text>
+                <text x="216" y="97" font-size="10.5" class="mono" fill="var(--code)">riskScore Router</text>
+                <text id="checks-status" x="216" y="119" font-size="11" class="mono" fill="var(--text-muted)">score=0</text>
+              </g>
+
+              <!-- Node 3: human_approval_gate -->
+              <g id="node-gate" class="node-box" data-node="gate">
+                <rect id="ring-gate" x="388" y="128" width="172" height="86" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="392" y="132" width="164" height="78" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="402" y="155" font-size="12.5" font-weight="700" fill="var(--text)">human_approval</text>
+                <text x="402" y="173" font-size="10.5" class="mono" fill="var(--code)">interrupt() + Zod</text>
+                <text id="gate-status" x="402" y="195" font-size="11" class="mono" fill="var(--text-muted)">Standby</text>
+              </g>
+
+              <!-- Node 4: deploy_patch -->
+              <g id="node-deploy" class="node-box" data-node="deploy">
+                <rect id="ring-deploy" x="586" y="36" width="158" height="80" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="590" y="40" width="150" height="72" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="600" y="62" font-size="12.5" font-weight="700" fill="var(--text)">deploy_patch</text>
+                <text x="600" y="80" font-size="10.5" class="mono" fill="var(--code)">Terminal -> END</text>
+                <text id="deploy-status" x="600" y="100" font-size="11" class="mono" fill="var(--text-muted)">Standby</text>
+              </g>
+
+              <!-- Node 5: rollback_rejected -->
+              <g id="node-rollback" class="node-box" data-node="rollback">
+                <rect id="ring-rollback" x="586" y="132" width="158" height="80" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="590" y="136" width="150" height="72" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="600" y="158" font-size="12.5" font-weight="700" fill="var(--text)">rollback_rejected</text>
+                <text x="600" y="176" font-size="10.5" class="mono" fill="var(--code)">Abort -> END</text>
+                <text id="rollback-status" x="600" y="196" font-size="11" class="mono" fill="var(--text-muted)">Standby</text>
+              </g>
+
+              <!-- Node 6: Process A / Process B Runtime -->
+              <g id="node-proc" class="node-box" data-node="proc">
+                <rect id="ring-proc" x="22" y="270" width="248" height="86" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="26" y="274" width="240" height="78" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text id="proc-title" x="38" y="297" font-size="12.5" font-weight="700" fill="var(--text)">Process A (Node 22)</text>
+                <text x="38" y="315" font-size="10.5" class="mono" fill="var(--code)">Command({ resume }) / updateState</text>
+                <text id="proc-status" x="38" y="337" font-size="11" class="mono" fill="var(--text-muted)">Active</text>
+              </g>
+
+              <!-- Node 7: NodeSqliteSaver (WAL) -->
+              <g id="node-sqlite" class="node-box" data-node="sqlite">
+                <rect id="ring-sqlite" x="340" y="270" width="404" height="86" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="344" y="274" width="396" height="78" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="356" y="297" font-size="12.5" font-weight="700" fill="var(--text)">NodeSqliteSaver (node:sqlite WAL)</text>
+                <text x="356" y="315" font-size="10.5" class="mono" fill="var(--code)">checkpoints + checkpoint_writes (WRITES_IDX_MAP)</text>
+                <text id="sqlite-status" x="356" y="337" font-size="11" class="mono" fill="var(--text-muted)">0 checkpoints persisted</text>
+              </g>
+
+              <!-- Animated Packet -->
+              <g id="packet-group" opacity="0">
+                <circle id="packet-halo" cx="0" cy="0" r="11" fill="var(--primary)" opacity="0.22"/>
+                <circle id="packet-dot" cx="0" cy="0" r="5.5" fill="var(--primary)"/>
+                <g id="packet-tag">
+                  <rect id="packet-tag-bg" x="-72" y="-14" width="144" height="22" rx="6" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.2"/>
+                  <text id="packet-tag-text" x="0" y="1" text-anchor="middle" font-size="11" class="mono" font-weight="600" fill="var(--text)">cp</text>
+                </g>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Module Inspector Drawer -->
+          <div id="node-inspector" class="inspector-box hidden anim-in">
+            <div class="inspector-head">
+              <strong id="ni-title"></strong>
+              <button id="ni-close" class="btn btn-muted" style="padding: 2px 8px;"></button>
+            </div>
+            <p id="ni-desc" class="inspector-desc"></p>
+          </div>
+        </section>
+
+        <!-- Narration & Source Code -->
+        <section class="card">
+          <div class="section-head" style="align-items: flex-start; margin-bottom: 0;">
+            <div style="min-width: 0; flex: 1;">
+              <h3 id="step-heading"></h3>
+              <p id="step-desc" class="narration-desc"></p>
+            </div>
+            <span id="step-lines" class="badge-rect mono tint-muted" style="flex-shrink: 0;"></span>
+          </div>
+
+          <div id="step-callout" class="callout hidden"></div>
+
+          <div class="code-box">
+            <pre id="step-code" class="mono"></pre>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: KPIs + 3-Tab Inspector + Console -->
+      <div class="col-stack">
+
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-kpi-title"></h2>
+            <span id="kpi-badge" class="badge-rect mono tint-primary">LIVE</span>
+          </div>
+          <div class="kpi-grid mono">
+            <div class="kpi-tile"><div id="kpi-l1" style="color:var(--text-muted);">Metric 1</div><div id="kpi-v1" class="kpi-val">—</div></div>
+            <div class="kpi-tile"><div id="kpi-l2" style="color:var(--text-muted);">Metric 2</div><div id="kpi-v2" class="kpi-val">—</div></div>
+            <div class="kpi-tile"><div id="kpi-l3" style="color:var(--text-muted);">Metric 3</div><div id="kpi-v3" class="kpi-val">—</div></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="section-head" style="margin-bottom: 8px;">
+            <h2 id="ui-insp-title"></h2>
+          </div>
+
+          <div class="view-tabs" role="tablist">
+            <button class="view-tab active" data-vtab="cp" id="vtab-cp"></button>
+            <button class="view-tab" data-vtab="exec" id="vtab-exec"></button>
+            <button class="view-tab" data-vtab="payload" id="vtab-payload"></button>
+          </div>
+
+          <div id="panel-cp" class="view-panel"></div>
+          <div id="panel-exec" class="view-panel hidden"></div>
+          <div id="panel-payload" class="view-panel hidden"><pre id="payload-pre" class="mono"></pre></div>
+        </section>
+
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-console-title"></h2>
+            <span class="badge mono">demo_runner.ts</span>
+          </div>
+          <div id="console-box" class="console-box mono"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const I18N = {
+        zh: {
+          title: "Lab 10 · TypeScript LangGraph.js 持久化状态机与跨进程 HITL",
+          subtitle: "Stage 2B 第一章（TypeScript）：零原生编译坑的 Node 22 node:sqlite Checkpointer + 跨进程 interrupt()/Command({ resume }) 零重算续跑 + Zod 契约校验 + Time-Travel 分叉",
+          themeLight: "浅色",
+          themeDark: "深色",
+          play: "自动播放",
+          pause: "暂停播放",
+          prev: "← 上一步",
+          next: "下一步 →",
+          reset: "重置",
+          kbdHint: "快捷键：← / → 单步 · Space 播放",
+          speedLabel: "速度",
+          slow: "慢速",
+          med: "中速",
+          fast: "快速",
+          clickHint: "点击架构图任意节点查看源码职责",
+          close: "关闭",
+          kpiTitle: "持久化状态机遥测",
+          inspTitle: "SQLite Checkpoint 链 · 节点执行计数 · 审批载荷与审计",
+          consoleTitle: "TypeScript 运行控制台",
+          vtabCp: "SQLite 快照链",
+          vtabExec: "节点执行次数",
+          vtabPayload: "载荷与审计日志",
+          zoneGraph: "商业级 LangGraph.js StateGraph（TypeScript + Zod 强类型）",
+          zoneDisk: "跨进程持久化边界（Node 22 内置 node:sqlite WAL）",
+          modes: {
+            hitl_cross_proc: "1. 跨进程 HITL 零重算续跑",
+            fast_track: "2. 低风险自动 Fast-Track",
+            zod_reject: "3. Zod 守卫与审批驳回",
+            time_travel_fork: "4. Time-Travel 分叉与 WRITES_IDX_MAP"
+          }
+        },
+        en: {
+          title: "Lab 10 · TypeScript LangGraph.js Durable StateGraph & SQLite HITL",
+          subtitle: "Stage 2B Lab 1 (TypeScript): Zero-addon Node 22 node:sqlite Checkpointer + cross-process interrupt()/Command({ resume }) with 0 recompute + Zod contract + Time-Travel forking",
+          themeLight: "Light",
+          themeDark: "Dark",
+          play: "Auto Play",
+          pause: "Pause",
+          prev: "← Prev",
+          next: "Next →",
+          reset: "Reset",
+          kbdHint: "Keys: ← / → Step · Space Play",
+          speedLabel: "Speed",
+          slow: "Slow",
+          med: "Med",
+          fast: "Fast",
+          clickHint: "Click any node to inspect its TypeScript source role",
+          close: "Close",
+          kpiTitle: "Durable StateGraph Telemetry",
+          inspTitle: "SQLite Checkpoints · Node Execution Counts · Payload & Audit",
+          consoleTitle: "TypeScript Execution Console",
+          vtabCp: "SQLite Checkpoints",
+          vtabExec: "Node Exec Counts",
+          vtabPayload: "Payload & Audit",
+          zoneGraph: "Commercial LangGraph.js StateGraph (Strict TypeScript + Zod)",
+          zoneDisk: "Cross-Process Persistence Boundary (Node 22 node:sqlite WAL)",
+          modes: {
+            hitl_cross_proc: "1. Cross-Process SQLite HITL",
+            fast_track: "2. Low-Risk Fast-Track",
+            zod_reject: "3. Zod Guard & Rejection",
+            time_travel_fork: "4. Time-Travel Fork & WRITES_IDX_MAP"
+          }
+        }
+      };
+
+      const NODE_INFO = {
+        analyze: {
+          zh: { title: "analyze_patch (release_graph.ts:L146-L159)", desc: "昂贵前置分析节点（支持离线确定性模式或 --live DeepSeek API）。通过 nodeExecutions 计数器数学证明：跨进程 resume 后绝不重复调用该节点！" },
+          en: { title: "analyze_patch (release_graph.ts:L146-L159)", desc: "Expensive upfront analysis node (deterministic offline or live DeepSeek API). Tracked by nodeExecutions to prove cross-process resume never re-executes it." }
+        },
+        checks: {
+          zh: { title: "run_static_checks & Risk Router (release_graph.ts:L161-L175)", desc: "确定性扫描敏感规则（auth/token/DELETE FROM/billing/production）并计算 riskScore：< 50 走 Fast-Track 直通 deploy_patch；>= 50 强制进入人工审批门禁。" },
+          en: { title: "run_static_checks & Risk Router (release_graph.ts:L161-L175)", desc: "Deterministic static risk scorer (< 50 fast-tracks straight to deploy_patch; >= 50 routes into human_approval_gate)." }
+        },
+        gate: {
+          zh: { title: "human_approval_gate (release_graph.ts:L177-L214)", desc: "调用 LangGraph 原生 interrupt(payload) 冻结状态机并落盘；恢复后先经 Zod ApprovalDecisionSchema.parse() 校验，再返回 Command({ goto, update }) 动态跳转。" },
+          en: { title: "human_approval_gate (release_graph.ts:L177-L214)", desc: "Calls LangGraph interrupt(payload) to freeze execution to disk; validates resumed input with Zod discriminated union ApprovalDecisionSchema before routing via Command({ goto })." }
+        },
+        deploy: {
+          zh: { title: "deploy_patch (release_graph.ts:L216-L225)", desc: "终端发布节点：记录是 fast_track 还是 approved_by:<reviewer>，写入不可变 auditTrail 并正常结束状态机。" },
+          en: { title: "deploy_patch (release_graph.ts:L216-L225)", desc: "Terminal deployment node recording either fast_track or approved_by:<reviewer> into the append-only auditTrail." }
+        },
+        rollback: {
+          zh: { title: "rollback_rejected (release_graph.ts:L227-L239)", desc: "审批驳回终结节点：安全中止发布并留痕驳回理由；同时历史 Checkpoint 仍完整保留在 SQLite 中支持后续 Time-Travel 分叉。" },
+          en: { title: "rollback_rejected (release_graph.ts:L227-L239)", desc: "Safe abort terminal node recording rejection reason while keeping prior SQLite checkpoints intact for future Time-Travel forking." }
+        },
+        proc: {
+          zh: { title: "Process A / Process B 边界 (demo_runner.ts:L74-L120)", desc: "演示真实跨进程边界：Process A 触发 interrupt() 后直接 saverA.close() 关闭句柄退出；Process B 实例化全新的 NodeSqliteSaver 与图实例从磁盘精准续跑。" },
+          en: { title: "Process A / Process B Boundary (demo_runner.ts:L74-L120)", desc: "Demonstrates true cross-process persistence: Process A closes SQLite and exits on interrupt(); Process B opens a fresh saver + compiled graph and resumes seamlessly." }
+        },
+        sqlite: {
+          zh: { title: "NodeSqliteSaver (sqlite_checkpointer.ts:L55-L337)", desc: "基于 Node 22 内置 node:sqlite（WAL 模式，零 C++ 编译坑）实现 BaseCheckpointSaver。关键不变量：putWrites 使用 WRITES_IDX_MAP 区分负索引控制通道与正索引不可变通道，读取按 compareWritesSortKeys 排序！" },
+          en: { title: "NodeSqliteSaver (sqlite_checkpointer.ts:L55-L337)", desc: "Full BaseCheckpointSaver on Node 22 built-in node:sqlite (WAL mode, zero native addon builds). Uses WRITES_IDX_MAP negative control indices + compareWritesSortKeys deterministic ordering." }
+        }
+      };
+
+      const COLOR_VAR = {
+        primary: "var(--primary)",
+        success: "var(--success)",
+        warning: "var(--warning)",
+        error: "var(--error)",
+        purple: "var(--purple)",
+        muted: "var(--border)"
+      };
+
+      const SCENARIOS = {
+        hitl_cross_proc: {
+          focusTab: "cp",
+          steps: [
+            {
+              turn: "PROC A · 1",
+              color: "primary",
+              edge: "edge-analyze_to_checks",
+              packet: "TICKET-409 (auth)",
+              activeNodes: ["analyze", "checks", "proc"],
+              procTitle: "Process A (Node 22)",
+              statuses: {
+                analyze: "runs=1 ✓",
+                checks: "score=80 (HIGH!)",
+                gate: "Queued Next",
+                deploy: "Standby",
+                rollback: "Standby",
+                proc: "Invoking graphA...",
+                sqlite: "2 checkpoints saved"
+              },
+              kpis: [
+                { l: { zh: "当前进程", en: "Active Process" }, v: "Process A", c: "primary" },
+                { l: { zh: "风险评分", en: "Risk Score" }, v: "80 / 100 (HIGH)", c: "warning" },
+                { l: { zh: "SQLite 快照", en: "Checkpoints" }, v: "2 saved", c: "primary" }
+              ],
+              title: { zh: "Process A 启动：analyze_patch + 静态风险评分命中 80 分高危", en: "Process A Starts: analyze_patch + Static Risk Score Hits 80 (High Risk)" },
+              desc: {
+                zh: "Process A 在 thread_id='ticket-409' 上执行高危补丁（触及 auth token 与 production 配置）。每个超步结束时，LangGraph 自动将通道快照写入 NodeSqliteSaver 的 checkpoints 表。",
+                en: "Process A runs a high-risk auth patch on thread='ticket-409'. After each superstep, LangGraph persists channel snapshots into NodeSqliteSaver's SQLite checkpoints table."
+              },
+              callout: {
+                tone: "primary",
+                zh: "TypeScript 编译期护栏：StateGraph 由 Annotation.Root 推导出强类型 ReleaseState，任何拼错字段名都会在 tsc --noEmit 阶段直接报错。",
+                en: "Compile-time safety: Annotation.Root infers strict ReleaseState types so typos fail at tsc --noEmit before runtime."
+              },
+              lines: "release_graph.ts:L146-L175",
+              code: `const paused = await graphA.invoke({
+  ticketId: "TICKET-409",
+  targetFile: "src/auth/token_validator.ts",
+  proposedPatch: "+ export const ALLOW_LEGACY_TOKEN = false;\\n+ // rotated production auth key",
+}, { configurable: { thread_id: "ticket-409" } });`,
+              checkpoints: [
+                { id: "cp_01 (input)", step: -1, next: "analyze_patch", tag: "SAVED" },
+                { id: "cp_02 (loop)", step: 0, next: "run_static_checks", tag: "SAVED" },
+                { id: "cp_03 (loop)", step: 1, next: "human_approval_gate", tag: "SAVED" }
+              ],
+              execs: [
+                { node: "analyze_patch", count: 1, note: "Executed in Process A" },
+                { node: "run_static_checks", count: 1, note: "score=80 -> human_approval_gate" },
+                { node: "human_approval_gate", count: 0, note: "Pending..." },
+                { node: "deploy_patch", count: 0, note: "Not reached" }
+              ],
+              payload: `riskReasons: ["touches_auth_or_credentials", "production_config_change"]
+riskScore: 80 >= 50 -> routing to human_approval_gate`,
+              logs: [
+                "[Process A] analyze_patch ran (count=1)",
+                "[Process A] run_static_checks score=80 -> HIGH_RISK -> HITL_REQUIRED"
+              ]
+            },
+            {
+              turn: "PROC A · 2",
+              color: "warning",
+              edge: "edge-gate_to_sqlite",
+              packet: "interrupt() -> SQLite WAL",
+              activeNodes: ["gate", "sqlite", "proc"],
+              procTitle: "Process A -> EXITED!",
+              statuses: {
+                analyze: "runs=1 (Frozen)",
+                checks: "score=80 (Frozen)",
+                gate: "INTERRUPTED ⏸",
+                deploy: "Standby",
+                rollback: "Standby",
+                proc: "saverA.close() EXITED",
+                sqlite: "4 checkpoints · WAL ✓"
+              },
+              kpis: [
+                { l: { zh: "状态机状态", en: "Graph Status" }, v: "INTERRUPTED ⏸", c: "warning" },
+                { l: { zh: "Process A", en: "Process A" }, v: "CLOSED / EXIT", c: "error" },
+                { l: { zh: "SQLite 快照", en: "Checkpoints" }, v: "4 on disk ✓", c: "success" }
+              ],
+              title: { zh: "命中 interrupt() 冻结挂起：落盘 SQLite 后 Process A 彻底退出！", en: "interrupt() Freezes State to SQLite & Process A Exits Completely!" },
+              desc: {
+                zh: "进入 human_approval_gate 后调用 interrupt(payload)：LangGraph 将 __interrupt__ 写入 checkpoint_writes（负索引 -4），立刻返回挂起结果。此时调用 saverA.close() 模拟进程彻底关闭，内存全部销毁！",
+                en: "human_approval_gate calls interrupt(payload), persisting __interrupt__ into checkpoint_writes and returning immediately. Process A closes the SQLite handle and exits — zero RAM state left!"
+              },
+              callout: {
+                tone: "warning",
+                zh: "对比内存型 Agent 循环：人工审批可能耗时几小时甚至隔天，绝不能靠挂起一个进程死等 readline；SQLite Checkpointer 让等待成本降为 0 字节内存。",
+                en: "Production HITL reality: human approvals take hours or days — durable checkpoints freeze the workflow to disk at zero RAM cost."
+              },
+              lines: "release_graph.ts:L190 · demo_runner.ts:L89-L95",
+              code: `const rawDecision = interrupt<HitlInterruptPayload, unknown>(payload);
+// -> Process A receives isInterrupted(paused) === true
+// -> saverA.close();  // Process A terminates cleanly!`,
+              checkpoints: [
+                { id: "cp_03 (loop)", step: 1, next: "human_approval_gate", tag: "INTERRUPTED" },
+                { id: "writes[-4]", step: 1, next: "__interrupt__", tag: "PERSISTED" }
+              ],
+              execs: [
+                { node: "analyze_patch", count: 1, note: "Persisted in SQLite" },
+                { node: "run_static_checks", count: 1, note: "Persisted in SQLite" },
+                { node: "human_approval_gate", count: 0, note: "Suspended at interrupt()" },
+                { node: "deploy_patch", count: 0, note: "Waiting for approval" }
+              ],
+              payload: `isInterrupted(paused) === true
+__interrupt__[0].value:
+{
+  "kind": "high_risk_approval",
+  "ticketId": "TICKET-409",
+  "targetFile": "src/auth/token_validator.ts",
+  "riskScore": 80,
+  "prompt": "Approve deployment of TICKET-409 (risk=80)?"
+}`,
+              logs: [
+                "[Process A] hit interrupt() -> persisted 4 checkpoints to SQLite WAL",
+                "[Process A] saverA.close() -> process exited cleanly!"
+              ]
+            },
+            {
+              turn: "PROC B · 3",
+              color: "purple",
+              edge: "edge-proc_to_sqlite",
+              packet: "Process B -> Command({resume})",
+              activeNodes: ["proc", "sqlite", "gate"],
+              procTitle: "Process B (Brand New!)",
+              statuses: {
+                analyze: "runs=1 (SKIPPED ✓)",
+                checks: "runs=1 (SKIPPED ✓)",
+                gate: "Resumed · Zod OK ✓",
+                deploy: "Next (Command.goto)",
+                rollback: "Standby",
+                proc: "Command({resume})",
+                sqlite: "Loaded cp_03 from disk"
+              },
+              kpis: [
+                { l: { zh: "当前进程", en: "Active Process" }, v: "Process B (New)", c: "purple" },
+                { l: { zh: "前置重算次数", en: "Recomputed Nodes" }, v: "0 ✓", c: "success" },
+                { l: { zh: "Zod 校验", en: "Zod Validation" }, v: "PASSED ✓", c: "success" }
+              ],
+              title: { zh: "Process B 跨进程重启：从磁盘恢复并提交 Command({ resume })", en: "Process B Boots Fresh: Reopens SQLite & Resumes via Command({ resume })" },
+              desc: {
+                zh: "数小时后全新的 Process B 重新打开同一个 .sqlite 文件，getState() 精准恢复 next=['human_approval_gate']。提交 tech-lead 的审批决议后，先通过 Zod 判别联合校验，再通过 Command({ goto: 'deploy_patch' }) 动态跳转！",
+                en: "A brand-new Process B opens the same .sqlite file, reads next=['human_approval_gate'], validates tech-lead's decision with Zod, and routes via Command({ goto: 'deploy_patch' })."
+              },
+              callout: {
+                tone: "purple",
+                zh: "零重复计算：Process B 完全跳过 analyze_patch（不重新调昂贵 LLM！）和 run_static_checks，直接从 human_approval_gate 续跑！",
+                en: "Zero wasted tokens or compute: Process B completely skips analyze_patch and run_static_checks, resuming directly inside human_approval_gate!"
+              },
+              lines: "release_graph.ts:L191-L204 · demo_runner.ts:L100-L111",
+              code: `const saverB = new NodeSqliteSaver(dbPath);   // Fresh process & DB handle!
+const graphB = buildReleaseApprovalGraph({ checkpointer: saverB });
+const finalState = await graphB.invoke(
+  new Command({ resume: { approved: true, reviewer: "tech-lead", comment: "Canary verified" } }),
+  { configurable: { thread_id: "ticket-409" } },
+);`,
+              checkpoints: [
+                { id: "cp_03 (reloaded)", step: 1, next: "human_approval_gate", tag: "RESUMED" },
+                { id: "cp_04 (loop)", step: 2, next: "deploy_patch", tag: "SAVED" }
+              ],
+              execs: [
+                { node: "analyze_patch", count: 1, note: "NOT re-run in Process B ✓" },
+                { node: "run_static_checks", count: 1, note: "NOT re-run in Process B ✓" },
+                { node: "human_approval_gate", count: 1, note: "Zod OK -> goto deploy_patch" },
+                { node: "deploy_patch", count: 0, note: "Running next..." }
+              ],
+              payload: `Zod ApprovalDecisionSchema.parse(rawDecision):
+{
+  "approved": true,
+  "reviewer": "tech-lead",
+  "comment": "Canary verified; proceed to production"
+}
+-> Command({ goto: "deploy_patch" })`,
+              logs: [
+                "[Process B] opened checkpoints.sqlite -> next=['human_approval_gate']",
+                "[Process B] Zod validated approval -> Command({ goto: 'deploy_patch' })"
+              ]
+            },
+            {
+              turn: "PROC B · 4",
+              color: "success",
+              edge: "edge-gate_to_deploy",
+              packet: "DEPLOYED · 0 Recompute ✓",
+              activeNodes: ["gate", "deploy", "sqlite"],
+              procTitle: "Process B (Done ✓)",
+              statuses: {
+                analyze: "runs = 1 ✓",
+                checks: "runs = 1 ✓",
+                gate: "runs = 1 ✓",
+                deploy: "DEPLOYED ✓",
+                rollback: "Not Executed",
+                proc: "Complete ✓",
+                sqlite: "Final state persisted"
+              },
+              kpis: [
+                { l: { zh: "最终状态", en: "Final Status" }, v: "DEPLOYED ✓", c: "success" },
+                { l: { zh: "各节点执行次数", en: "Node Counts" }, v: "{1, 1, 1, 1} ✓", c: "success" },
+                { l: { zh: "跨进程审计链", en: "Audit Trail" }, v: "4 entries ✓", c: "success" }
+              ],
+              title: { zh: "发布闭环：严格 {1, 1, 1, 1} 执行计数证明零重复计算", en: "Deployed Cleanly: Exact {1, 1, 1, 1} Execution Counts Prove Zero Recompute" },
+              desc: {
+                zh: "deploy_patch 完成发布并把完整审计轨迹（跨 Process A 与 Process B）持久化进 SQLite。nodeExecutions 精确等于 {analyze_patch:1, run_static_checks:1, human_approval_gate:1, deploy_patch:1}！",
+                en: "deploy_patch completes with full cross-process audit trail persisted. nodeExecutions equals {analyze_patch:1, run_static_checks:1, human_approval_gate:1, deploy_patch:1} — mathematical proof of zero recomputation!"
+              },
+              callout: {
+                tone: "success",
+                zh: "这就是商业编排引擎（LangGraph.js）的核心价值：把长周期、跨进程、人机协同的确定性状态机做成基础设施，而不是手写一堆 fragile if/else。",
+                en: "Core value of commercial LangGraph.js: durable cross-process HITL state machines out of the box with mathematical replay guarantees."
+              },
+              lines: "tests/lab10_core.test.ts:L64-L70",
+              code: `expect(finished.status).toBe("deployed");
+expect(finished.nodeExecutions.analyze_patch).toBe(1);      // 0 recompute!
+expect(finished.nodeExecutions.run_static_checks).toBe(1);  // 0 recompute!
+expect(finished.nodeExecutions.human_approval_gate).toBe(1);
+expect(finished.nodeExecutions.deploy_patch).toBe(1);`,
+              checkpoints: [
+                { id: "cp_04 (loop)", step: 2, next: "deploy_patch", tag: "SAVED" },
+                { id: "cp_05 (end)", step: 3, next: "END", tag: "DEPLOYED" }
+              ],
+              execs: [
+                { node: "analyze_patch", count: 1, note: "Verified 1x total ✓" },
+                { node: "run_static_checks", count: 1, note: "Verified 1x total ✓" },
+                { node: "human_approval_gate", count: 1, note: "Approved by tech-lead ✓" },
+                { node: "deploy_patch", count: 1, note: "DEPLOYED TICKET-409 ✓" }
+              ],
+              payload: `Persisted Cross-Process Audit Trail:
+  [analyze_patch] Analyzed TICKET-409 (src/auth/token_validator.ts, 2 lines)
+  [run_static_checks] score=80 (HIGH_RISK -> HITL_REQUIRED)
+  [human_approval_gate] APPROVED by tech-lead (Canary verified)
+  [deploy_patch] DEPLOYED TICKET-409 -> src/auth/token_validator.ts`,
+              logs: [
+                "[Process B] deploy_patch -> DEPLOYED TICKET-409 (approved_by:tech-lead)",
+                "[PROOF]     nodeExecutions = {analyze:1, checks:1, gate:1, deploy:1} ✓"
+              ]
+            }
+          ]
+        },
+
+        fast_track: {
+          focusTab: "exec",
+          steps: [
+            {
+              turn: "FAST 1",
+              color: "primary",
+              edge: "edge-analyze_to_checks",
+              packet: "TICKET-410 (docs)",
+              activeNodes: ["analyze", "checks"],
+              procTitle: "Single Process",
+              statuses: {
+                analyze: "runs=1 ✓",
+                checks: "score=10 (LOW ✓)",
+                gate: "Skipped",
+                deploy: "Next (Fast-Track)",
+                rollback: "Standby",
+                proc: "Running ticket-410",
+                sqlite: "2 checkpoints"
+              },
+              kpis: [
+                { l: { zh: "风险评分", en: "Risk Score" }, v: "10 / 100 (LOW)", c: "success" },
+                { l: { zh: "人工阻断", en: "Human Interrupt" }, v: "NONE (Skipped)", c: "success" },
+                { l: { zh: "路由决策", en: "Conditional Edge" }, v: "-> deploy_patch", c: "primary" }
+              ],
+              title: { zh: "低风险补丁评估：docs/changelog.md 仅得 10 分", en: "Low-Risk Patch Check: docs/changelog.md Scores 10 / 100" },
+              desc: {
+                zh: "对于不触及鉴权、支付、破坏性 SQL 或生产配置的普通文档/小改，run_static_checks 计算出 riskScore = 10 (< 50)，条件边 routeAfterChecks 直接绕过人工审批门禁！",
+                en: "A documentation tweak hits zero risk rules (riskScore = 10 < 50). The conditional router bypasses human_approval_gate completely — zero human fatigue!"
+              },
+              callout: {
+                tone: "success",
+                zh: "商业落地原则：只把高风险决策丢给人类（Exception-based HITL），低风险变更全自动放行，避免审批疲劳。",
+                en: "Production HITL rule: reserve human interrupts strictly for high-risk thresholds; automate low-risk changes end-to-end."
+              },
+              lines: "release_graph.ts:L173-L175",
+              code: `const routeAfterChecks = (state: ReleaseState): "human_approval_gate" | "deploy_patch" => {
+  return state.riskScore >= 50 ? "human_approval_gate" : "deploy_patch";
+};  // score=10 -> "deploy_patch"`,
+              checkpoints: [
+                { id: "cp_01 (input)", step: -1, next: "analyze_patch", tag: "SAVED" },
+                { id: "cp_02 (loop)", step: 1, next: "deploy_patch", tag: "FAST_TRACK" }
+              ],
+              execs: [
+                { node: "analyze_patch", count: 1, note: "docs/changelog.md" },
+                { node: "run_static_checks", count: 1, note: "score=10 < 50" },
+                { node: "human_approval_gate", count: 0, note: "BYPASSED ✓" },
+                { node: "deploy_patch", count: 0, note: "Queued next" }
+              ],
+              payload: `ticketId: "TICKET-410"
+targetFile: "docs/changelog.md"
+riskScore: 10  |  riskReasons: []
+routeAfterChecks -> "deploy_patch"`,
+              logs: [
+                "[fast] analyze_patch -> docs/changelog.md",
+                "[fast] run_static_checks score=10 -> LOW_RISK -> FAST_TRACK"
+              ]
+            },
+            {
+              turn: "FAST 2",
+              color: "success",
+              edge: "edge-checks_to_deploy",
+              packet: "FAST-TRACK -> deploy_patch",
+              activeNodes: ["checks", "deploy"],
+              procTitle: "Single Process ✓",
+              statuses: {
+                analyze: "runs = 1 ✓",
+                checks: "score = 10 ✓",
+                gate: "runs = 0 (Skipped ✓)",
+                deploy: "DEPLOYED (fast_track)",
+                rollback: "Not Executed",
+                proc: "Complete in 1 call ✓",
+                sqlite: "Persisted ✓"
+              },
+              kpis: [
+                { l: { zh: "最终状态", en: "Final Status" }, v: "DEPLOYED ✓", c: "success" },
+                { l: { zh: "门禁调用次数", en: "HITL Gate Calls" }, v: "0 (Skipped) ✓", c: "success" },
+                { l: { zh: "单次完成", en: "Single Invoke" }, v: "YES ✓", c: "success" }
+              ],
+              title: { zh: "条件边直通 deploy_patch：单次 invoke 全自动完成发布", en: "Direct Edge to deploy_patch: Deployed in a Single invoke()" },
+              desc: {
+                zh: "状态机沿顶部直通边直接进入 deploy_patch，标记 mode='fast_track' 并落盘审计日志；整个过程无需任何人工介入或二次恢复。",
+                en: "Execution flows straight across the top fast-track edge into deploy_patch (mode='fast_track') and finishes cleanly in one call."
+              },
+              callout: {
+                tone: "success",
+                zh: "Vitest 断言验证：lowRisk.nodeExecutions.human_approval_gate === undefined。",
+                en: "Vitest assertion verified: lowRisk.nodeExecutions.human_approval_gate === undefined."
+              },
+              lines: "tests/lab10_core.test.ts:L85-L96",
+              code: `expect(lowRisk.status).toBe("deployed");
+expect(lowRisk.riskScore).toBeLessThan(50);
+expect(lowRisk.nodeExecutions.human_approval_gate).toBeUndefined();`,
+              checkpoints: [
+                { id: "cp_03 (end)", step: 2, next: "END", tag: "DEPLOYED" }
+              ],
+              execs: [
+                { node: "analyze_patch", count: 1, note: "1x ✓" },
+                { node: "run_static_checks", count: 1, note: "score=10 ✓" },
+                { node: "human_approval_gate", count: 0, note: "undefined (skipped) ✓" },
+                { node: "deploy_patch", count: 1, note: "DEPLOYED (fast_track) ✓" }
+              ],
+              payload: `status: "deployed"
+deployResult: "DEPLOYED TICKET-410 -> docs/changelog.md (fast_track)"`,
+              logs: [
+                "[fast] deploy_patch -> DEPLOYED TICKET-410 (fast_track) ✓"
+              ]
+            }
+          ]
+        },
+
+        zod_reject: {
+          focusTab: "payload",
+          steps: [
+            {
+              turn: "GUARD 1",
+              color: "error",
+              edge: "edge-checks_to_gate",
+              packet: "DELETE FROM (score=100!)",
+              activeNodes: ["checks", "gate"],
+              procTitle: "Process A",
+              statuses: {
+                analyze: "runs=1",
+                checks: "score=100 (CRITICAL)",
+                gate: "INTERRUPTED ⏸",
+                deploy: "Blocked",
+                rollback: "Armed",
+                proc: "Sending bad resume...",
+                sqlite: "Suspended"
+              },
+              kpis: [
+                { l: { zh: "风险评分", en: "Risk Score" }, v: "100 / 100", c: "error" },
+                { l: { zh: "命中红线", en: "Rules Hit" }, v: "billing + DELETE", c: "error" },
+                { l: { zh: "外部输入校验", en: "Resume Guard" }, v: "Zod Strict", c: "primary" }
+              ],
+              title: { zh: "高危 SQL 补丁触发满格 100 分：准备检验 Zod 运行时契约守卫", en: "Destructive SQL Patch Hits 100 Risk: Arming Zod Runtime Contract" },
+              desc: {
+                zh: "补丁包含 src/billing/charge.ts + DELETE FROM invoices，触发双高危规则直冲 100 分并挂起在 human_approval_gate。",
+                en: "A billing patch containing 'DELETE FROM invoices' hits max riskScore=100 and suspends at human_approval_gate."
+              },
+              callout: {
+                tone: "error",
+                zh: "为什么需要 Zod 校验 resume 载荷？Web API / Webhook 传入的审批体属于不可信外部输入，绝不能只靠 TypeScript 编译期类型假设它一定合法！",
+                en: "Why Zod on resume? External webhook / UI payloads are untrusted at runtime — TypeScript compile-time types vanish at runtime, Zod enforces them!"
+              },
+              lines: "release_graph.ts:L29-L41",
+              code: `export const ApprovalDecisionSchema = z.discriminatedUnion("approved", [
+  z.object({ approved: z.literal(true),  reviewer: z.string().min(1), comment: z.string().optional() }),
+  z.object({ approved: z.literal(false), reviewer: z.string().min(1), reason: z.string().min(1) }),
+]);`,
+              checkpoints: [
+                { id: "cp_03 (suspended)", step: 1, next: "human_approval_gate", tag: "INTERRUPTED" }
+              ],
+              execs: [
+                { node: "analyze_patch", count: 1, note: "billing/charge.ts" },
+                { node: "run_static_checks", count: 1, note: "score=100!" },
+                { node: "human_approval_gate", count: 0, note: "Awaiting Zod-valid resume" }
+              ],
+              payload: `riskReasons: ["destructive_sql_statement", "touches_billing_logic"]
+riskScore: 100`,
+              logs: [
+                "[check] score=100 (destructive_sql_statement + touches_billing_logic)",
+                "[gate]  suspended at human_approval_gate"
+              ]
+            },
+            {
+              turn: "GUARD 2",
+              color: "error",
+              edge: "edge-sqlite_to_gate",
+              packet: "ZodError: bad payload!",
+              activeNodes: ["gate", "proc"],
+              procTitle: "Webhook (Malformed!)",
+              statuses: {
+                analyze: "runs=1",
+                checks: "score=100",
+                gate: "ZodError REJECTED!",
+                deploy: "Protected ✓",
+                rollback: "Standby",
+                proc: "Caught ZodError ✓",
+                sqlite: "No Dirty Deploy ✓"
+              },
+              kpis: [
+                { l: { zh: "非法恢复载荷", en: "Malformed Resume" }, v: "{approved:'yes'}", c: "error" },
+                { l: { zh: "拦截结果", en: "Defense" }, v: "ZodError ✓", c: "success" },
+                { l: { zh: "误发布风险", en: "Accidental Deploy" }, v: "0 ✓", c: "success" }
+              ],
+              title: { zh: "拦截脏数据：向 resume 塞入 { approved: 'yes_string' } 被 Zod 当场击毙", en: "Blocks Corrupt Resume Payload: Zod Rejects { approved: 'yes_string' }" },
+              desc: {
+                zh: "若上游前端或 Webhook 传错了字段类型（字符串 'yes_string' 而非布尔 true，或缺少 reviewer/reason），ApprovalDecisionSchema.parse() 立即抛出 ZodError，绝不允许模糊真相值误触发生产发布！",
+                en: "If a buggy caller sends { approved: 'yes_string' }, ApprovalDecisionSchema.parse() throws ZodError immediately — preventing truthy-string bugs from triggering production deploys!"
+              },
+              callout: {
+                tone: "error",
+                zh: "JavaScript 经典血案防呆：JS 里 if ('false') 为真！用 Zod discriminatedUnion 强制布尔字面量是商业 TS 系统的必备防线。",
+                en: "Classic JS footgun prevented: Boolean('false') is true in JS! Zod discriminatedUnion eliminates truthiness bugs completely."
+              },
+              lines: "tests/lab10_core.test.ts:L107-L110",
+              code: `await expect(
+  graph.invoke(new Command({ resume: { approved: "yes_string" } }), badCfg),
+).rejects.toThrow();  // ZodError: Invalid discriminator value!`,
+              checkpoints: [
+                { id: "writes[-1]", step: 1, next: "__error__ (ZodError)", tag: "BLOCKED" }
+              ],
+              execs: [
+                { node: "human_approval_gate", count: 0, note: "Rejected bad payload via Zod ✓" },
+                { node: "deploy_patch", count: 0, note: "Protected ✓" }
+              ],
+              payload: `Input:  { "approved": "yes_string" }
+Result: ZodError: Invalid discriminator value. Expected true | false at "approved"`,
+              logs: [
+                "[zod]   BLOCKED malformed resume payload -> ZodError ✓"
+              ]
+            },
+            {
+              turn: "GUARD 3",
+              color: "warning",
+              edge: "edge-gate_to_rollback",
+              packet: "REJECTED -> rollback",
+              activeNodes: ["gate", "rollback", "sqlite"],
+              procTitle: "Security Reviewer",
+              statuses: {
+                analyze: "runs=1",
+                checks: "score=100",
+                gate: "REJECTED -> goto",
+                deploy: "Never Executed ✓",
+                rollback: "ABORTED Safely ✓",
+                proc: "Decision Recorded",
+                sqlite: "Rejection Persisted"
+              },
+              kpis: [
+                { l: { zh: "最终状态", en: "Final Status" }, v: "REJECTED ✓", c: "warning" },
+                { l: { zh: "跳转目标", en: "Command.goto" }, v: "rollback_rejected", c: "warning" },
+                { l: { zh: "deploy 执行", en: "Deploy Runs" }, v: "0 ✓", c: "success" }
+              ],
+              title: { zh: "合法驳回：Command({ goto: 'rollback_rejected' }) 安全中止发布", en: "Valid Rejection: Command({ goto: 'rollback_rejected' }) Safely Aborts" },
+              desc: {
+                zh: "安全评审员提交合法的驳回对象 { approved: false, reviewer: 'security', reason: 'Unscoped DELETE' }，门禁节点返回 Command({ goto: 'rollback_rejected' }) 安全回滚并留存审计轨迹。",
+                en: "The security reviewer submits a valid rejection object; human_approval_gate returns Command({ goto: 'rollback_rejected' }), cleanly aborting deployment and logging the reason."
+              },
+              callout: {
+                tone: "warning",
+                zh: "Command({ goto, update }) 的优势：把“状态更新 + 动态路由跳转”合二为一，省去冗余的条件边样板代码。",
+                en: "Command({ goto, update }) combines state mutation and routing into one atomic, type-safe return value."
+              },
+              lines: "release_graph.ts:L206-L213, L227-L239",
+              code: `return new Command({
+  goto: "rollback_rejected",
+  update: { approvalDecision: decision, auditTrail: ["[human_approval_gate] REJECTED..."] },
+});`,
+              checkpoints: [
+                { id: "cp_04 (loop)", step: 2, next: "rollback_rejected", tag: "SAVED" },
+                { id: "cp_05 (end)", step: 3, next: "END", tag: "REJECTED" }
+              ],
+              execs: [
+                { node: "analyze_patch", count: 1, note: "1x" },
+                { node: "run_static_checks", count: 1, note: "1x" },
+                { node: "human_approval_gate", count: 1, note: "REJECTED by security" },
+                { node: "rollback_rejected", count: 1, note: "ABORTED TICKET-REJ ✓" }
+              ],
+              payload: `status: "rejected"
+deployResult: "ABORTED TICKET-REJ: Unscoped DELETE"`,
+              logs: [
+                "[gate]     REJECTED by security: Unscoped DELETE",
+                "[rollback] ABORTED TICKET-REJ cleanly ✓"
+              ]
+            }
+          ]
+        },
+
+        time_travel_fork: {
+          focusTab: "cp",
+          steps: [
+            {
+              turn: "FORK 1",
+              color: "purple",
+              edge: "edge-sqlite_to_proc",
+              packet: "getStateHistory(thread)",
+              activeNodes: ["sqlite", "proc"],
+              procTitle: "Time-Travel Inspector",
+              statuses: {
+                analyze: "Historical cp_02",
+                checks: "Historical cp_03",
+                gate: "Pre-Gate Snapshot",
+                deploy: "Standby",
+                rollback: "Original Branch END",
+                proc: "Scanning History...",
+                sqlite: "5 checkpoints in DB"
+              },
+              kpis: [
+                { l: { zh: "原分支结果", en: "Original Branch" }, v: "REJECTED (kept)", c: "warning" },
+                { l: { zh: "回溯目标", en: "Target Snapshot" }, v: "cp_03 (pre-gate)", c: "purple" },
+                { l: { zh: "历史不可变性", en: "History Immutability" }, v: "100% Intact ✓", c: "success" }
+              ],
+              title: { zh: "回溯 SQLite 历史链：定位驳回前的 pre-gate Checkpoint", en: "Walk SQLite History: Locate Pre-Approval Checkpoint" },
+              desc: {
+                zh: "在 ticket-512 被初审驳回后，新证据表明补丁在预发库安全。通过 graph.getStateHistory(cfg) 逆序遍历 SQLite checkpoints 表，瞬间定位到 next.includes('human_approval_gate') 的历史快照 cp_03！",
+                en: "After ticket-512 was rejected, staging verification confirms safety. graph.getStateHistory(cfg) walks SQLite checkpoints in reverse to locate pre-gate snapshot cp_03."
+              },
+              callout: {
+                tone: "purple",
+                zh: "底层真相（重要！）：cp_03 上已经绑定了第一次驳回的 checkpoint_writes（__resume__），直接往 cp_03 覆盖会破坏审计历史——正确姿势是分叉！",
+                en: "Critical internals insight: cp_03 already holds the original run's __resume__ write in checkpoint_writes — so you NEVER overwrite it; you FORK from it!"
+              },
+              lines: "tests/lab10_core.test.ts:L152-L160",
+              code: `for await (const stateSnap of graph.getStateHistory(cfg)) {
+  if (stateSnap.next.includes("human_approval_gate")) {
+    preGateCheckpointId = stateSnap.config.configurable?.checkpoint_id;
+    break;
+  }
+}`,
+              checkpoints: [
+                { id: "cp_05 (end)", step: 3, next: "END (REJECTED)", tag: "ORIGINAL" },
+                { id: "cp_03 (target)", step: 1, next: "human_approval_gate", tag: "FOUND ✓" }
+              ],
+              execs: [
+                { node: "WRITES_IDX_MAP", count: -1, note: "__error__ = -1 (REPLACE)" },
+                { node: "WRITES_IDX_MAP", count: -4, note: "__interrupt__ / __resume__ (<0 REPLACE)" },
+                { node: "Regular Channels", count: 0, note: "idx >= 0 (INSERT OR IGNORE)" }
+              ],
+              payload: `Why NodeSqliteSaver uses WRITES_IDX_MAP (sqlite_checkpointer.ts:L294):
+  const mappedIdx = WRITES_IDX_MAP[channel] ?? idx;
+  const stmt = mappedIdx < 0 ? replaceStmt : ignoreStmt;
+Matches official LangGraph MemorySaver semantics 100%!`,
+              logs: [
+                "[history] walked SQLite checkpoints -> found pre-gate cp_03",
+                "[sqlite]  original REJECTED branch preserved untouched"
+              ]
+            },
+            {
+              turn: "FORK 2",
+              color: "purple",
+              edge: "edge-proc_to_sqlite",
+              packet: "updateState(cp_03) -> FORK!",
+              activeNodes: ["proc", "sqlite"],
+              procTitle: "Forking Branch...",
+              statuses: {
+                analyze: "Inherited (0 rerun!)",
+                checks: "Inherited (0 rerun!)",
+                gate: "Clean Fork Ready",
+                deploy: "Standby",
+                rollback: "Original Preserved",
+                proc: "Created cp_06 (fork)",
+                sqlite: "parent=cp_03 · 0 writes"
+              },
+              kpis: [
+                { l: { zh: "派生新快照", en: "Forked Checkpoint" }, v: "cp_06 (parent=03)", c: "purple" },
+                { l: { zh: "挂起写污染", en: "Stale Writes" }, v: "0 (Clean!) ✓", c: "success" },
+                { l: { zh: "Git 类比", en: "Git Analogy" }, v: "git branch cp_03", c: "primary" }
+              ],
+              title: { zh: "graph.updateState(cp_03) 派生干净分叉节点（类比 git branch！）", en: "graph.updateState(cp_03) Spawns Clean Fork Node (Like git branch!)" },
+              desc: {
+                zh: "调用 graph.updateState({ thread_id, checkpoint_id: cp_03 }, { auditTrail: ['[time_travel_fork]...'] })：SQLite 新建一条 parent_checkpoint_id = cp_03 的全新快照 cp_06，其 checkpoint_writes 完全干净，同时原驳回分支 cp_04/cp_05 永久留档！",
+                en: "Calling graph.updateState(cp_03, ...) inserts a brand-new checkpoint cp_06 with parent_checkpoint_id=cp_03 and empty pendingWrites, while preserving the rejected branch cp_04/cp_05 immutably!"
+              },
+              callout: {
+                tone: "purple",
+                zh: "一举两得：既拥有完整的不可变合规审计记录（能证明第一次确实被 alice 驳回），又能零重算前置节点直接从分叉点重新发起审批！",
+                en: "Best of both worlds: immutable compliance audit trail (proving Alice's original rejection) PLUS zero-recompute replay on the forked branch!"
+              },
+              lines: "tests/lab10_core.test.ts:L163-L169",
+              code: `const forkedConfig = await graph.updateState(
+  { configurable: { thread_id: "fork-512", checkpoint_id: preGateCheckpointId } },
+  { auditTrail: ["[time_travel_fork] Re-opening approval gate"] },
+);
+const forkedPaused = await graph.invoke(null, forkedConfig);`,
+              checkpoints: [
+                { id: "cp_05 (orig)", step: 3, next: "END (REJECTED)", tag: "PRESERVED" },
+                { id: "cp_06 (fork)", step: 2, next: "human_approval_gate", tag: "FORKED ✓" }
+              ],
+              execs: [
+                { node: "analyze_patch", count: 1, note: "Inherited from cp_03 ✓" },
+                { node: "run_static_checks", count: 1, note: "Inherited from cp_03 ✓" },
+                { node: "human_approval_gate", count: 0, note: "Re-opened cleanly on cp_06!" }
+              ],
+              payload: `Checkpoint DAG in SQLite:
+  cp_01 -> cp_02 -> cp_03 --+-- cp_04 -> cp_05 [REJECTED by alice]
+                            \\
+                             +-- cp_06 [FORK] -> awaiting bob...`,
+              logs: [
+                "[fork]  updateState(cp_03) created clean fork cp_06",
+                "[fork]  graph.invoke(null, forkedConfig) -> suspended cleanly at gate ✓"
+              ]
+            },
+            {
+              turn: "FORK 3",
+              color: "success",
+              edge: "edge-gate_to_deploy",
+              packet: "Fork Approved -> DEPLOYED!",
+              activeNodes: ["gate", "deploy", "sqlite"],
+              procTitle: "bob (sec-lead) ✓",
+              statuses: {
+                analyze: "runs = 1 ✓",
+                checks: "runs = 1 ✓",
+                gate: "APPROVED by bob ✓",
+                deploy: "DEPLOYED ✓",
+                rollback: "Orig Branch Intact",
+                proc: "Time-Travel Complete!",
+                sqlite: "Both branches stored ✓"
+              },
+              kpis: [
+                { l: { zh: "分叉结果", en: "Forked Result" }, v: "DEPLOYED ✓", c: "success" },
+                { l: { zh: "全仓库测试", en: "All Repo Tests" }, v: "27/27 PASS ✓", c: "success" },
+                { l: { zh: "下一站", en: "Next Up" }, v: "Lab 11 Hybrid →", c: "purple" }
+              ],
+              title: { zh: "分叉分支获批发布！Lab 10 TypeScript 首章全绿通关", en: "Forked Branch Deployed! Lab 10 (First TypeScript Lab) Complete!" },
+              desc: {
+                zh: "在新分叉点提交 bob 的批准决议后，状态机顺利进入 deploy_patch 发布成功！全仓库现已达成 TypeScript 3/3 Vitest (161ms) + Python 24/24 pytest 全部通过。",
+                en: "Resuming the forked branch with bob's approval completes deployment cleanly! Repo now passes 3/3 TypeScript Vitest (161ms) + 24/24 Python pytest!"
+              },
+              callout: {
+                tone: "success",
+                zh: "下一站 · Lab 11（TypeScript 混合商业架构）：把外层 LangGraph.js 确定性状态机与内层自研 TS Harness + 原生 MCP + AbortSignal 深度融合，为 Lab 12 双强拆解铺路！",
+                en: "Next Up · Lab 11 (TS Hybrid Architecture): embed an inner white-box TypeScript Harness + native MCP + AbortSignal inside outer LangGraph.js nodes!"
+              },
+              lines: "tests/lab10_core.test.ts:L170-L179",
+              code: `const forkedOutcome = await graph.invoke(
+  new Command({ resume: { approved: true, reviewer: "bob", comment: "Canary green" } }),
+  cfg,
+);
+expect(forkedOutcome.status).toBe("deployed");  // 3/3 Vitest PASSED in 161ms ✓`,
+              checkpoints: [
+                { id: "cp_05 (orig)", step: 3, next: "END (REJECTED)", tag: "AUDITED" },
+                { id: "cp_07 (fork)", step: 4, next: "END (DEPLOYED)", tag: "DEPLOYED ✓" }
+              ],
+              execs: [
+                { node: "analyze_patch", count: 1, note: "0 recompute ✓" },
+                { node: "run_static_checks", count: 1, note: "0 recompute ✓" },
+                { node: "human_approval_gate", count: 1, note: "APPROVED by bob ✓" },
+                { node: "deploy_patch", count: 1, note: "DEPLOYED TICKET-512 ✓" }
+              ],
+              payload: `status: "deployed"
+deployResult: "DEPLOYED TICKET-512 -> src/auth/session.ts (approved_by:bob)"
+auditTrail includes: "[time_travel_fork] Re-opening approval gate" ✓`,
+              logs: [
+                "[fork]  resumed with bob's approval -> DEPLOYED TICKET-512 ✓",
+                "[done]  Lab 10 verified: tsc 0 errors, Vitest 3/3 (161ms), pytest 24/24 ✓"
+              ]
+            }
+          ]
+        }
+      };
+
+      const ALL_NODES = ["analyze", "checks", "gate", "deploy", "rollback", "proc", "sqlite"];
+      const ALL_EDGES = [
+        "edge-analyze_to_checks", "edge-checks_to_deploy", "edge-checks_to_gate",
+        "edge-gate_to_deploy", "edge-gate_to_rollback", "edge-checks_to_sqlite",
+        "edge-gate_to_sqlite", "edge-sqlite_to_gate", "edge-proc_to_sqlite", "edge-sqlite_to_proc"
+      ];
+
+      let lang = localStorage.getItem("lab10_walkthrough_lang") || "zh";
+      let theme = localStorage.getItem("lab10_walkthrough_theme") || "dark";
+      let currentMode = "hitl_cross_proc";
+      let stepIndex = 0;
+      let activeVTab = "cp";
+      let playTimer = null;
+      let packetRaf = null;
+      let selectedNode = null;
+
+      const $ = (id) => document.getElementById(id);
+      function escapeHtml(s) {
+        return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      }
+
+      function applyTheme() {
+        document.documentElement.setAttribute("data-theme", theme);
+        const t = I18N[lang];
+        $("theme-icon").textContent = theme === "dark" ? "☀" : "☾";
+        $("ui-theme-label").textContent = theme === "dark" ? t.themeLight : t.themeDark;
+      }
+
+      function applyLanguage() {
+        document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+        const t = I18N[lang];
+        $("ui-title").textContent = t.title;
+        $("ui-subtitle").textContent = t.subtitle;
+        $("ui-play-label").textContent = playTimer ? t.pause : t.play;
+        $("btn-prev").textContent = t.prev;
+        $("btn-next").textContent = t.next;
+        $("btn-reset").textContent = t.reset;
+        $("ui-kbd-hint").textContent = t.kbdHint;
+        $("ui-speed-label").textContent = t.speedLabel;
+        $("opt-slow").textContent = t.slow;
+        $("opt-med").textContent = t.med;
+        $("opt-fast").textContent = t.fast;
+        $("ui-click-hint").textContent = t.clickHint;
+        $("ni-close").textContent = t.close;
+        $("ui-kpi-title").textContent = t.kpiTitle;
+        $("ui-insp-title").textContent = t.inspTitle;
+        $("ui-console-title").textContent = t.consoleTitle;
+        $("vtab-cp").textContent = t.vtabCp;
+        $("vtab-exec").textContent = t.vtabExec;
+        $("vtab-payload").textContent = t.vtabPayload;
+        $("svg-zone-graph").textContent = t.zoneGraph;
+        $("svg-zone-disk").textContent = t.zoneDisk;
+
+        Object.keys(t.modes).forEach((m) => { $("tab-" + m).textContent = t.modes[m]; });
+        $("lang-zh").classList.toggle("active", lang === "zh");
+        $("lang-en").classList.toggle("active", lang === "en");
+        applyTheme();
+        if (selectedNode) renderInspector(selectedNode);
+        render();
+      }
+
+      function setVTab(tabName) {
+        activeVTab = tabName;
+        ["cp", "exec", "payload"].forEach((k) => {
+          $("vtab-" + k).classList.toggle("active", k === tabName);
+          $("panel-" + k).classList.toggle("hidden", k !== tabName);
+        });
+      }
+
+      function stopPlayback() {
+        if (playTimer) { clearInterval(playTimer); playTimer = null; }
+        $("icon-play").classList.remove("hidden");
+        $("icon-pause").classList.add("hidden");
+        $("ui-play-label").textContent = I18N[lang].play;
+      }
+
+      function togglePlayback() {
+        if (playTimer) { stopPlayback(); return; }
+        const steps = SCENARIOS[currentMode].steps;
+        if (stepIndex >= steps.length - 1) stepIndex = 0;
+        render();
+        $("icon-play").classList.add("hidden");
+        $("icon-pause").classList.remove("hidden");
+        $("ui-play-label").textContent = I18N[lang].pause;
+        const speed = Number($("speed-select").value) || 2900;
+        playTimer = setInterval(() => {
+          if (stepIndex < SCENARIOS[currentMode].steps.length - 1) { stepIndex += 1; render(); }
+          else { stopPlayback(); }
+        }, speed);
+      }
+
+      function animatePacket(edgeId, colorKey, label) {
+        if (packetRaf) cancelAnimationFrame(packetRaf);
+        const group = $("packet-group");
+        const path = $(edgeId);
+        if (!path || !label) { group.setAttribute("opacity", "0"); return; }
+        const col = COLOR_VAR[colorKey] || COLOR_VAR.primary;
+        $("packet-halo").setAttribute("fill", col);
+        $("packet-dot").setAttribute("fill", col);
+        $("packet-tag-bg").setAttribute("stroke", col);
+        $("packet-tag-text").textContent = label;
+        const w = Math.max(110, Math.min(194, label.length * 7.1 + 18));
+        $("packet-tag-bg").setAttribute("x", String(-w / 2));
+        $("packet-tag-bg").setAttribute("width", String(w));
+
+        const totalLen = path.getTotalLength();
+        const start = performance.now();
+        const duration = 950;
+        group.setAttribute("opacity", "1");
+        function tick(now) {
+          const p = Math.min(1, (now - start) / duration);
+          const eased = 1 - Math.pow(1 - p, 3);
+          const pt = path.getPointAtLength(eased * totalLen);
+          group.setAttribute("transform", `translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`);
+          $("packet-tag").setAttribute("transform", `translate(0, ${pt.y < 52 ? 22 : -22})`);
+          if (p < 1) packetRaf = requestAnimationFrame(tick);
+        }
+        packetRaf = requestAnimationFrame(tick);
+      }
+
+      function renderInspector(nodeId) {
+        selectedNode = nodeId;
+        const info = NODE_INFO[nodeId]?.[lang];
+        if (!info) return;
+        $("ni-title").textContent = info.title;
+        $("ni-desc").textContent = info.desc;
+        $("node-inspector").classList.remove("hidden");
+      }
+
+      function tagTone(tag) {
+        if (tag.includes("DEPLOYED") || tag.includes("FOUND") || tag.includes("FORKED") || tag.includes("FAST")) return "tint-success";
+        if (tag.includes("INTERRUPTED") || tag.includes("REJECTED")) return "tint-warning";
+        if (tag.includes("BLOCKED")) return "tint-error";
+        if (tag.includes("RESUMED")) return "tint-purple";
+        return "tint-primary";
+      }
+
+      function renderCheckpoints(items) {
+        const box = $("panel-cp");
+        box.innerHTML = "";
+        items.forEach((c) => {
+          const d = document.createElement("div");
+          d.className = "cp-card anim-in";
+          d.innerHTML = `
+            <div class="row-top">
+              <strong class="mono">${escapeHtml(c.id)}</strong>
+              <span class="badge-rect mono ${tagTone(c.tag)}">${escapeHtml(c.tag)}</span>
+            </div>
+            <div class="row-meta mono">
+              <span>step=${c.step}</span>
+              <span>next=${escapeHtml(c.next)}</span>
+            </div>
+          `;
+          box.appendChild(d);
+        });
+      }
+
+      function renderExecs(items) {
+        const box = $("panel-exec");
+        box.innerHTML = "";
+        items.forEach((e) => {
+          const d = document.createElement("div");
+          d.className = "exec-row anim-in";
+          const tone = e.count === 1 ? "tint-success" : e.count < 0 ? "tint-purple" : "tint-muted";
+          d.innerHTML = `
+            <div class="row-top">
+              <strong class="mono">${escapeHtml(e.node)}</strong>
+              <span class="badge-rect mono ${tone}">${e.count < 0 ? `idx=${e.count}` : `runs=${e.count}`}</span>
+            </div>
+            <div class="mono" style="color:var(--code);font-size:11px;">${escapeHtml(e.note)}</div>
+          `;
+          box.appendChild(d);
+        });
+      }
+
+      function render() {
+        const scenario = SCENARIOS[currentMode];
+        const steps = scenario.steps;
+        if (stepIndex >= steps.length) stepIndex = steps.length - 1;
+        const st = steps[stepIndex];
+
+        document.querySelectorAll(".mode-pill").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.mode === currentMode);
+        });
+
+        $("step-counter").textContent = `Step ${stepIndex + 1} / ${steps.length}`;
+        $("btn-prev").disabled = stepIndex === 0;
+        $("btn-next").disabled = stepIndex === steps.length - 1;
+
+        const dots = $("timeline-dots");
+        dots.innerHTML = "";
+        steps.forEach((s, i) => {
+          const b = document.createElement("button");
+          b.className = "timeline-dot mono" + (i === stepIndex ? ` tint-${s.color}` : "");
+          b.textContent = `${i + 1}. ${s.turn}`;
+          b.onclick = () => { stopPlayback(); stepIndex = i; render(); };
+          dots.appendChild(b);
+        });
+
+        const tb = $("turn-badge");
+        tb.className = `badge-rect mono tint-${st.color}`;
+        tb.textContent = st.turn;
+        $("stage-title").textContent = st.title[lang];
+        $("step-heading").textContent = st.title[lang];
+        $("step-desc").textContent = st.desc[lang];
+        $("step-lines").textContent = st.lines;
+        $("step-code").textContent = st.code;
+
+        const callout = $("step-callout");
+        if (st.callout) {
+          callout.className = `callout tint-${st.callout.tone}`;
+          callout.style.color = "var(--text)";
+          callout.textContent = st.callout[lang];
+          callout.classList.remove("hidden");
+        } else {
+          callout.classList.add("hidden");
+        }
+
+        const activeSet = new Set(st.activeNodes || []);
+        ALL_NODES.forEach((nid) => {
+          const ring = $("ring-" + nid);
+          if (activeSet.has(nid)) {
+            ring.setAttribute("stroke", COLOR_VAR[st.color] || COLOR_VAR.primary);
+            ring.classList.add("node-pulse");
+          } else {
+            ring.setAttribute("stroke", "transparent");
+            ring.classList.remove("node-pulse");
+          }
+        });
+
+        $("proc-title").textContent = st.procTitle;
+        $("analyze-status").textContent = st.statuses.analyze;
+        $("checks-status").textContent = st.statuses.checks;
+        $("gate-status").textContent = st.statuses.gate;
+        $("deploy-status").textContent = st.statuses.deploy;
+        $("rollback-status").textContent = st.statuses.rollback;
+        $("proc-status").textContent = st.statuses.proc;
+        $("sqlite-status").textContent = st.statuses.sqlite;
+
+        ALL_EDGES.forEach((eid) => {
+          const p = $(eid);
+          if (!p) return;
+          if (eid === st.edge) {
+            p.setAttribute("stroke", COLOR_VAR[st.color] || COLOR_VAR.primary);
+            p.setAttribute("marker-end", `url(#arrow-${st.color})`);
+            p.classList.add("active-edge");
+          } else {
+            p.setAttribute("stroke", "var(--border)");
+            p.setAttribute("marker-end", "url(#arrow-idle)");
+            p.classList.remove("active-edge");
+          }
+        });
+        animatePacket(st.edge, st.color, st.packet);
+
+        st.kpis.forEach((k, idx) => {
+          const n = idx + 1;
+          $("kpi-l" + n).textContent = k.l[lang];
+          const valEl = $("kpi-v" + n);
+          valEl.textContent = k.v;
+          valEl.style.color = COLOR_VAR[k.c] || "var(--text)";
+        });
+        const kb = $("kpi-badge");
+        kb.className = `badge-rect mono tint-${st.color}`;
+        kb.textContent = st.turn;
+
+        renderCheckpoints(st.checkpoints);
+        renderExecs(st.execs);
+        $("payload-pre").textContent = st.payload;
+
+        const cb = $("console-box");
+        cb.innerHTML = "";
+        st.logs.forEach((line) => {
+          const d = document.createElement("div");
+          d.className = "console-line anim-in";
+          d.textContent = line;
+          cb.appendChild(d);
+        });
+      }
+
+      document.querySelectorAll(".lang-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          lang = btn.dataset.lang;
+          localStorage.setItem("lab10_walkthrough_lang", lang);
+          applyLanguage();
+        });
+      });
+
+      $("btn-theme").addEventListener("click", () => {
+        theme = theme === "dark" ? "light" : "dark";
+        localStorage.setItem("lab10_walkthrough_theme", theme);
+        applyTheme();
+      });
+
+      document.querySelectorAll(".mode-pill").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          stopPlayback();
+          currentMode = btn.dataset.mode;
+          stepIndex = 0;
+          setVTab(SCENARIOS[currentMode].focusTab);
+          render();
+        });
+      });
+
+      document.querySelectorAll(".view-tab").forEach((btn) => {
+        btn.addEventListener("click", () => setVTab(btn.dataset.vtab));
+      });
+
+      $("btn-play").addEventListener("click", togglePlayback);
+      $("btn-prev").addEventListener("click", () => { stopPlayback(); if (stepIndex > 0) { stepIndex -= 1; render(); } });
+      $("btn-next").addEventListener("click", () => { stopPlayback(); if (stepIndex < SCENARIOS[currentMode].steps.length - 1) { stepIndex += 1; render(); } });
+      $("btn-reset").addEventListener("click", () => { stopPlayback(); stepIndex = 0; render(); });
+      $("speed-select").addEventListener("change", () => { if (playTimer) { stopPlayback(); togglePlayback(); } });
+
+      document.querySelectorAll(".node-box").forEach((el) => {
+        el.addEventListener("click", () => renderInspector(el.dataset.node));
+      });
+      $("ni-close").addEventListener("click", () => {
+        selectedNode = null;
+        $("node-inspector").classList.add("hidden");
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+        if (e.key === "ArrowRight") { stopPlayback(); if (stepIndex < SCENARIOS[currentMode].steps.length - 1) { stepIndex += 1; render(); } }
+        else if (e.key === "ArrowLeft") { stopPlayback(); if (stepIndex > 0) { stepIndex -= 1; render(); } }
+        else if (e.key === " ") { e.preventDefault(); togglePlayback(); }
+      });
+
+      setVTab(SCENARIOS[currentMode].focusTab);
+      applyLanguage();
+    })();
+  </script>
+</body>
+</html>

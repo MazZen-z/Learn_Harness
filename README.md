@@ -13,10 +13,10 @@
 </p>
 
 <p align="center">
-  <img alt="Python 3.12+" src="https://img.shields.io/badge/Python-3.12%2B-1D4ED8?style=flat-square" />
+  <img alt="Python & TypeScript" src="https://img.shields.io/badge/Python%20%2B%20TypeScript-Node%2022%2B-1D4ED8?style=flat-square" />
   <img alt="Zero Agent Frameworks" src="https://img.shields.io/badge/Labs%2001--09-Zero%20Agent%20Frameworks-1F2937?style=flat-square" />
-  <img alt="Offline Tests" src="https://img.shields.io/badge/Offline%20Tests-24%20Passing-047857?style=flat-square" />
-  <img alt="Visualizers" src="https://img.shields.io/badge/Visualizers-9%20Interactive%20(EN%2FZH)-374151?style=flat-square" />
+  <img alt="Offline Tests" src="https://img.shields.io/badge/Offline%20Tests-27%20Passing%20(24%20Py%20%2B%203%20TS)-047857?style=flat-square" />
+  <img alt="Visualizers" src="https://img.shields.io/badge/Visualizers-10%20Interactive%20(EN%2FZH)-374151?style=flat-square" />
 </p>
 
 Most AI agent tutorials hide the runtime behind framework abstractions. When a production agent drops KV cache, corrupts a working tree, loops on the same compiler error, or leaves orphaned subprocesses behind, black-box wrappers give you nowhere to look.
@@ -55,11 +55,14 @@ git clone https://github.com/MazZen-z/Learn_Harness.git
 cd Learn_Harness
 uv sync
 
-# Run all 24 offline end-to-end tests across Labs 02-09 ($0 API cost)
+# Run all 24 Python offline tests (Labs 02-09) & Lab 09 multi-agent demo
 uv run pytest -v
-
-# Run the Lab 09 multi-agent team demo (real threads + git worktrees + independent verifier)
 uv run python labs/lab09_agent_teams/demo_runner.py --demo-offline
+
+# Run Stage 2B TypeScript tests & Lab 10 cross-process SQLite HITL demo (Node 22+)
+npm install
+npm run test:ts
+npm run lab10:offline
 ```
 
 <details>
@@ -117,14 +120,15 @@ Mounted directly onto Lab 05's `AgentKernel` with **zero changes to `kernel/loop
 | **08** | [`lab08_worktree_lanes`](./labs/lab08_worktree_lanes/README.md) | Real `git worktree` execution lanes editing the same file concurrently with a 100% clean main tree, `.pyc`-free diff extraction, DAG guard synergy, and selective RAII cleanup | [Open](./labs/lab08_worktree_lanes/visualizer.html) | Done |
 | **09** | [`lab09_agent_teams`](./labs/lab09_agent_teams/README.md) | Async multi-agent team: CAS atomic task claiming, cursor-tracked JSONL mailbox, `Condition` Idle/Wake bus, independent Verifier reject/retry loop, and graceful shutdown handshake | [Open](./labs/lab09_agent_teams/visualizer.html) | Done |
 
-### Phase 2B: Commercial Orchestration & Hybrid Production (Labs 10–11)
+### Phase 2B: Commercial TypeScript Runtime & Frontier Harness Dissection (Labs 10–12 · TypeScript)
 
-Applying first-principles harness mastery to commercial graph frameworks.
+Commercial coding harnesses converge on **TypeScript** (event loop without GIL, strict discriminated unions + Zod, `AbortSignal`, single-CLI distribution). Stage 2B transitions to TypeScript and prepares the RFC for a standalone **Phase 3 Production TypeScript Harness**.
 
-| Lab | Module | Scope | Visualizer | Status |
+| Lab | Module | What You Build & Prove | Visualizer | Status |
 | :---: | :--- | :--- | :---: | :---: |
-| **10** | `lab10_langgraph_durable` | Production `LangGraph`: durable `StateGraph`, SQLite checkpointer, and cross-process human-in-the-loop `interrupt()` / `resume` | — | Planned |
-| **11** | `lab11_hybrid_arch` | Hybrid production architecture (outer deterministic LangGraph state machine + inner custom Harness & MCP) and 2026 commercial framework selection matrix | — | Planned |
+| **10** | [`lab10_ts_langgraph`](./labs/lab10_ts_langgraph/README.md) | Commercial `@langchain/langgraph` (TS): zero-addon `NodeSqliteSaver` (`node:sqlite` WAL + `WRITES_IDX_MAP`), cross-process HITL `interrupt()` / `Command({ resume })` with 0 recompute, Zod validation, and SQLite Time-Travel forking | [Open](./labs/lab10_ts_langgraph/visualizer.html) | Done |
+| **11** | `lab11_ts_hybrid_arch` | TypeScript hybrid production architecture (outer deterministic LangGraph.js + inner white-box TS harness, native MCP & `AbortSignal`) and 2026 commercial framework selection matrix | — | Planned |
+| **12** | `lab12_harness_dissection` | White-box side-by-side dissection: **Claude Code / Agent SDK** vs **DeepSeek Harness (`dsh` / Cordis)**, producing the **Phase 3 Production Harness RFC & TS Interface Contracts** | — | Planned |
 
 ---
 

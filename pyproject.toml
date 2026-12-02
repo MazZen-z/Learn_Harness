@@ -18,5 +18,5 @@ dev = [
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["labs"]
-norecursedirs = ["fixtures", ".venv", ".git", "traces"]
+norecursedirs = ["fixtures", ".venv", ".git", "traces", "node_modules"]
 

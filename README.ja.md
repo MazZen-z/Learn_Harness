@@ -13,10 +13,10 @@
 </p>
 
 <p align="center">
-  <img alt="Python 3.12+" src="https://img.shields.io/badge/Python-3.12%2B-1D4ED8?style=flat-square" />
+  <img alt="Python & TypeScript" src="https://img.shields.io/badge/Python%20%2B%20TypeScript-Node%2022%2B-1D4ED8?style=flat-square" />
   <img alt="エージェントフレームワーク不使用" src="https://img.shields.io/badge/Labs%2001--09-フレームワーク不使用-1F2937?style=flat-square" />
-  <img alt="オフラインテスト" src="https://img.shields.io/badge/オフラインテスト-24%20件成功-047857?style=flat-square" />
-  <img alt="ビジュアライザー" src="https://img.shields.io/badge/ビジュアライザー-9%20本%20(EN%2FZH)-374151?style=flat-square" />
+  <img alt="オフラインテスト" src="https://img.shields.io/badge/オフラインテスト-27%20件成功%20(24%20Py%20%2B%203%20TS)-047857?style=flat-square" />
+  <img alt="ビジュアライザー" src="https://img.shields.io/badge/ビジュアライザー-10%20本%20(EN%2FZH)-374151?style=flat-square" />
 </p>
 
 多くの AI エージェント入門は、ランタイムの挙動をフレームワークの裏側に隠してしまいます。しかし本番運用で KV Cache の無効化、作業ツリーの競合破壊、エラーの無限ループ、孤立サブプロセスの残留が起きたとき、ブラックボックスのラッパーでは原因を追えません。
@@ -55,11 +55,14 @@ git clone https://github.com/MazZen-z/Learn_Harness.git
 cd Learn_Harness
 uv sync
 
-# Labs 02-09 の全 24 本のオフライン E2E テストを実行（API コスト $0）
+# Python の全 24 本オフラインテスト（Labs 02-09）と Lab 09 デモを実行
 uv run pytest -v
-
-# Lab 09 非同期マルチエージェントチームのデモを実行（実スレッド + git worktree + 独立 Verifier）
 uv run python labs/lab09_agent_teams/demo_runner.py --demo-offline
+
+# Stage 2B TypeScript テストと Lab 10 クロスプロセス SQLite HITL デモ（Node 22+）
+npm install
+npm run test:ts
+npm run lab10:offline
 ```
 
 <details>
@@ -111,14 +114,15 @@ uv run python labs/lab09_agent_teams/demo_runner.py --demo-offline
 | **08** | [`lab08_worktree_lanes`](./labs/lab08_worktree_lanes/README.md) | 実 `git worktree` 実行レーン（同一ファイルの並行編集でも main は 100% クリーン）、`.pyc` 汚染防止 Diff 抽出、DAG 連動と RAII 選択的回収 | [開く](./labs/lab08_worktree_lanes/visualizer.html) | 完了 |
 | **09** | [`lab09_agent_teams`](./labs/lab09_agent_teams/README.md) | 非同期マルチエージェントチーム：CAS 排他タスク取得、カーソル永続 JSONL メールボックス、`Condition` Idle/Wake、独立 Verifier 差し戻し修正とグレースフル停止 | [開く](./labs/lab09_agent_teams/visualizer.html) | 完了 |
 
-### Phase 2B：商用オーケストレーションとハイブリッド構成（Labs 10–11）
+### Phase 2B：商用 TypeScript ランタイムと最先端ハーネス解剖（Labs 10–12 · TypeScript）
 
-第 1〜9 章で培った内部理解をベースに商用グラフフレームワークへ橋渡しします。
+商用コーディングハーネスは **TypeScript** へ収束しています（GIL のない非同期イベントループ、厳密な判別共用体 + Zod、`AbortSignal`）。Stage 2B から TypeScript に移行し、**Phase 3（実用 TS ハーネス自社開発）** に向けた公式 RFC を設計します。
 
-| 章 | ディレクトリ | テーマ | 可視化 | 状況 |
+| 章 | ディレクトリ | 実装と検証のポイント | 可視化 | 状況 |
 | :---: | :--- | :--- | :---: | :---: |
-| **10** | `lab10_langgraph_durable` | 商用 `LangGraph`：永続 `StateGraph`、SQLite Checkpointer、プロセス跨ぎ HITL `interrupt()` / `resume` | — | 計画中 |
-| **11** | `lab11_hybrid_arch` | ハイブリッド本番構成（外層 LangGraph 状態機械 + 内層自作 Harness/MCP）と 2026 年商用フレームワーク選定マトリクス | — | 計画中 |
+| **10** | [`lab10_ts_langgraph`](./labs/lab10_ts_langgraph/README.md) | 商用 `@langchain/langgraph`（TS）：ネイティブコンパイル不要の `NodeSqliteSaver`（`node:sqlite` WAL + `WRITES_IDX_MAP`）、再計算 0 のクロスプロセス HITL `interrupt()` / `Command({ resume })`、Zod 契約検証と Time-Travel 分岐 | [開く](./labs/lab10_ts_langgraph/visualizer.html) | 完了 |
+| **11** | `lab11_ts_hybrid_arch` | TypeScript ハイブリッド本番構成（外層 LangGraph.js + 内層自作 TS ハーネス・ネイティブ MCP・`AbortSignal`）と 2026 年商用フレームワーク選定マトリクス | — | 計画中 |
+| **12** | `lab12_harness_dissection` | ソースコード水準の徹底比較：**Claude Code / Agent SDK** vs **DeepSeek Harness（`dsh` / Cordis）** と **Phase 3 実用ハーネス RFC・TS インターフェース設計** | — | 計画中 |
 
 ---
 

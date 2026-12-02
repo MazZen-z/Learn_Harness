@@ -1,0 +1,23 @@
+{
+  "name": "learn-harness-ts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Stage 2B TypeScript labs: Commercial LangGraph.js, Hybrid Production Architecture & Frontier Harness Dissection.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:ts": "vitest run",
+    "lab10:offline": "tsx labs/lab10_ts_langgraph/demo_runner.ts --demo-offline"
+  },
+  "dependencies": {
+    "@langchain/langgraph": "^1.0.0",
+    "@langchain/langgraph-checkpoint": "^1.0.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.1.0"
+  }
+}

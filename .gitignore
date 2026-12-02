@@ -17,6 +17,12 @@ __pycache__/
 # Runtime traces & eval artifacts
 traces/
 *.jsonl
+*.sqlite
+*.sqlite-*
+
+# TypeScript / Node
+node_modules/
+dist/
 
 # IDE & OS
 .idea/

@@ -13,10 +13,10 @@
 </p>
 
 <p align="center">
-  <img alt="Python 3.12+" src="https://img.shields.io/badge/Python-3.12%2B-1D4ED8?style=flat-square" />
+  <img alt="Python & TypeScript" src="https://img.shields.io/badge/Python%20%2B%20TypeScript-Node%2022%2B-1D4ED8?style=flat-square" />
   <img alt="零第三方 Agent 框架" src="https://img.shields.io/badge/Labs%2001--09-零第三方%20Agent%20框架-1F2937?style=flat-square" />
-  <img alt="离线测试" src="https://img.shields.io/badge/离线测试-24%20项通过-047857?style=flat-square" />
-  <img alt="交互可视化" src="https://img.shields.io/badge/交互演示-9%20个双语网页-374151?style=flat-square" />
+  <img alt="离线测试" src="https://img.shields.io/badge/离线测试-27%20项通过%20(24%20Py%20%2B%203%20TS)-047857?style=flat-square" />
+  <img alt="交互可视化" src="https://img.shields.io/badge/交互演示-10%20个双语网页-374151?style=flat-square" />
 </p>
 
 绝大多数 Agent 教程把运行时藏在厚重的框架封装之后。一旦生产环境出现 Prefix KV Cache 击穿、多任务写坏工作目录、模型陷入重复报错死循环，或会话异常退出留下孤儿进程，黑盒封装让你无从下手。
@@ -55,11 +55,14 @@ git clone https://github.com/MazZen-z/Learn_Harness.git
 cd Learn_Harness
 uv sync
 
-# 运行 Labs 02-09 全量 24 条离线端到端测试（零 API 消耗）
+# 运行 Python 全量 24 条离线测试（Labs 02-09）与 Lab 09 多 Agent 团队演示
 uv run pytest -v
-
-# 运行 Lab 09 异步多 Agent 团队演示（真实多线程 + git worktree + 独立 Verifier 打回重修）
 uv run python labs/lab09_agent_teams/demo_runner.py --demo-offline
+
+# 运行 Stage 2B TypeScript 测试与 Lab 10 跨进程 SQLite HITL 演示（Node 22+）
+npm install
+npm run test:ts
+npm run lab10:offline
 ```
 
 <details>
@@ -119,14 +122,15 @@ uv run python labs/lab09_agent_teams/demo_runner.py --demo-offline
 | **08** | [`lab08_worktree_lanes`](./labs/lab08_worktree_lanes/README.md) | 真实 `git worktree` 隔离通道（双通道并发改同一文件零冲突、主工作区 100% 干净）、零 `.pyc` 污染 Diff 提炼、DAG 守卫联动与 RAII 选择性回收 | [打开](./labs/lab08_worktree_lanes/visualizer.html) | 已完成 |
 | **09** | [`lab09_agent_teams`](./labs/lab09_agent_teams/README.md) | 异步多 Agent 团队：CAS 原子抢单、游标持久化 JSONL 邮箱、`Condition` 零空转 Idle/Wake、独立 Verifier 打回重修与优雅停机握手 | [打开](./labs/lab09_agent_teams/visualizer.html) | 已完成 |
 
-### Phase 2B：商业编排框架与混合生产架构（Labs 10–11）
+### Phase 2B：商业级 TypeScript 运行时与前沿 Harness 拆解（Labs 10–12 · TypeScript）
 
-带着前 9 章的底层白盒功底切入商业编排框架选型与生产融合。
+商业级 Coding Harness 全面收敛至 **TypeScript**（无 GIL 异步事件循环、编译期判别联合 + Zod、`AbortSignal` 全链路取消、单 CLI 分发）。Stage 2B 正式切换至 TypeScript，并为独立商业化仓库 **Phase 3 自研生产级 TS Harness** 输出正式架构 RFC。
 
-| 章节 | 目录 | 核心主题 | 交互演示 | 状态 |
+| 章节 | 目录 | 核心实现与验证 | 交互演示 | 状态 |
 | :---: | :--- | :--- | :---: | :---: |
-| **10** | `lab10_langgraph_durable` | 商业级 `LangGraph`：持久化 `StateGraph`、SQLite Checkpointer 与跨进程人工审批 `interrupt()` / `resume` | — | 规划中 |
-| **11** | `lab11_hybrid_arch` | 混合生产架构（外层 LangGraph 确定性状态机 + 内层自研 Harness/MCP）与 2026 商业框架全景对比选型 | — | 规划中 |
+| **10** | [`lab10_ts_langgraph`](./labs/lab10_ts_langgraph/README.md) | 商业级 `@langchain/langgraph`（TS）：零原生编译坑的 `NodeSqliteSaver`（`node:sqlite` WAL + `WRITES_IDX_MAP`）、跨进程 HITL `interrupt()` / `Command({ resume })` 零重算续跑、Zod 契约与 SQLite Time-Travel 分叉 | [打开](./labs/lab10_ts_langgraph/visualizer.html) | 已完成 |
+| **11** | `lab11_ts_hybrid_arch` | TypeScript 混合生产架构（外层 LangGraph.js 确定性状态机 + 内层白盒 TS Harness / 原生 MCP / `AbortSignal`）与 2026 商业框架选型矩阵 | — | 规划中 |
+| **12** | `lab12_harness_dissection` | 源码级双强横向拆解：**Claude Code / Agent SDK** vs **DeepSeek Harness（`dsh` / Cordis）**，输出 **Phase 3 自研生产级 Harness 架构 RFC 与 TS 接口契约** | — | 规划中 |
 
 ---
 
