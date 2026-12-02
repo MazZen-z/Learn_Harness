@@ -28,7 +28,7 @@
 | **Lab 02** | [`labs/lab02_event_eval`](./labs/lab02_event_eval/README.md) | Event-Sourced Session + 三路确定性投影（`dsh` 思路）+ 崩溃续跑 + 防作弊自动评测器 | [`visualizer.html`](./labs/lab02_event_eval/visualizer.html) | ✅ 已完成 |
 | **Lab 03** | [`labs/lab03_aci_recovery`](./labs/lab03_aci_recovery/README.md) | ACI 防呆工具（AST 事务回滚 + 94% 噪声蒸馏）、错误指纹死循环打断与受控 A/B 评测 | [`visualizer.html`](./labs/lab03_aci_recovery/visualizer.html) | ✅ 已完成 |
 | **Lab 04** | [`labs/lab04_context_skills`](./labs/lab04_context_skills/README.md) | 非破坏性 Compaction（安全 Turn 边界）、Skills 三层渐进加载（省 82.9% 前缀）与外部笔记 `PLAN.md` | [`visualizer.html`](./labs/lab04_context_skills/visualizer.html) | ✅ 已完成 |
-| **Lab 05** | `labs/lab05_cordis_plugins` | 100 行轻量 RAII 插件容器（Cordis 思想）与 5 大生命周期接缝 | — | 🚧 待开始 |
+| **Lab 05** | [`labs/lab05_cordis_plugins`](./labs/lab05_cordis_plugins/README.md) | 150 行 Cordis 风格 RAII 插件微内核、Service 级联清理、5 大接缝与 6 个可逆业务插件 | [`visualizer.html`](./labs/lab05_cordis_plugins/visualizer.html) | ✅ 已完成 |
 | **Lab 06** | `labs/lab06_mcp_subagent` | MCP Client 协议对接、Sub-agent 上下文隔离与多轮去噪评测 | — | 🚧 待开始 |
 
 ---

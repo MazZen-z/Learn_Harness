@@ -1,0 +1,1343 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 05 · Cordis-Inspired RAII PluginScope Microkernel &amp; 5 Seams</title>
+  <style>
+    /* =========================================================================
+       Design Tokens (Consistent with Labs 01–04 · Self-Contained · Zero CDN)
+       ========================================================================= */
+    :root,
+    [data-theme="dark"] {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-subtle: #11161d;
+      --border: #30363d;
+      --border-subtle: #21262d;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --code: #c9d1d9;
+      --primary: #58a6ff;
+      --primary-fg: #0d1117;
+      --success: #3fb950;
+      --warning: #d29922;
+      --error: #f85149;
+      --purple: #bc8cff;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    [data-theme="light"] {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-subtle: #f3f6f9;
+      --border: #d0d7de;
+      --border-subtle: #e5e9ef;
+      --text: #1f2328;
+      --text-muted: #59636e;
+      --code: #24292f;
+      --primary: #0969da;
+      --primary-fg: #ffffff;
+      --success: #1a7f37;
+      --warning: #9a6700;
+      --error: #cf222e;
+      --purple: #8250df;
+      --shadow: 0 1px 3px rgba(31, 35, 40, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; background-color: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .container { max-width: 1360px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+    .card { background-color: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+
+    .tint-primary { background-color: color-mix(in srgb, var(--primary) 12%, transparent); border-color: color-mix(in srgb, var(--primary) 45%, transparent); }
+    .tint-success { background-color: color-mix(in srgb, var(--success) 13%, transparent); border-color: color-mix(in srgb, var(--success) 45%, transparent); }
+    .tint-warning { background-color: color-mix(in srgb, var(--warning) 14%, transparent); border-color: color-mix(in srgb, var(--warning) 48%, transparent); }
+    .tint-error   { background-color: color-mix(in srgb, var(--error) 14%, transparent);   border-color: color-mix(in srgb, var(--error) 50%, transparent); }
+    .tint-purple  { background-color: color-mix(in srgb, var(--purple) 14%, transparent);  border-color: color-mix(in srgb, var(--purple) 48%, transparent); }
+    .tint-muted   { background-color: var(--surface-subtle); border-color: var(--border-subtle); }
+
+    .header-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    h2, h3 { margin: 0; font-size: 14px; font-weight: 600; }
+    .subtitle { margin: 6px 0 0; font-size: 12.5px; color: var(--text-muted); }
+
+    .badge { display: inline-flex; align-items: center; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); background-color: var(--surface-subtle); }
+    .badge-rect { display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border-subtle); }
+
+    .util-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .lang-switch { display: inline-flex; align-items: center; background-color: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px; }
+    .lang-btn { border: none; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; }
+    .lang-btn.active { background-color: var(--primary); color: var(--primary-fg); }
+    .lang-btn:not(.active):hover { color: var(--text); }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text); cursor: pointer; transition: all 0.15s ease; white-space: nowrap; }
+    .btn:hover:not(:disabled) { border-color: var(--primary); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn-primary { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+    .btn-primary:hover:not(:disabled) { opacity: 0.92; }
+    .btn-muted { color: var(--text-muted); }
+    .btn-muted:hover:not(:disabled) { color: var(--text); }
+
+    .mode-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    .mode-pill { font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text-muted); cursor: pointer; transition: all 0.15s ease; }
+    .mode-pill:hover { color: var(--text); border-color: var(--primary); }
+    .mode-pill.active { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+
+    .playback-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    .playback-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    select.speed-select { font-size: 12px; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text); cursor: pointer; }
+    .kbd-hint { font-size: 12px; color: var(--text-muted); }
+
+    .timeline-strip { display: flex; align-items: center; gap: 6px; overflow-x: auto; margin-top: 12px; padding-bottom: 2px; }
+    .timeline-dot { flex-shrink: 0; font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); color: var(--text-muted); cursor: pointer; transition: all 0.15s ease; }
+    .timeline-dot:hover { border-color: var(--primary); color: var(--text); }
+
+    .main-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; align-items: start; }
+    .col-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    @media (max-width: 1060px) { .main-grid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 640px) { .container { padding: 10px; gap: 12px; } .card { padding: 12px; } .kbd-hint { display: none; } }
+
+    .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+
+    /* SVG Diagram */
+    .svg-wrap { width: 100%; overflow-x: auto; border-radius: 10px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); }
+    svg#arch-svg { width: 100%; min-width: 580px; height: auto; display: block; user-select: none; }
+
+    @keyframes pulseRing { 0%, 100% { opacity: 0.92; transform: scale(1); } 50% { opacity: 0.30; transform: scale(1.016); } }
+    @keyframes dashFlow { to { stroke-dashoffset: -28; } }
+    @keyframes fadeSlideIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+    .active-edge { stroke-dasharray: 7 7; animation: dashFlow 0.8s linear infinite; }
+    .node-box { cursor: pointer; }
+    .node-box:hover .node-card-rect { stroke: var(--primary); }
+    .node-pulse { transform-box: fill-box; transform-origin: center; animation: pulseRing 1.6s ease-in-out infinite; }
+    .anim-in { animation: fadeSlideIn 0.24s ease-out both; }
+
+    .inspector-box { margin-top: 10px; padding: 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); font-size: 12.5px; }
+    .inspector-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+    .inspector-desc { margin: 0; color: var(--text-muted); line-height: 1.55; }
+
+    .narration-desc { margin: 6px 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.6; }
+    .callout { margin-top: 12px; padding: 10px 12px; border-radius: 8px; border: 1px solid transparent; font-size: 12.5px; line-height: 1.55; color: var(--text); }
+    .code-box { margin-top: 12px; padding: 12px; border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); overflow-x: auto; }
+    .code-box pre { margin: 0; font-size: 12px; line-height: 1.6; color: var(--code); white-space: pre; }
+
+    /* Zero-Leak Counter Grid */
+    .zero-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .zero-tile {
+      border-radius: 8px; border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle); padding: 8px; text-align: center; font-size: 11px;
+    }
+    .zero-val { font-size: 17px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+    /* Sub-tabs */
+    .sub-tabs {
+      display: inline-flex; flex-wrap: wrap; gap: 4px; background-color: var(--surface-subtle);
+      border: 1px solid var(--border); border-radius: 8px; padding: 3px; margin-bottom: 10px;
+    }
+    .sub-tab {
+      border: none; background: transparent; color: var(--text-muted); font-size: 11.5px;
+      font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer;
+    }
+    .sub-tab.active { background-color: var(--primary); color: var(--primary-fg); }
+
+    .stack-panel {
+      border-radius: 8px; border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle); padding: 10px; max-height: 255px; overflow-y: auto; font-size: 11.5px;
+    }
+    .stack-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      border-radius: 7px; border: 1px solid var(--border-subtle); padding: 6px 9px; margin-bottom: 6px;
+    }
+    .stack-item.popped { opacity: 0.42; border-style: dashed; text-decoration: line-through; }
+
+    .seam-row {
+      border-radius: 7px; border: 1px solid var(--border-subtle); padding: 7px 9px; margin-bottom: 6px;
+      background-color: var(--surface);
+    }
+    .seam-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+
+    .console-box { border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); padding: 12px; font-size: 12px; line-height: 1.6; max-height: 175px; overflow-y: auto; color: var(--code); }
+    .console-line { white-space: pre-wrap; word-break: break-all; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header -->
+    <header class="card">
+      <div class="header-top">
+        <div style="min-width: 0; flex: 1;">
+          <div class="title-row">
+            <h1 id="ui-title">Lab 05 · Cordis 风格 RAII 插件微内核与 5 大生命周期接缝</h1>
+            <span class="badge mono">labs/lab05_cordis_plugins/</span>
+          </div>
+          <p id="ui-subtitle" class="subtitle"></p>
+        </div>
+
+        <div class="util-controls">
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button id="lang-zh" class="lang-btn active" data-lang="zh">中文</button>
+            <button id="lang-en" class="lang-btn" data-lang="en">EN</button>
+          </div>
+          <button id="btn-theme" class="btn btn-muted" title="Toggle Dark/Light Theme">
+            <span id="theme-icon">☀</span>
+            <span id="ui-theme-label">浅色</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 Modes -->
+      <div class="mode-bar" role="tablist" aria-label="Walkthrough Modes">
+        <button class="mode-pill active" data-mode="five_seams" id="tab-five_seams"></button>
+        <button class="mode-pill" data-mode="temporal_raii" id="tab-temporal_raii"></button>
+        <button class="mode-pill" data-mode="spatial_cascade" id="tab-spatial_cascade"></button>
+        <button class="mode-pill" data-mode="hotswap_layered" id="tab-hotswap_layered"></button>
+      </div>
+
+      <!-- Playback -->
+      <div class="playback-bar">
+        <div class="playback-group">
+          <button id="btn-play" class="btn btn-primary">
+            <svg id="icon-play" width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.8v10.4L13 8 4 2.8z"/></svg>
+            <svg id="icon-pause" width="13" height="13" viewBox="0 0 16 16" fill="currentColor" class="hidden"><path d="M3.5 2.5h3v11h-3v-11zm6 0h3v11h-3v-11z"/></svg>
+            <span id="ui-play-label">自动播放</span>
+          </button>
+          <button id="btn-prev" class="btn"></button>
+          <button id="btn-next" class="btn"></button>
+          <button id="btn-reset" class="btn btn-muted"></button>
+        </div>
+
+        <div class="playback-group">
+          <span id="ui-kbd-hint" class="kbd-hint"></span>
+          <label class="kbd-hint" for="speed-select" id="ui-speed-label"></label>
+          <select id="speed-select" class="speed-select mono">
+            <option value="4400" id="opt-slow"></option>
+            <option value="2900" id="opt-med" selected></option>
+            <option value="1700" id="opt-fast"></option>
+          </select>
+          <span id="step-counter" class="badge-rect mono tint-muted">Step 1 / 4</span>
+        </div>
+      </div>
+
+      <div id="timeline-dots" class="timeline-strip"></div>
+    </header>
+
+    <!-- Main Grid -->
+    <div class="main-grid">
+
+      <!-- Left Column: SVG Architecture + Narration & Code -->
+      <div class="col-stack">
+        <section class="card">
+          <div class="section-head">
+            <div class="title-row">
+              <span id="turn-badge" class="badge-rect mono tint-primary">STEP</span>
+              <h2 id="stage-title"></h2>
+            </div>
+            <span id="ui-click-hint" style="font-size: 12px; color: var(--text-muted);"></span>
+          </div>
+
+          <div class="svg-wrap">
+            <svg id="arch-svg" viewBox="0 0 768 380" role="img" aria-label="Lab 05 Cordis Microkernel Architecture">
+              <defs>
+                <marker id="arrow-idle" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--text-muted)" opacity="0.45"></path>
+                </marker>
+                <marker id="arrow-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--primary)"></path>
+                </marker>
+                <marker id="arrow-success" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--success)"></path>
+                </marker>
+                <marker id="arrow-warning" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--warning)"></path>
+                </marker>
+                <marker id="arrow-error" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--error)"></path>
+                </marker>
+                <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--purple)"></path>
+                </marker>
+              </defs>
+
+              <!-- Zones -->
+              <rect x="12" y="10" width="468" height="358" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-kernel" x="24" y="28" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="524" y="10" width="232" height="358" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-plugins" x="536" y="28" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <!-- Zero-Crossing Edges -->
+              <g id="edges-layer" fill="none" stroke-width="2" stroke-linecap="round">
+                <path id="edge-loop_to_runtime"    d="M 115 144 C 115 80, 185 80, 264 80" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-runtime_to_provider" d="M 462 72 L 534 72" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-provider_to_runtime" d="M 538 102 L 466 102" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-runtime_to_scope"   d="M 345 126 L 345 154" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-scope_to_runtime"   d="M 385 156 L 385 130" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-scope_to_guards"    d="M 462 192 L 534 192" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-guards_to_scope"    d="M 538 214 L 466 214" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-scope_to_store"     d="M 365 242 L 365 268" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-loop_to_store"      d="M 115 248 C 115 312, 185 312, 264 312" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-store_to_telemetry" d="M 462 320 L 534 320" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+              </g>
+
+              <!-- Node 1: KernelAgentLoop -->
+              <g id="node-loop" class="node-box" data-node="loop">
+                <rect id="ring-loop" x="20" y="142" width="190" height="110" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="24" y="146" width="182" height="102" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="36" y="170" font-size="13" font-weight="700" fill="var(--text)">KernelAgentLoop</text>
+                <text x="36" y="189" font-size="11.5" class="mono" fill="var(--code)">kernel/loop.py</text>
+                <text id="svg-sub-loop" x="36" y="211" font-size="11.5" fill="var(--text-muted)"></text>
+                <text id="loop-status-text" x="36" y="232" font-size="11" class="mono" fill="var(--text-muted)">5 Seams Only ✓</text>
+              </g>
+
+              <!-- Node 2: AgentKernel -->
+              <g id="node-runtime" class="node-box" data-node="runtime">
+                <rect id="ring-runtime" x="264" y="38" width="202" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="42" width="194" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="280" y="65" font-size="13" font-weight="700" fill="var(--text)">AgentKernel</text>
+                <text x="280" y="84" font-size="11.5" class="mono" fill="var(--code)">kernel/runtime.py</text>
+                <text id="runtime-status-text" x="280" y="106" font-size="11.5" class="mono" fill="var(--text-muted)">Tools · Hooks · Svc</text>
+              </g>
+
+              <!-- Node 3: PluginScope (RAII) -->
+              <g id="node-scope" class="node-box" data-node="scope">
+                <rect id="ring-scope" x="264" y="154" width="202" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="158" width="194" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="280" y="181" font-size="13" font-weight="700" fill="var(--text)">PluginScope (RAII)</text>
+                <text x="280" y="200" font-size="11.5" class="mono" fill="var(--code)">_disposers[] LIFO</text>
+                <text id="scope-status-text" x="280" y="222" font-size="11.5" class="mono" fill="var(--text-muted)">Cascade Clean ✓</text>
+              </g>
+
+              <!-- Node 4: EventStore -->
+              <g id="node-store" class="node-box" data-node="store">
+                <rect id="ring-store" x="264" y="268" width="202" height="90" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="272" width="194" height="82" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="280" y="295" font-size="13" font-weight="700" fill="var(--text)">EventStore</text>
+                <text x="280" y="314" font-size="11.5" class="mono" fill="var(--code)">kernel/events.py</text>
+                <text id="store-status-text" x="280" y="336" font-size="11.5" class="mono" fill="var(--text-muted)">Seam 5 Broadcast</text>
+              </g>
+
+              <!-- Node 5: Provider Plugins -->
+              <g id="node-provider" class="node-box" data-node="provider">
+                <rect id="ring-provider" x="534" y="38" width="212" height="90" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="42" width="204" height="82" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="550" y="65" font-size="13" font-weight="700" fill="var(--text)">Provider Plugins</text>
+                <text x="550" y="84" font-size="11.5" class="mono" fill="var(--code)">fs_sandbox · skills</text>
+                <text id="provider-status-text" x="550" y="106" font-size="11.5" class="mono" fill="var(--text-muted)">workspace_service</text>
+              </g>
+
+              <!-- Node 6: Guard / Middleware Plugins -->
+              <g id="node-guards" class="node-box" data-node="guards">
+                <rect id="ring-guards" x="534" y="156" width="212" height="90" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="160" width="204" height="82" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="550" y="183" font-size="13" font-weight="700" fill="var(--text)">Hook Middleware</text>
+                <text x="550" y="202" font-size="11.5" class="mono" fill="var(--code)">hitl · trimmer · recov</text>
+                <text id="guards-status-text" x="550" y="224" font-size="11.5" class="mono" fill="var(--text-muted)">Seams 2, 3, 4</text>
+              </g>
+
+              <!-- Node 7: Telemetry Plugin -->
+              <g id="node-telemetry" class="node-box" data-node="telemetry">
+                <rect id="ring-telemetry" x="534" y="276" width="212" height="82" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="280" width="204" height="74" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="550" y="303" font-size="13" font-weight="700" fill="var(--text)">Telemetry Plugin</text>
+                <text x="550" y="322" font-size="11.5" class="mono" fill="var(--code)">telemetry_plugin.py</text>
+                <text id="telemetry-status-text" x="550" y="341" font-size="11" class="mono" fill="var(--text-muted)">Seam 5 -> trace.md</text>
+              </g>
+
+              <!-- Animated Data Packet -->
+              <g id="packet-group" opacity="0">
+                <circle id="packet-halo" cx="0" cy="0" r="11" fill="var(--primary)" opacity="0.22"/>
+                <circle id="packet-dot" cx="0" cy="0" r="5.5" fill="var(--primary)"/>
+                <g id="packet-tag">
+                  <rect id="packet-tag-bg" x="-66" y="-14" width="132" height="22" rx="6" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.2"/>
+                  <text id="packet-tag-text" x="0" y="1" text-anchor="middle" font-size="11.5" class="mono" font-weight="600" fill="var(--text)">seam</text>
+                </g>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Module Inspector Drawer -->
+          <div id="node-inspector" class="inspector-box hidden anim-in">
+            <div class="inspector-head">
+              <strong id="ni-title"></strong>
+              <button id="ni-close" class="btn btn-muted" style="padding: 2px 8px;"></button>
+            </div>
+            <p id="ni-desc" class="inspector-desc"></p>
+          </div>
+        </section>
+
+        <!-- Narration & Code -->
+        <section class="card">
+          <div class="section-head" style="align-items: flex-start; margin-bottom: 0;">
+            <div style="min-width: 0; flex: 1;">
+              <h3 id="step-heading"></h3>
+              <p id="step-desc" class="narration-desc"></p>
+            </div>
+            <span id="step-lines" class="badge-rect mono tint-muted" style="flex-shrink: 0;"></span>
+          </div>
+
+          <div id="step-callout" class="callout hidden"></div>
+
+          <div class="code-box">
+            <pre id="step-code" class="mono"></pre>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: Zero-Leak Counters + LIFO Stack / 5-Seam Switcher + Console -->
+      <div class="col-stack">
+
+        <!-- Panel 1: Kernel Zero-Leak Telemetry -->
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-zero-title"></h2>
+            <span id="zero-badge" class="badge-rect mono tint-primary">LIVE</span>
+          </div>
+          <div class="zero-grid mono">
+            <div class="zero-tile"><div style="color:var(--text-muted);">Plugins</div><div id="cnt-plugins" class="zero-val">0</div></div>
+            <div class="zero-tile"><div style="color:var(--text-muted);">Tools</div><div id="cnt-tools" class="zero-val">0</div></div>
+            <div class="zero-tile"><div style="color:var(--text-muted);">Hooks</div><div id="cnt-hooks" class="zero-val">0</div></div>
+            <div class="zero-tile"><div style="color:var(--text-muted);">Services</div><div id="cnt-services" class="zero-val">0</div></div>
+          </div>
+        </section>
+
+        <!-- Panel 2: RAII Disposer Stack vs 5 Standard Seams -->
+        <section class="card">
+          <div class="section-head" style="margin-bottom: 8px;">
+            <h2 id="ui-internals-title"></h2>
+          </div>
+
+          <div class="sub-tabs" role="tablist">
+            <button class="sub-tab active" data-stab="seams" id="stab-seams"></button>
+            <button class="sub-tab" data-stab="lifo" id="stab-lifo"></button>
+          </div>
+
+          <div id="panel-seams" class="stack-panel mono"></div>
+          <div id="panel-lifo" class="stack-panel mono hidden"></div>
+        </section>
+
+        <!-- Panel 3: Lifecycle Console -->
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-console-title"></h2>
+            <span id="kernel-pill" class="badge-rect mono tint-success">Kernel Immutable ✓</span>
+          </div>
+          <div id="console-output" class="console-box mono"></div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const UI_I18N = {
+      zh: {
+        pageTitle: "Lab 05 · Cordis 风格 RAII 插件微内核与 5 大生命周期接缝",
+        title: "Lab 05 · Cordis 风格 RAII 插件微内核与 5 大生命周期接缝",
+        subtitle: "吃透 Cordis 论文时空可组合性：用 C++ RAII LIFO Scope 撤销一切副作用，用 Service Provide/Inject 级联消除悬垂引用，让主循环彻底回归零耦合纯骨架。",
+        themeLight: "浅色", themeDark: "深色",
+        tabs: {
+          five_seams: "模式 1 · 极薄内核与 5 大接缝联动",
+          temporal_raii: "模式 2 · 时间可组合 (RAII LIFO 析构)",
+          spatial_cascade: "模式 3 · 空间可组合 (Service 级联清理)",
+          hotswap_layered: "模式 4 · 分层配置栈 & 20x 零泄漏"
+        },
+        play: "自动播放", pause: "暂停播放", prev: "上一步", next: "下一步", reset: "重置",
+        kbdHint: "快捷键: ← / → 单步 · Space 播放", speedLabel: "速度",
+        speedSlow: "0.75x 慢速", speedMed: "1.0x 标准", speedFast: "1.5x 快速",
+        clickHint: "点击任意模块查看源码职责", close: "关闭",
+        svgZoneKernel: "不可变极薄内核 · kernel/（零业务硬编码）",
+        svgZonePlugins: "可逆业务插件层 · plugins/（按需热插拔）",
+        svgSubLoop: "零业务 if/else 纯骨架",
+        zeroTitle: "内核资源计数器（零泄漏自检探针）",
+        internalsTitle: "微内核内部透视（随时手点切换）",
+        stabs: { seams: "1. 五大标准接缝 (Seams)", lifo: "2. RAII 析构栈 (_disposers LIFO)" },
+        consoleTitle: "生命周期日志 & 控制台"
+      },
+      en: {
+        pageTitle: "Lab 05 · Cordis-Inspired RAII PluginScope Microkernel & 5 Seams",
+        title: "Lab 05 · Cordis-Inspired RAII PluginScope Microkernel & 5 Seams",
+        subtitle: "Master Cordis spatiotemporal composability: unwind all side effects in C++ RAII LIFO order, cascade-dispose service dependents to prevent dangling refs, and keep the kernel 100% domain-agnostic.",
+        themeLight: "Light", themeDark: "Dark",
+        tabs: {
+          five_seams: "Mode 1 · Ultra-Thin Kernel & 5 Seams",
+          temporal_raii: "Mode 2 · Temporal (RAII LIFO Teardown)",
+          spatial_cascade: "Mode 3 · Spatial (Service Cascade)",
+          hotswap_layered: "Mode 4 · Layered Stack & 20x Zero-Leak"
+        },
+        play: "Auto Play", pause: "Pause", prev: "Prev", next: "Next", reset: "Reset",
+        kbdHint: "Keys: ← / → step · Space play", speedLabel: "Speed",
+        speedSlow: "0.75x Slow", speedMed: "1.0x Normal", speedFast: "1.5x Fast",
+        clickHint: "Click any module to inspect its role", close: "Close",
+        svgZoneKernel: "Immutable Ultra-Thin Kernel · kernel/ (Zero Domain Logic)",
+        svgZonePlugins: "Reversible Plugin Layer · plugins/ (Hot-Swappable)",
+        svgSubLoop: "Zero business if/else",
+        zeroTitle: "Kernel Registry Counters (Zero-Leak Probe)",
+        internalsTitle: "Microkernel Internals (Switch freely)",
+        stabs: { seams: "1. Five Lifecycle Seams", lifo: "2. RAII Disposer Stack (LIFO)" },
+        consoleTitle: "Lifecycle Log & Console"
+      }
+    };
+
+    const NODE_INFO = {
+      loop: {
+        title: { zh: "KernelAgentLoop · kernel/loop.py [L75–L240]", en: "KernelAgentLoop · kernel/loop.py [L75–L240]" },
+        desc: {
+          zh: "彻底瘦身的纯骨架主循环：没有任何护栏、裁剪、恢复、技能或 Markdown 导出的 import，只负责驱动 Tick 并在 5 个固定位置触发 kernel.emit_hook()。",
+          en: "Pure domain-agnostic skeleton loop: zero imports of guardrails, trimmers, recovery, skills, or telemetry—strictly drives ticks and emits the 5 standard lifecycle hooks."
+        }
+      },
+      runtime: {
+        title: { zh: "AgentKernel · kernel/runtime.py [L210–L373]", en: "AgentKernel · kernel/runtime.py [L210–L373]" },
+        desc: {
+          zh: "维护有序工具表、按优先级排序的 5 大 Hook 列表与服务依赖表。mount() 提供强异常安全保证：插件初始化抛错时自动回滚已注册项，绝不残留半吊子状态。",
+          en: "Manages ordered tools, priority-sorted hooks across 5 seams, and service dependency edges. mount() provides Strong Exception Guarantee by auto-disposing on init failure."
+        }
+      },
+      scope: {
+        title: { zh: "PluginScope (RAII) · kernel/runtime.py [L121–L204]", en: "PluginScope (RAII) · kernel/runtime.py [L121–L204]" },
+        desc: {
+          zh: "Cordis 时间可组合性的核心落地。register_tool / on / provide / effect 全部往 _disposers 压栈反向清理闭包；dispose() 先递归清理子 Scope，再按严格 LIFO 逆序反注册。",
+          en: "Direct realization of Cordis Revertible Effects (C++ RAII Scope Guard). Every registration pushes its inverse cleanup onto _disposers; dispose() unwinds children first, then strict LIFO."
+        }
+      },
+      store: {
+        title: { zh: "EventStore · kernel/events.py [L111–L146]", en: "EventStore · kernel/events.py [L111–L146]" },
+        desc: {
+          zh: "事件追加落盘后自动触发 Seam 5 (on_event_committed)，把遥测投影、trace_readable.md 导出与未来前端流式 UI 彻底解耦出主循环。",
+          en: "Flushes immutable events to JSONL and immediately broadcasts Seam 5 (on_event_committed), decoupling telemetry, markdown rendering, and future live UIs from the core loop."
+        }
+      },
+      provider: {
+        title: { zh: "Provider Plugins · fs_sandbox & skills_context", en: "Provider Plugins · fs_sandbox & skills_context" },
+        desc: {
+          zh: "fs_sandbox 通过 scope.provide('workspace_service') 暴露路径沙箱并注册带风险等级的工具；skills_context 仅在 turn==0 注入 Level-1 前缀以保护 KV Cache。",
+          en: "fs_sandbox provides workspace_service + risk-tagged FS tools; skills_context injects Level-1 skills only at turn==0 to keep Prefix KV Cache intact."
+        }
+      },
+      guards: {
+        title: { zh: "Hook Middleware · hitl · trimmer · recovery", en: "Hook Middleware · hitl · trimmer · recovery" },
+        desc: {
+          zh: "全部通过标准接缝无侵入挂载：guardrails_hitl (Seam 2) 拦截 high_risk；output_trimmer (Seam 3) 裁剪长输出；error_recovery (Seam 4) 打断重复报错死循环。",
+          en: "Mounted cleanly via standard seams: guardrails_hitl (Seam 2) blocks high_risk calls; output_trimmer (Seam 3) caps large outputs; error_recovery (Seam 4) breaks retry loops."
+        }
+      },
+      telemetry: {
+        title: { zh: "Telemetry Plugin · telemetry_plugin.py [L38–L86]", en: "Telemetry Plugin · telemetry_plugin.py [L38–L86]" },
+        desc: {
+          zh: "对应 UE RSI 规范里的 dsh-plugin-ue-trace-exporter：仅订阅 on_event_committed 实时累计指标并在 SessionEndEvent 时渲染 trace_readable.md。",
+          en: "Mirrors dsh-plugin-ue-trace-exporter in UE_DSH_RSI_Engineering_Spec.md: subscribes solely to on_event_committed to fold metrics and flush trace_readable.md."
+        }
+      }
+    };
+
+    function t(v) {
+      return (v && typeof v === "object" && ("zh" in v || "en" in v)) ? (v[currentLang] ?? v.en ?? v.zh) : v;
+    }
+
+    const SCENARIOS = {
+      five_seams: [
+        {
+          turn: "SEAM 1",
+          title: { zh: "Seam 1 (before_model_call)：启动期注入 Skills L1 静态前缀", en: "Seam 1 (before_model_call): Inject Static Skills L1 at Boot" },
+          heading: { zh: "1. 仅在 turn==0 装配前缀，保住 DeepSeek Prefix KV Cache", en: "1. Assemble Static Prefix Only at turn==0 (KV Cache Safe)" },
+          desc: {
+            zh: "KernelAgentLoop 本身不知道 Skills 是什么！它在 turn=0 发出 before_model_call 钩子，skills_context_plugin 将 Level-1 目录追加到 extra_system_sections，锁定成静态前缀。",
+            en: "KernelAgentLoop knows nothing about Skills! At turn=0 it fires before_model_call; skills_context_plugin appends the Level-1 index to extra_system_sections once, locking the prefix."
+          },
+          lines: "kernel/loop.py L96–L101 · skills_context_plugin.py L28–L35",
+          code: {
+            zh: `boot_ctx = ModelCallContext(turn=0, system_prompt=base_system_prompt, messages=[])\nself.kernel.emit_hook("before_model_call", boot_ctx)\n# skills_context_plugin 在 turn==0 写入 Level-1 索引；turn>=1 保持前缀绝对不变！`,
+            en: `boot_ctx = ModelCallContext(turn=0, system_prompt=base_system_prompt, messages=[])\nself.kernel.emit_hook("before_model_call", boot_ctx)\n# skills_context_plugin injects Level-1 at turn==0 only -> byte-identical KV prefix!`
+          },
+          activeNodes: ["loop", "runtime", "provider"],
+          tone: "primary",
+          routes: [
+            { edge: "loop_to_runtime", label: { zh: "emit before_model_call(t=0)", en: "emit before_model_call(t=0)" }, tone: "primary" },
+            { edge: "runtime_to_provider", label: { zh: "skills L1 index", en: "skills L1 index" }, tone: "primary" }
+          ],
+          status: { loop: "Boot (turn=0)", runtime: "Seam 1 firing", scope: "6 Scopes Active", store: "SessionStart", provider: "L1 Injected ✓", guards: "Standby", telemetry: "Listening" },
+          counts: { plugins: 6, tools: 5, hooks: 6, services: 1 },
+          defaultSTab: "seams",
+          activeSeam: "before_model_call",
+          seams: [
+            { name: "1. before_model_call", owners: "skills_context", note: { zh: "FIRING: 注入静态 L1 索引", en: "FIRING: static L1 prefix" } },
+            { name: "2. before_tool_call", owners: "guardrails_hitl", note: { zh: "待命", en: "Standby" } },
+            { name: "3. after_tool_call", owners: "output_trimmer, error_recovery", note: { zh: "待命", en: "Standby" } },
+            { name: "4. on_tool_error", owners: "error_recovery", note: { zh: "待命", en: "Standby" } },
+            { name: "5. on_event_committed", owners: "telemetry", note: { zh: "收到 SessionStartEvent", en: "Received SessionStartEvent" } }
+          ],
+          lifoStack: [
+            { label: "skills_context: unregister_tool:load_skill", status: "armed" },
+            { label: "skills_context: remove_hook:before_model_call", status: "armed" },
+            { label: "guardrails_hitl: remove_hook:before_tool_call", status: "armed" },
+            { label: "guardrails_hitl: detach_dep:workspace_service", status: "armed" },
+            { label: "fs_sandbox: revoke_service:workspace_service", status: "armed" }
+          ],
+          logs: [
+            "[Kernel] Mounted 6 plugins via layered patches (zero business code in kernel/loop.py)",
+            "[Seam 1] skills_context injected Level-1 metadata into static system_prompt"
+          ]
+        },
+        {
+          turn: "SEAM 2",
+          title: { zh: "Seam 2 (before_tool_call)：HITL 护栏拦截高危 delete_file！", en: "Seam 2 (before_tool_call): HITL Guardrail Blocks delete_file!" },
+          heading: { zh: "2. 工具真正执行前被护栏置 ctx.blocked=True，重要文件毫发无伤", en: "2. Blocked Pre-Execution via ctx.blocked=True — Disk Untouched" },
+          desc: {
+            zh: "模型尝试调用 delete_file('important.txt')（标注 risk_level='high_risk'）。内核先发 before_tool_call，guardrails_hitl 拒绝放行并设置 ctx.blocked=True，跳过 dispatch_tool 直接返回护栏错误观测！",
+            en: "Model tries delete_file('important.txt') (risk_level='high_risk'). Before dispatch, guardrails_hitl rejects it via ctx.blocked=True—skipping execution and keeping important.txt completely safe!"
+          },
+          lines: "kernel/loop.py L162–L177 · guardrails_hitl_plugin.py L45–L60",
+          code: {
+            zh: `self.kernel.emit_hook("before_tool_call", pre_ctx)\nif pre_ctx.blocked:\n    output = f"ERROR: BLOCKED_BY_GUARDRAIL — {pre_ctx.block_reason}"\nelse:\n    output, is_err, dur_ms = self.kernel.dispatch_tool(tc.name, tc.arguments_raw)`,
+            en: `self.kernel.emit_hook("before_tool_call", pre_ctx)\nif pre_ctx.blocked:\n    output = f"ERROR: BLOCKED_BY_GUARDRAIL — {pre_ctx.block_reason}"\nelse:\n    output, is_err, dur_ms = self.kernel.dispatch_tool(tc.name, tc.arguments_raw)`
+          },
+          activeNodes: ["loop", "runtime", "scope", "guards"],
+          tone: "error",
+          routes: [
+            { edge: "loop_to_runtime", label: { zh: "delete_file (high_risk)", en: "delete_file (high_risk)" }, tone: "warning" },
+            { edge: "scope_to_guards", label: { zh: "Seam 2 check", en: "Seam 2 check" }, tone: "error" },
+            { edge: "guards_to_scope", label: { zh: "ctx.blocked=True!", en: "ctx.blocked=True!" }, tone: "error" }
+          ],
+          status: { loop: "Tool Skipped ✓", runtime: "Seam 2 Blocked", scope: "Guard Active", store: "blocked=True", provider: "Disk Safe ✓", guards: "HITL REJECT!", telemetry: "blocked_calls=1" },
+          counts: { plugins: 6, tools: 5, hooks: 6, services: 1 },
+          defaultSTab: "seams",
+          activeSeam: "before_tool_call",
+          seams: [
+            { name: "1. before_model_call", owners: "skills_context", note: { zh: "已就绪", en: "Ready" } },
+            { name: "2. before_tool_call", owners: "guardrails_hitl", note: { zh: "BLOCKED delete_file (high_risk)!", en: "BLOCKED delete_file (high_risk)!" } },
+            { name: "3. after_tool_call", owners: "output_trimmer, error_recovery", note: { zh: "待命", en: "Standby" } },
+            { name: "4. on_tool_error", owners: "error_recovery", note: { zh: "即将介入", en: "Next up" } },
+            { name: "5. on_event_committed", owners: "telemetry", note: { zh: "记录 blocked=1", en: "Logged blocked=1" } }
+          ],
+          lifoStack: [
+            { label: "skills_context: unregister_tool:load_skill", status: "armed" },
+            { label: "guardrails_hitl: remove_hook:before_tool_call", status: "armed" },
+            { label: "guardrails_hitl: detach_dep:workspace_service", status: "armed" },
+            { label: "fs_sandbox: revoke_service:workspace_service", status: "armed" }
+          ],
+          logs: [
+            "[Seam 2] guardrails_hitl: BLOCK:delete_file:high_risk -> ctx.blocked=True",
+            "[Sandbox] important.txt was NOT deleted!"
+          ]
+        },
+        {
+          turn: "SEAM 3 & 4",
+          title: { zh: "Seam 3 输出裁剪 + Seam 4 连续报错触发插件级 LOOP_BREAK", en: "Seam 3 Output Trimming + Seam 4 Plugin-Level LOOP_BREAK" },
+          heading: { zh: "3. 各插件只管自己那一小段接缝，彼此完全解耦", en: "3. Orthogonal Plugins Compose Cleanly Without Knowing Each Other" },
+          desc: {
+            zh: "读 1,512 字符的 big.txt 时，output_trimmer 在 Seam 3 自动头尾裁剪到 200 字符；当模型第 2 次执着重试被拦截的 delete_file 时，error_recovery 在 Seam 4 注入 [PLUGIN:LOOP_BREAK] 劝退死循环！",
+            en: "Reading 1,512-char big.txt is trimmed in Seam 3 by output_trimmer; when the model retries delete_file a 2nd time, error_recovery fires in Seam 4 injecting [PLUGIN:LOOP_BREAK]!"
+          },
+          lines: "output_trimmer_plugin.py L20–L31 · error_recovery_plugin.py L40–L66",
+          code: {
+            zh: `# Seam 3: output_trimmer_plugin (priority=50) -> 裁剪 big.txt 1512 -> ~250 chars\n# Seam 4: error_recovery_plugin (priority=20) -> 第 2 次相同报错注入:\nctx.output += "\\n\\n[PLUGIN:LOOP_BREAK] Stop retrying blindly and inspect workspace!"`,
+            en: `# Seam 3: output_trimmer_plugin (priority=50) -> trims big.txt 1512 -> ~250 chars\n# Seam 4: error_recovery_plugin (priority=20) -> 2nd identical error injects:\nctx.output += "\\n\\n[PLUGIN:LOOP_BREAK] Stop retrying blindly and inspect workspace!"`
+          },
+          activeNodes: ["runtime", "scope", "guards"],
+          tone: "purple",
+          routes: [
+            { edge: "scope_to_guards", label: { zh: "Seam 3 trim + Seam 4 error", en: "Seam 3 trim + Seam 4 error" }, tone: "purple" },
+            { edge: "guards_to_scope", label: { zh: "[PLUGIN:LOOP_BREAK]", en: "[PLUGIN:LOOP_BREAK]" }, tone: "purple" }
+          ],
+          status: { loop: "Zero Coupling ✓", runtime: "Seams 3 & 4", scope: "Middleware OK", store: "ToolResultEvent", provider: "big.txt read", guards: "TRIM + LOOP_BREAK", telemetry: "Tracking" },
+          counts: { plugins: 6, tools: 5, hooks: 6, services: 1 },
+          defaultSTab: "seams",
+          activeSeam: "on_tool_error",
+          seams: [
+            { name: "1. before_model_call", owners: "skills_context", note: { zh: "静态前缀不变", en: "Prefix static" } },
+            { name: "2. before_tool_call", owners: "guardrails_hitl", note: { zh: "再次拦截 delete_file", en: "Blocked 2nd attempt" } },
+            { name: "3. after_tool_call", owners: "output_trimmer, error_recovery", note: { zh: "big.txt 1512c -> 250c ✓", en: "big.txt 1512c -> 250c ✓" } },
+            { name: "4. on_tool_error", owners: "error_recovery", note: { zh: "FIRING: [PLUGIN:LOOP_BREAK]!", en: "FIRING: [PLUGIN:LOOP_BREAK]!" } },
+            { name: "5. on_event_committed", owners: "telemetry", note: { zh: "实时统计中", en: "Folding metrics" } }
+          ],
+          lifoStack: [
+            { label: "error_recovery: remove_hook:on_tool_error", status: "armed" },
+            { label: "error_recovery: remove_hook:after_tool_call", status: "armed" },
+            { label: "output_trimmer: remove_hook:after_tool_call", status: "armed" },
+            { label: "guardrails_hitl: remove_hook:before_tool_call", status: "armed" }
+          ],
+          logs: [
+            "[Seam 3] output_trimmer: trimmed 1312 chars from read_file('big.txt')",
+            "[Seam 4] error_recovery: LOOP_BREAK triggered on 2nd consecutive delete_file rejection"
+          ]
+        },
+        {
+          turn: "SEAM 5",
+          title: { zh: "Seam 5 (on_event_committed)：Telemetry 插件独立派生报告", en: "Seam 5 (on_event_committed): Telemetry Plugin Folds Report" },
+          heading: { zh: "4. 内核只管写事件，谁想做 Markdown/UI/遥测自己订阅 Seam 5", en: "4. Kernel Only Appends Events; Subscribers Project Views Independently" },
+          desc: {
+            zh: "EventStore 每提交一条事件就回调 on_event_committed。telemetry_plugin 实时更新 LiveTelemetryProjection，收到 SessionEndEvent 后把 trace_readable.md 刷入磁盘——主循环一行 Markdown 代码都不写！",
+            en: "EventStore broadcasts every committed event to Seam 5. telemetry_plugin maintains LiveTelemetryProjection and writes trace_readable.md on SessionEndEvent—zero markdown code inside the kernel!"
+          },
+          lines: "kernel/events.py L134–L145 · telemetry_plugin.py L43–L80",
+          code: {
+            zh: `store = EventStore(\n    path=events_path,\n    on_commit=lambda ev: self.kernel.emit_hook("on_event_committed", ev),\n)\n# 对应 UE RSI 规范里的 dsh-plugin-ue-trace-exporter！`,
+            en: `store = EventStore(\n    path=events_path,\n    on_commit=lambda ev: self.kernel.emit_hook("on_event_committed", ev),\n)\n# Mirrors dsh-plugin-ue-trace-exporter in UE_DSH_RSI_Engineering_Spec.md!`
+          },
+          activeNodes: ["loop", "store", "telemetry"],
+          tone: "success",
+          routes: [
+            { edge: "loop_to_store", label: { zh: "SessionEndEvent", en: "SessionEndEvent" }, tone: "success" },
+            { edge: "store_to_telemetry", label: { zh: "Seam 5 -> trace.md ✓", en: "Seam 5 -> trace.md ✓" }, tone: "success" }
+          ],
+          status: { loop: "Completed ✓", runtime: "Ready to Dispose", scope: "All Healthy", store: "All Flushed ✓", provider: "Disk Pristine ✓", guards: "2 Blocked", telemetry: "trace.md Saved ✓" },
+          counts: { plugins: 6, tools: 5, hooks: 6, services: 1 },
+          defaultSTab: "seams",
+          activeSeam: "on_event_committed",
+          seams: [
+            { name: "1. before_model_call", owners: "skills_context", note: { zh: "完成", en: "Done" } },
+            { name: "2. before_tool_call", owners: "guardrails_hitl", note: { zh: "拦截 2 次高危操作", en: "Blocked 2 high-risk calls" } },
+            { name: "3. after_tool_call", owners: "output_trimmer", note: { zh: "裁剪大文件成功", en: "Trimmed large read" } },
+            { name: "4. on_tool_error", owners: "error_recovery", note: { zh: "打断死循环 1 次", en: "Broke 1 doom loop" } },
+            { name: "5. on_event_committed", owners: "telemetry", note: { zh: "FIRING: trace_readable.md 已落盘 ✓", en: "FIRING: trace_readable.md saved ✓" } }
+          ],
+          lifoStack: [
+            { label: "telemetry: flush_telemetry_marker", status: "armed" },
+            { label: "telemetry: remove_hook:on_event_committed", status: "armed" }
+          ],
+          logs: [
+            "[Seam 5] telemetry_plugin: turns=3 | blocked=2 | tokens=1300 -> trace_readable.md saved!"
+          ]
+        }
+      ],
+
+      temporal_raii: [
+        {
+          turn: "PUSH STACK",
+          title: { zh: "时间可组合：注册即压栈清理闭包（C++ RAII 构造期）", en: "Temporal Composability: Every Register Pushes a Disposer (C++ RAII)" },
+          heading: { zh: "1. 父 Scope 登记 e1, e2，并 fork 子 Scope 登记 c1, c2", en: "1. Parent Scope Pushes e1, e2 and Forks Child Scope c1, c2" },
+          desc: {
+            zh: "就像 C++ 对象构造时按声明顺序初始化成员，每个 PluginScope 在挂载期记录注册顺序（[e1, e2] 与子作用域 [c1, c2]），构成一棵严格有序的可逆副作用树。",
+            en: "Just like C++ stack construction order, every register_tool / on / effect call pushes its exact inverse cleanup closure onto _disposers[] in parent and forked child scopes."
+          },
+          lines: "kernel/runtime.py L131–L174 · tests/test_lab05_core.py L41–L52",
+          code: {
+            zh: `def parent_plugin(scope: PluginScope):\n    scope.effect("e1", lambda: order.append("parent:e1"))\n    scope.effect("e2", lambda: order.append("parent:e2"))\n    child = scope.fork("child")\n    child.effect("c1", lambda: order.append("child:c1"))\n    child.effect("c2", lambda: order.append("child:c2"))`,
+            en: `def parent_plugin(scope: PluginScope):\n    scope.effect("e1", lambda: order.append("parent:e1"))\n    scope.effect("e2", lambda: order.append("parent:e2"))\n    child = scope.fork("child")\n    child.effect("c1", lambda: order.append("child:c1"))\n    child.effect("c2", lambda: order.append("child:c2"))`
+          },
+          activeNodes: ["runtime", "scope"],
+          tone: "primary",
+          routes: [
+            { edge: "runtime_to_scope", label: { zh: "push e1,e2 + child c1,c2", en: "push e1,e2 + child c1,c2" }, tone: "primary" }
+          ],
+          status: { loop: "Idle", runtime: "Mounted parent", scope: "4 Disposers Armed", store: "Idle", provider: "—", guards: "—", telemetry: "—" },
+          counts: { plugins: 1, tools: 0, hooks: 0, services: 0 },
+          defaultSTab: "lifo",
+          activeSeam: "",
+          seams: [],
+          lifoStack: [
+            { label: "[TOP / Child] child:c2 (pops 1st)", status: "armed" },
+            { label: "[Child] child:c1 (pops 2nd)", status: "armed" },
+            { label: "[Parent] parent:e2 (pops 3rd)", status: "armed" },
+            { label: "[BOTTOM / Parent] parent:e1 (pops 4th)", status: "armed" }
+          ],
+          logs: [
+            "[mount:start:parent] pushed parent:e1, parent:e2",
+            "[fork:child] pushed child:c1, child:c2"
+          ]
+        },
+        {
+          turn: "LIFO POP",
+          title: { zh: "调用 dispose()：严格先子后父、LIFO 逆序析构（c2→c1→e2→e1）", en: "dispose(): Strict Child-First LIFO Teardown (c2→c1→e2→e1)" },
+          heading: { zh: "2. 幂等析构保证零幽灵回调；重复调用 dispose() 安全无副作用", en: "2. Idempotent LIFO Unwind Guarantees Zero Ghost Callbacks" },
+          desc: {
+            zh: "触发 parent.dispose() 时，严格按 C++ 析构顺序先递归析构 child（c2 → c1），再逆序弹出 parent（e2 → e1）。二次调用 dispose() 因 _disposed 标志直接短路返回。",
+            en: "parent.dispose() unwinds child scopes first (c2 → c1), then pops parent disposers in strict reverse order (e2 → e1). Re-calling dispose() is a safe idempotent no-op."
+          },
+          lines: "kernel/runtime.py L176–L198",
+          code: {
+            zh: `for child in reversed(list(self._children)): child.dispose()\nwhile self._disposers:\n    label, fn = self._disposers.pop()  # 严格 LIFO 弹栈！\n# 结果: order == ["child:c2", "child:c1", "parent:e2", "parent:e1"]`,
+            en: `for child in reversed(list(self._children)): child.dispose()\nwhile self._disposers:\n    label, fn = self._disposers.pop()  # strict LIFO pop!\n# Result: order == ["child:c2", "child:c1", "parent:e2", "parent:e1"]`
+          },
+          activeNodes: ["scope", "runtime"],
+          tone: "success",
+          routes: [
+            { edge: "scope_to_runtime", label: { zh: "c2 -> c1 -> e2 -> e1", en: "c2 -> c1 -> e2 -> e1" }, tone: "success" }
+          ],
+          status: { loop: "Idle", runtime: "Clean (0 leaks)", scope: "Disposed ✓", store: "Idle", provider: "—", guards: "—", telemetry: "—" },
+          counts: { plugins: 0, tools: 0, hooks: 0, services: 0 },
+          defaultSTab: "lifo",
+          activeSeam: "",
+          seams: [],
+          lifoStack: [
+            { label: "[1st POPPED] child:c2", status: "popped" },
+            { label: "[2nd POPPED] child:c1", status: "popped" },
+            { label: "[3rd POPPED] parent:e2", status: "popped" },
+            { label: "[4th POPPED] parent:e1", status: "popped" }
+          ],
+          logs: [
+            "[dispose:start:parent] -> [dispose:start:child]",
+            "teardown order verified: ['child:c2', 'child:c1', 'parent:e2', 'parent:e1'] ✓"
+          ]
+        },
+        {
+          turn: "ROLLBACK",
+          title: { zh: "强异常安全：插件挂载中途抛错，已注册工具自动回滚！", en: "Strong Exception Guarantee: Failed Mount Auto-Rolls Back!" },
+          heading: { zh: "3. 杜绝“半挂载脏状态”：mount() catch 异常立即 scope.dispose()", en: "3. Zero Half-Mounted State: mount() Calls scope.dispose() on Throw" },
+          desc: {
+            zh: "如果 broken_plugin 先注册了 temp_tool，下一行抛 RuntimeError('boom')——AgentKernel.mount() 在 except 块立即执行 scope.dispose() 自动撤销 temp_tool，内核依旧保持 0 工具、0 钩子！",
+            en: "If broken_plugin registers temp_tool then throws RuntimeError('boom'), AgentKernel.mount() catches it and immediately invokes scope.dispose(), leaving 0 tools and 0 hooks behind!"
+          },
+          lines: "kernel/runtime.py L220–L233 · tests/test_lab05_core.py L60–L77",
+          code: {
+            zh: `try:\n    plugin_fn(scope)\nexcept Exception:\n    scope.dispose()  # 强异常安全：已注册的 temp_tool 自动撤销！\n    raise`,
+            en: `try:\n    plugin_fn(scope)\nexcept Exception:\n    scope.dispose()  # Strong Exception Guarantee: temp_tool revoked!\n    raise`
+          },
+          callout: {
+            tone: "purple",
+            text: {
+              zh: "C++ 系统编程的强异常安全保证（Strong Exception Guarantee）：一个插件要么完整挂载成功，要么彻底不留任何痕迹——这是未来支持 Agent 自动改插件热加载（Creator Mode / RSI）的底线。",
+              en: "Classic C++ Strong Exception Guarantee: a plugin either mounts atomically or leaves zero trace—essential before letting agents hot-edit plugins in Creator Mode / RSI."
+            }
+          },
+          activeNodes: ["runtime", "scope"],
+          tone: "warning",
+          routes: [
+            { edge: "scope_to_runtime", label: { zh: "rollback temp_tool!", en: "rollback temp_tool!" }, tone: "warning" }
+          ],
+          status: { loop: "Idle", runtime: "0 tools, 0 hooks ✓", scope: "Rolled Back ✓", store: "Idle", provider: "—", guards: "—", telemetry: "—" },
+          counts: { plugins: 0, tools: 0, hooks: 0, services: 0 },
+          defaultSTab: "lifo",
+          activeSeam: "",
+          seams: [],
+          lifoStack: [
+            { label: "[AUTO-ROLLED BACK] broken: unregister_tool:temp_tool", status: "popped" }
+          ],
+          logs: [
+            "[mount:start:broken] registered temp_tool -> RuntimeError('boom during mount')!",
+            "[Strong Exception Safety] auto-disposed 'broken' -> tools=0, hooks=0, plugins=0 ✓"
+          ]
+        }
+      ],
+
+      spatial_cascade: [
+        {
+          turn: "PROVIDE",
+          title: { zh: "空间可组合：fs_sandbox 提供服务，guardrails_hitl 注入依赖", en: "Spatial Composability: Provide workspace_service & Inject Consumer" },
+          heading: { zh: "1. 建立显式服务依赖边：fs_sandbox → workspace_service ← guardrails_hitl", en: "1. Explicit Dependency Edge: fs_sandbox → workspace_service ← guardrails_hitl" },
+          desc: {
+            zh: "fs_sandbox 调用 scope.provide('workspace_service', ws)；随后 guardrails_hitl 调用 scope.inject('workspace_service')。内核在 _service_dependents['workspace_service'] 登记了一条级联边！",
+            en: "fs_sandbox exposes workspace_service via scope.provide(); guardrails_hitl consumes it via scope.inject(), automatically recording a live dependency edge inside AgentKernel."
+          },
+          lines: "kernel/runtime.py L327–L345 · guardrails_hitl_plugin.py L43",
+          code: {
+            zh: `# Provider (fs_sandbox_plugin):\nscope.provide("workspace_service", WorkspaceService(root=root))\n# Consumer (guardrails_hitl_plugin):\nws = scope.inject("workspace_service")  # 缺服务立刻报 KeyError，存在则绑定级联边！`,
+            en: `# Provider (fs_sandbox_plugin):\nscope.provide("workspace_service", WorkspaceService(root=root))\n# Consumer (guardrails_hitl_plugin):\nws = scope.inject("workspace_service")  # raises KeyError if missing, else links edge!`
+          },
+          activeNodes: ["provider", "runtime", "scope", "guards"],
+          tone: "primary",
+          routes: [
+            { edge: "provider_to_runtime", label: { zh: "provide(workspace_service)", en: "provide(workspace_service)" }, tone: "primary" },
+            { edge: "scope_to_guards", label: { zh: "inject(workspace_service)", en: "inject(workspace_service)" }, tone: "purple" }
+          ],
+          status: { loop: "Idle", runtime: "1 Service Active", scope: "Dep Edge Linked", store: "Idle", provider: "Provider ON", guards: "Consumer ON", telemetry: "—" },
+          counts: { plugins: 2, tools: 4, hooks: 1, services: 1 },
+          defaultSTab: "lifo",
+          activeSeam: "",
+          seams: [],
+          lifoStack: [
+            { label: "guardrails_hitl: remove_hook:before_tool_call", status: "armed" },
+            { label: "guardrails_hitl: detach_dep:workspace_service", status: "armed" },
+            { label: "fs_sandbox: unregister_tool:delete/write/read/list", status: "armed" },
+            { label: "fs_sandbox: revoke_service:workspace_service", status: "armed" }
+          ],
+          logs: [
+            "[mount] fs_sandbox provided 'workspace_service' + 4 tools",
+            "[mount] guardrails_hitl injected 'workspace_service' + 1 before_tool_call hook"
+          ]
+        },
+        {
+          turn: "CASCADE!",
+          title: { zh: "仅卸载上游 fs_sandbox → 内核自动级联析构下游 guardrails_hitl！", en: "Dispose Upstream fs_sandbox → Auto-Cascade Disposes guardrails_hitl!" },
+          heading: { zh: "2. 消除插件间“悬垂指针”：上游服务撤回前，先清干净所有消费者", en: "2. Zero Use-After-Free Across Plugins: Dependents Unwind Automatically" },
+          desc: {
+            zh: "我们只调用了 fs_scope.dispose()（没有手动卸载 guardrails_hitl）！内核在 _revoke_service() 中自动发现 guardrails_hitl 依赖它，立刻级联触发 dep_scope.dispose()——连同护栏的 Hook 一并清零！",
+            en: "We ONLY call fs_scope.dispose()! Inside _revoke_service(), AgentKernel detects guardrails_hitl depends on workspace_service and automatically cascades dep_scope.dispose()—zero dangling hooks!"
+          },
+          lines: "kernel/runtime.py L347–L359 · demo_runner.py L104–L110",
+          code: {
+            zh: `def _revoke_service(self, service_name, owner_scope):\n    for dep_scope in reversed(dependents):\n        if not dep_scope.disposed:\n            dep_scope.dispose()  # 自动级联卸载 guardrails_hitl！\n    del self._services[service_name]`,
+            en: `def _revoke_service(self, service_name, owner_scope):\n    for dep_scope in reversed(dependents):\n        if not dep_scope.disposed:\n            dep_scope.dispose()  # auto-cascade disposes guardrails_hitl!\n    del self._services[service_name]`
+          },
+          callout: {
+            tone: "success",
+            text: {
+              zh: "这就是 Cordis 论文 Spatial Composability 的工程精髓：即使运行时动态热替换/卸载底层服务插件，也绝不会留下指向已销毁服务的悬垂消费者或幽灵钩子。",
+              en: "Core of Cordis Spatial Composability: hot-swapping or unloading an upstream service plugin can NEVER leave behind dangling consumers or ghost hooks."
+            }
+          },
+          activeNodes: ["provider", "scope", "guards", "runtime"],
+          tone: "success",
+          routes: [
+            { edge: "scope_to_guards", label: { zh: "cascade_dispose(hitl)!", en: "cascade_dispose(hitl)!" }, tone: "warning" },
+            { edge: "scope_to_runtime", label: { zh: "0 plugins · 0 tools · 0 hooks!", en: "0 plugins · 0 tools · 0 hooks!" }, tone: "success" }
+          ],
+          status: { loop: "Idle", runtime: "ALL ZEROED ✓", scope: "Cascade Complete ✓", store: "Idle", provider: "Unmounted", guards: "Auto-Cascaded ✓", telemetry: "—" },
+          counts: { plugins: 0, tools: 0, hooks: 0, services: 0 },
+          defaultSTab: "lifo",
+          activeSeam: "",
+          seams: [],
+          lifoStack: [
+            { label: "[CASCADED 1st] guardrails_hitl: remove_hook:before_tool_call", status: "popped" },
+            { label: "[CASCADED 2nd] guardrails_hitl: detach_dep:workspace_service", status: "popped" },
+            { label: "[UPSTREAM] fs_sandbox: unregister 4 tools", status: "popped" },
+            { label: "[UPSTREAM] fs_sandbox: revoke_service:workspace_service", status: "popped" }
+          ],
+          logs: [
+            "cascade_dispose:workspace_service:fs_sandbox->guardrails_hitl",
+            "Post-Cascade Check -> plugins=0, tools=0, hooks=0, services=0 ✓"
+          ]
+        }
+      ],
+
+      hotswap_layered: [
+        {
+          turn: "LAYERED",
+          title: { zh: "分层配置栈 + 20 轮热插拔零泄漏压测（直接衔接 UE RSI 架构）", en: "Layered Patch Stack + 20x Hot-Swap Zero-Leak Stress Proof" },
+          heading: { zh: "内核锁死（kernel/），能力全以补丁层挂载（plugins/）", en: "Locked Kernel (kernel/) + Composable Layered Patches (plugins/)" },
+          desc: {
+            zh: "demo_runner.py 直接复刻了 UE_DSH_RSI_Engineering_Spec.md 的分层启动栈：Layer 1 极薄内核永不改动，Layer 2 基础遥测+沙箱，Layer 3 护栏/裁剪/恢复/技能可任意通过 --disable-plugin 开关；连续 20 轮热插拔后四项计数器严格归 0！",
+            en: "demo_runner.py mirrors the layered boot stack in UE_DSH_RSI_Engineering_Spec.md: Layer 1 immutable kernel, Layer 2 base patch, Layer 3 toggleable extensions via --disable-plugin. 20 hot-swap cycles finish with 0 leaks!"
+          },
+          lines: "demo_runner.py L60–L127",
+          code: {
+            zh: `# 连续 20 轮热挂载 + 仅卸载上游 Provider，验证零状态泄漏：\nfor i in range(20):\n    s1 = kernel.mount("fs_sandbox", create_fs_sandbox_plugin(root))\n    kernel.mount("guardrails_hitl", create_guardrails_hitl_plugin())\n    s1.dispose()\nassert (len(kernel.active_plugins), len(kernel.tool_names), kernel.hook_count(), len(kernel.service_names)) == (0, 0, 0, 0)`,
+            en: `# 20x Hot-Swap Mount/Unmount Stress Test:\nfor i in range(20):\n    s1 = kernel.mount("fs_sandbox", create_fs_sandbox_plugin(root))\n    kernel.mount("guardrails_hitl", create_guardrails_hitl_plugin())\n    s1.dispose()\nassert (len(kernel.active_plugins), len(kernel.tool_names), kernel.hook_count(), len(kernel.service_names)) == (0, 0, 0, 0)`
+          },
+          callout: {
+            tone: "success",
+            text: {
+              zh: "通关标志：现在回头看 DeepSeek Harness (dsh) 的 Cordis 运行时与 UE RSI 规范，你已经完全掌握其底层骨架！下一章 Lab 06 将把 MCP 协议与 Sub-agent 隔离也作为标准插件挂到这套内核上。",
+              en: "Milestone achieved: you now understand the exact runtime principles powering DeepSeek Harness (dsh) and UE_DSH_RSI_Engineering_Spec.md! Next in Lab 06: mount MCP Client & Sub-agent Isolation + K=3 denoised evals."
+            }
+          },
+          activeNodes: ["loop", "runtime", "scope", "store", "provider", "guards", "telemetry"],
+          tone: "success",
+          routes: [
+            { edge: "runtime_to_scope", label: { zh: "20x mount/dispose", en: "20x mount/dispose" }, tone: "primary" },
+            { edge: "scope_to_runtime", label: { zh: "ZERO LEAKS (0/0/0/0) ✓", en: "ZERO LEAKS (0/0/0/0) ✓" }, tone: "success" }
+          ],
+          status: { loop: "Kernel Locked ✓", runtime: "0/0/0/0 Clean ✓", scope: "20/20 Pass ✓", store: "Lossless ✓", provider: "Hot-Swappable", guards: "Hot-Swappable", telemetry: "Hot-Swappable" },
+          counts: { plugins: 0, tools: 0, hooks: 0, services: 0 },
+          defaultSTab: "seams",
+          activeSeam: "",
+          seams: [
+            { name: "Layer 1 · kernel/", owners: "Immutable", note: { zh: "AgentKernel + KernelAgentLoop (永不硬编码业务)", en: "AgentKernel + KernelAgentLoop (zero domain code)" } },
+            { name: "Layer 2 · Base Patch", owners: "telemetry, fs_sandbox", note: { zh: "基础观测与工作区服务", en: "Base observability & sandbox service" } },
+            { name: "Layer 3 · Ext Patch", owners: "hitl, trimmer, recovery, skills", note: { zh: "任意 --disable-plugin 热切换", en: "Toggle freely via --disable-plugin" } }
+          ],
+          lifoStack: [
+            { label: "20/20 Hot-Swap Cycles Completed -> Stack Empty (0 leaks)", status: "popped" }
+          ],
+          logs: [
+            "$ uv run python labs/lab05_cordis_plugins/demo_runner.py --demo-lifecycle",
+            "[PASS] 20/20 hot-swap cycles finished with ZERO leaked tools, hooks, or services!"
+          ]
+        }
+      ]
+    };
+
+    // =========================================================================
+    // State & DOM
+    // =========================================================================
+    const ALL_NODES = ["loop", "runtime", "scope", "store", "provider", "guards", "telemetry"];
+    const ALL_EDGES = [
+      "loop_to_runtime", "runtime_to_provider", "provider_to_runtime",
+      "runtime_to_scope", "scope_to_runtime", "scope_to_guards",
+      "guards_to_scope", "scope_to_store", "loop_to_store", "store_to_telemetry"
+    ];
+
+    let currentLang = "zh";
+    let currentTheme = "dark";
+    let currentMode = "five_seams";
+    let currentStep = 0;
+    let currentSTab = "seams";
+    let userPinnedSTab = false;
+    let isPlaying = false;
+    let playTimer = null;
+    let playIntervalMs = 2900;
+    let selectedNodeId = null;
+    let rafId = null;
+
+    try {
+      const sl = localStorage.getItem("lab05_walkthrough_lang");
+      if (sl === "zh" || sl === "en") currentLang = sl;
+      const st = localStorage.getItem("lab05_walkthrough_theme");
+      if (st === "dark" || st === "light") currentTheme = st;
+    } catch (_) {}
+
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      title: $("ui-title"), subtitle: $("ui-subtitle"),
+      langZh: $("lang-zh"), langEn: $("lang-en"),
+      btnTheme: $("btn-theme"), themeIcon: $("theme-icon"), themeLabel: $("ui-theme-label"),
+      modeBtns: Array.from(document.querySelectorAll(".mode-pill")),
+      btnPlay: $("btn-play"), iconPlay: $("icon-play"), iconPause: $("icon-pause"), uiPlayLabel: $("ui-play-label"),
+      btnPrev: $("btn-prev"), btnNext: $("btn-next"), btnReset: $("btn-reset"),
+      kbdHint: $("ui-kbd-hint"), speedLabel: $("ui-speed-label"), speedSelect: $("speed-select"),
+      optSlow: $("opt-slow"), optMed: $("opt-med"), optFast: $("opt-fast"),
+      stepCounter: $("step-counter"), timelineDots: $("timeline-dots"),
+      turnBadge: $("turn-badge"), stageTitle: $("stage-title"), clickHint: $("ui-click-hint"),
+      nodeInspector: $("node-inspector"), niTitle: $("ni-title"), niDesc: $("ni-desc"), niClose: $("ni-close"),
+      stepHeading: $("step-heading"), stepDesc: $("step-desc"), stepLines: $("step-lines"),
+      stepCallout: $("step-callout"), stepCode: $("step-code"),
+      loopStatus: $("loop-status-text"), runtimeStatus: $("runtime-status-text"), scopeStatus: $("scope-status-text"),
+      storeStatus: $("store-status-text"), providerStatus: $("provider-status-text"),
+      guardsStatus: $("guards-status-text"), telemetryStatus: $("telemetry-status-text"),
+      packetGroup: $("packet-group"), packetHalo: $("packet-halo"), packetDot: $("packet-dot"),
+      packetTag: $("packet-tag"), packetTagBg: $("packet-tag-bg"), packetTagText: $("packet-tag-text"),
+      zeroTitle: $("ui-zero-title"), zeroBadge: $("zero-badge"),
+      cntPlugins: $("cnt-plugins"), cntTools: $("cnt-tools"), cntHooks: $("cnt-hooks"), cntServices: $("cnt-services"),
+      internalsTitle: $("ui-internals-title"), subTabs: Array.from(document.querySelectorAll(".sub-tab")),
+      panelSeams: $("panel-seams"), panelLifo: $("panel-lifo"),
+      consoleTitle: $("ui-console-title"), consoleOutput: $("console-output")
+    };
+
+    function escapeHtml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+    function toneToVar(tone) {
+      if (tone === "success") return "var(--success)";
+      if (tone === "warning") return "var(--warning)";
+      if (tone === "error") return "var(--error)";
+      if (tone === "purple") return "var(--purple)";
+      return "var(--primary)";
+    }
+    function toneToTint(tone) {
+      if (tone === "success") return "tint-success";
+      if (tone === "warning") return "tint-warning";
+      if (tone === "error") return "tint-error";
+      if (tone === "purple") return "tint-purple";
+      return "tint-primary";
+    }
+
+    function applyTheme() {
+      document.documentElement.setAttribute("data-theme", currentTheme);
+      const dict = UI_I18N[currentLang];
+      els.themeIcon.textContent = currentTheme === "dark" ? "☀" : "☾";
+      els.themeLabel.textContent = currentTheme === "dark" ? dict.themeLight : dict.themeDark;
+    }
+
+    function applyStaticChrome() {
+      const dict = UI_I18N[currentLang];
+      document.documentElement.lang = currentLang === "zh" ? "zh-CN" : "en";
+      document.title = dict.pageTitle;
+      els.title.textContent = dict.title;
+      els.subtitle.textContent = dict.subtitle;
+      els.langZh.classList.toggle("active", currentLang === "zh");
+      els.langEn.classList.toggle("active", currentLang === "en");
+
+      $("tab-five_seams").textContent = dict.tabs.five_seams;
+      $("tab-temporal_raii").textContent = dict.tabs.temporal_raii;
+      $("tab-spatial_cascade").textContent = dict.tabs.spatial_cascade;
+      $("tab-hotswap_layered").textContent = dict.tabs.hotswap_layered;
+
+      els.btnPrev.textContent = dict.prev;
+      els.btnNext.textContent = dict.next;
+      els.btnReset.textContent = dict.reset;
+      els.kbdHint.textContent = dict.kbdHint;
+      els.speedLabel.textContent = dict.speedLabel;
+      els.optSlow.textContent = dict.speedSlow;
+      els.optMed.textContent = dict.speedMed;
+      els.optFast.textContent = dict.speedFast;
+      els.clickHint.textContent = dict.clickHint;
+      els.niClose.textContent = dict.close;
+
+      $("svg-zone-kernel").textContent = dict.svgZoneKernel;
+      $("svg-zone-plugins").textContent = dict.svgZonePlugins;
+      $("svg-sub-loop").textContent = dict.svgSubLoop;
+
+      els.zeroTitle.textContent = dict.zeroTitle;
+      els.internalsTitle.textContent = dict.internalsTitle;
+      $("stab-seams").textContent = dict.stabs.seams;
+      $("stab-lifo").textContent = dict.stabs.lifo;
+      els.consoleTitle.textContent = dict.consoleTitle;
+
+      applyTheme();
+      updatePlayButton();
+      renderNodeInspector();
+    }
+
+    function renderNodeInspector() {
+      if (!selectedNodeId || !NODE_INFO[selectedNodeId]) { els.nodeInspector.classList.add("hidden"); return; }
+      const info = NODE_INFO[selectedNodeId];
+      els.niTitle.textContent = t(info.title);
+      els.niDesc.textContent = t(info.desc);
+      els.nodeInspector.classList.remove("hidden");
+    }
+
+    function renderTimeline() {
+      const steps = SCENARIOS[currentMode];
+      els.timelineDots.innerHTML = "";
+      steps.forEach((s, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "timeline-dot mono";
+        btn.textContent = `${idx + 1}. ${s.turn}`;
+        if (idx === currentStep) {
+          btn.classList.add(toneToTint(s.tone));
+          btn.style.color = toneToVar(s.tone);
+          btn.style.fontWeight = "700";
+        } else if (idx < currentStep) btn.style.color = "var(--text)";
+        btn.addEventListener("click", () => { stopPlayback(); currentStep = idx; userPinnedSTab = false; render(); });
+        els.timelineDots.appendChild(btn);
+      });
+    }
+
+    function renderDiagram(step) {
+      const color = toneToVar(step.tone);
+      ALL_NODES.forEach(nodeId => {
+        const ring = document.getElementById(`ring-${nodeId}`);
+        const card = document.querySelector(`#node-${nodeId} .node-card-rect`);
+        const active = step.activeNodes.includes(nodeId);
+        ring.setAttribute("stroke", active ? color : "transparent");
+        ring.classList.toggle("node-pulse", active);
+        card.setAttribute("stroke", active ? color : "var(--border)");
+      });
+
+      const routeMap = new Map((step.routes || []).map(r => [r.edge, r]));
+      ALL_EDGES.forEach(edgeId => {
+        const path = document.getElementById(`edge-${edgeId}`);
+        if (!path) return;
+        const route = routeMap.get(edgeId);
+        if (route) {
+          const rTone = route.tone || step.tone;
+          path.setAttribute("stroke", toneToVar(rTone));
+          path.setAttribute("stroke-width", "2.6");
+          path.setAttribute("marker-end", `url(#arrow-${rTone})`);
+          path.classList.add("active-edge");
+        } else {
+          path.setAttribute("stroke", "var(--border)");
+          path.setAttribute("stroke-width", "1.6");
+          path.setAttribute("marker-end", "url(#arrow-idle)");
+          path.classList.remove("active-edge");
+        }
+      });
+
+      const st = step.status;
+      els.loopStatus.textContent = st.loop;
+      els.runtimeStatus.textContent = st.runtime;
+      els.scopeStatus.textContent = st.scope;
+      els.storeStatus.textContent = st.store;
+      els.providerStatus.textContent = st.provider;
+      els.guardsStatus.textContent = st.guards;
+      els.telemetryStatus.textContent = st.telemetry;
+
+      animateRoutes(step.routes || []);
+    }
+
+    function animateRoutes(routes) {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      if (!routes || routes.length === 0) { els.packetGroup.setAttribute("opacity", "0"); return; }
+      els.packetGroup.setAttribute("opacity", "1");
+      const segDuration = 1150;
+      const startTime = performance.now();
+
+      function tick(now) {
+        const elapsed = now - startTime;
+        const totalDur = segDuration * routes.length;
+        const loopT = elapsed % totalDur;
+        const idx = Math.min(routes.length - 1, Math.floor(loopT / segDuration));
+        const localT = (loopT - idx * segDuration) / segDuration;
+        const eased = localT < 0.5 ? 2 * localT * localT : 1 - Math.pow(-2 * localT + 2, 2) / 2;
+
+        const route = routes[idx];
+        const pathEl = document.getElementById(`edge-${route.edge}`);
+        if (pathEl) {
+          const pt = pathEl.getPointAtLength(pathEl.getTotalLength() * eased);
+          const color = toneToVar(route.tone || "primary");
+          els.packetDot.setAttribute("cx", pt.x); els.packetDot.setAttribute("cy", pt.y); els.packetDot.setAttribute("fill", color);
+          els.packetHalo.setAttribute("cx", pt.x); els.packetHalo.setAttribute("cy", pt.y); els.packetHalo.setAttribute("fill", color);
+
+          const label = t(route.label) || "";
+          let textPx = 0;
+          for (const ch of label) textPx += ch.charCodeAt(0) > 255 ? 12.5 : 7.4;
+          const approxWidth = Math.max(96, Math.min(250, textPx + 20));
+          const halfW = approxWidth / 2;
+          const clampedX = Math.max(halfW + 10, Math.min(758 - halfW, pt.x));
+          const offsetY = pt.y < 52 ? 28 : -18;
+
+          els.packetTag.setAttribute("transform", `translate(${clampedX}, ${pt.y + offsetY})`);
+          els.packetTagBg.setAttribute("x", -halfW);
+          els.packetTagBg.setAttribute("width", approxWidth);
+          els.packetTagBg.setAttribute("stroke", color);
+          els.packetTagText.textContent = label;
+        }
+        rafId = requestAnimationFrame(tick);
+      }
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function applySTabVisibility() {
+      els.subTabs.forEach(b => b.classList.toggle("active", b.dataset.stab === currentSTab));
+      els.panelSeams.classList.toggle("hidden", currentSTab !== "seams");
+      els.panelLifo.classList.toggle("hidden", currentSTab !== "lifo");
+    }
+
+    function renderRightPanels(step) {
+      const c = step.counts;
+      els.cntPlugins.textContent = c.plugins;
+      els.cntTools.textContent = c.tools;
+      els.cntHooks.textContent = c.hooks;
+      els.cntServices.textContent = c.services;
+
+      const allZero = (c.plugins + c.tools + c.hooks + c.services) === 0;
+      els.zeroBadge.textContent = allZero ? "ZERO LEAKS ✓ (0/0/0/0)" : `${c.plugins} MOUNTED`;
+      els.zeroBadge.className = `badge-rect mono ${allZero ? "tint-success" : "tint-primary"}`;
+      els.zeroBadge.style.color = allZero ? "var(--success)" : "var(--primary)";
+
+      if (!userPinnedSTab && step.defaultSTab) currentSTab = step.defaultSTab;
+      applySTabVisibility();
+
+      // Seams Panel
+      els.panelSeams.innerHTML = "";
+      const seamsList = step.seams && step.seams.length > 0 ? step.seams : [
+        { name: "1. before_model_call", owners: "—", note: { zh: "空（未挂载）", en: "Empty" } },
+        { name: "2. before_tool_call", owners: "—", note: { zh: "空（未挂载）", en: "Empty" } },
+        { name: "3. after_tool_call", owners: "—", note: { zh: "空（未挂载）", en: "Empty" } },
+        { name: "4. on_tool_error", owners: "—", note: { zh: "空（未挂载）", en: "Empty" } },
+        { name: "5. on_event_committed", owners: "—", note: { zh: "空（未挂载）", en: "Empty" } }
+      ];
+      seamsList.forEach(s => {
+        const isFiring = step.activeSeam && s.name.includes(step.activeSeam);
+        const div = document.createElement("div");
+        div.className = `seam-row ${isFiring ? toneToTint(step.tone) : ""}`;
+        div.innerHTML = `
+          <div class="seam-head">
+            <strong style="color:${isFiring ? toneToVar(step.tone) : "var(--text)"};">${escapeHtml(s.name)}</strong>
+            <span style="color:var(--text-muted);">${escapeHtml(s.owners)}</span>
+          </div>
+          <div style="color:${isFiring ? "var(--text)" : "var(--text-muted)"};">${escapeHtml(t(s.note))}</div>
+        `;
+        els.panelSeams.appendChild(div);
+      });
+
+      // LIFO Disposer Stack Panel
+      els.panelLifo.innerHTML = "";
+      (step.lifoStack || []).forEach(item => {
+        const isPopped = item.status === "popped";
+        const div = document.createElement("div");
+        div.className = `stack-item ${isPopped ? "tint-success popped" : "tint-purple"}`;
+        div.innerHTML = `
+          <span>${escapeHtml(item.label)}</span>
+          <strong style="color:${isPopped ? "var(--success)" : "var(--purple)"};flex-shrink:0;">${isPopped ? "DISPOSED" : "ARMED"}</strong>
+        `;
+        els.panelLifo.appendChild(div);
+      });
+
+      // Console
+      els.consoleOutput.innerHTML = "";
+      (step.logs || []).forEach(line => {
+        const div = document.createElement("div");
+        div.className = "console-line";
+        if (line.includes("BLOCK:") || line.includes("RuntimeError")) { div.style.color = "var(--error)"; div.style.fontWeight = "700"; }
+        else if (line.includes("LOOP_BREAK") || line.includes("cascade_dispose")) { div.style.color = "var(--purple)"; div.style.fontWeight = "700"; }
+        else if (line.includes("✓") || line.includes("[PASS]") || line.includes("NOT deleted")) { div.style.color = "var(--success)"; }
+        div.textContent = line || "\u00A0";
+        els.consoleOutput.appendChild(div);
+      });
+      els.consoleOutput.scrollTop = els.consoleOutput.scrollHeight;
+    }
+
+    function render() {
+      const steps = SCENARIOS[currentMode];
+      const step = steps[currentStep];
+
+      els.stepCounter.textContent = `Step ${currentStep + 1} / ${steps.length}`;
+      els.btnPrev.disabled = currentStep === 0;
+      els.btnNext.disabled = currentStep === steps.length - 1;
+
+      els.turnBadge.textContent = step.turn;
+      els.turnBadge.className = `badge-rect mono ${toneToTint(step.tone)}`;
+      els.turnBadge.style.color = toneToVar(step.tone);
+      els.stageTitle.textContent = t(step.title);
+
+      els.stepHeading.textContent = t(step.heading);
+      els.stepDesc.textContent = t(step.desc);
+      els.stepLines.textContent = step.lines;
+      els.stepCode.textContent = t(step.code);
+
+      if (step.callout) {
+        els.stepCallout.className = `callout ${toneToTint(step.callout.tone)}`;
+        els.stepCallout.textContent = t(step.callout.text);
+      } else {
+        els.stepCallout.className = "callout hidden";
+      }
+
+      renderTimeline();
+      renderDiagram(step);
+      renderRightPanels(step);
+    }
+
+    function updatePlayButton() {
+      const dict = UI_I18N[currentLang];
+      els.iconPlay.classList.toggle("hidden", isPlaying);
+      els.iconPause.classList.toggle("hidden", !isPlaying);
+      els.uiPlayLabel.textContent = isPlaying ? dict.pause : dict.play;
+    }
+    function stopPlayback() { isPlaying = false; if (playTimer) { clearInterval(playTimer); playTimer = null; } updatePlayButton(); }
+    function startPlayback() {
+      const steps = SCENARIOS[currentMode];
+      if (currentStep >= steps.length - 1) { currentStep = 0; userPinnedSTab = false; render(); }
+      isPlaying = true; updatePlayButton();
+      if (playTimer) clearInterval(playTimer);
+      playTimer = setInterval(() => {
+        const list = SCENARIOS[currentMode];
+        if (currentStep < list.length - 1) { currentStep += 1; userPinnedSTab = false; render(); }
+        else stopPlayback();
+      }, playIntervalMs);
+    }
+    function setLanguage(lang) {
+      if (lang !== "zh" && lang !== "en") return;
+      currentLang = lang;
+      try { localStorage.setItem("lab05_walkthrough_lang", lang); } catch (_) {}
+      applyStaticChrome(); render();
+    }
+
+    els.langZh.addEventListener("click", () => setLanguage("zh"));
+    els.langEn.addEventListener("click", () => setLanguage("en"));
+    els.btnTheme.addEventListener("click", () => {
+      currentTheme = currentTheme === "dark" ? "light" : "dark";
+      try { localStorage.setItem("lab05_walkthrough_theme", currentTheme); } catch (_) {}
+      applyTheme();
+    });
+    els.btnPlay.addEventListener("click", () => isPlaying ? stopPlayback() : startPlayback());
+    els.btnPrev.addEventListener("click", () => { stopPlayback(); if (currentStep > 0) { currentStep -= 1; userPinnedSTab = false; render(); } });
+    els.btnNext.addEventListener("click", () => { stopPlayback(); if (currentStep < SCENARIOS[currentMode].length - 1) { currentStep += 1; userPinnedSTab = false; render(); } });
+    els.btnReset.addEventListener("click", () => { stopPlayback(); currentStep = 0; userPinnedSTab = false; render(); });
+    els.speedSelect.addEventListener("change", (e) => { playIntervalMs = Number(e.target.value) || 2900; if (isPlaying) startPlayback(); });
+    els.modeBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        stopPlayback(); currentMode = btn.dataset.mode; currentStep = 0; userPinnedSTab = false;
+        els.modeBtns.forEach(b => b.classList.toggle("active", b.dataset.mode === currentMode));
+        render();
+      });
+    });
+    els.subTabs.forEach(btn => {
+      btn.addEventListener("click", () => { currentSTab = btn.dataset.stab; userPinnedSTab = true; applySTabVisibility(); });
+    });
+    ALL_NODES.forEach(nodeId => {
+      const el = document.getElementById(`node-${nodeId}`);
+      if (el) el.addEventListener("click", () => { selectedNodeId = selectedNodeId === nodeId ? null : nodeId; renderNodeInspector(); });
+    });
+    els.niClose.addEventListener("click", () => { selectedNodeId = null; renderNodeInspector(); });
+    window.addEventListener("keydown", (e) => {
+      if (e.target && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+      if (e.key === "ArrowRight") { e.preventDefault(); stopPlayback(); if (currentStep < SCENARIOS[currentMode].length - 1) { currentStep += 1; userPinnedSTab = false; render(); } }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); stopPlayback(); if (currentStep > 0) { currentStep -= 1; userPinnedSTab = false; render(); } }
+      else if (e.key === " ") { e.preventDefault(); if (isPlaying) stopPlayback(); else startPlayback(); }
+    });
+
+    applyStaticChrome();
+    render();
+  </script>
+</body>
+</html>
