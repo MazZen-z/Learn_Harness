@@ -1,0 +1,2452 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 01 · Raw HTTP Agent Loop Interactive Walkthrough</title>
+  <style>
+    /* =========================================================================
+       Design Tokens (Self-contained Light & Dark Themes — Zero CDN Dependencies)
+       ========================================================================= */
+    :root,
+    [data-theme="dark"] {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-subtle: #11161d;
+      --border: #30363d;
+      --border-subtle: #21262d;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --code: #c9d1d9;
+      --primary: #58a6ff;
+      --primary-fg: #0d1117;
+      --success: #3fb950;
+      --warning: #d29922;
+      --error: #f85149;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    [data-theme="light"] {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-subtle: #f3f6f9;
+      --border: #d0d7de;
+      --border-subtle: #e5e9ef;
+      --text: #1f2328;
+      --text-muted: #59636e;
+      --code: #24292f;
+      --primary: #0969da;
+      --primary-fg: #ffffff;
+      --success: #1a7f37;
+      --warning: #9a6700;
+      --error: #cf222e;
+      --shadow: 0 1px 3px rgba(31, 35, 40, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono {
+      font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace,
+        SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .container {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+      min-width: 0;
+    }
+
+    /* Tinted semantic surfaces */
+    .tint-primary {
+      background-color: color-mix(in srgb, var(--primary) 12%, transparent);
+      border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+    }
+    .tint-success {
+      background-color: color-mix(in srgb, var(--success) 13%, transparent);
+      border-color: color-mix(in srgb, var(--success) 45%, transparent);
+    }
+    .tint-warning {
+      background-color: color-mix(in srgb, var(--warning) 14%, transparent);
+      border-color: color-mix(in srgb, var(--warning) 48%, transparent);
+    }
+    .tint-error {
+      background-color: color-mix(in srgb, var(--error) 14%, transparent);
+      border-color: color-mix(in srgb, var(--error) 50%, transparent);
+    }
+    .tint-muted {
+      background-color: var(--surface-subtle);
+      border-color: var(--border-subtle);
+    }
+
+    /* Header */
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .title-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    h2 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    h3 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .subtitle {
+      margin: 6px 0 0;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      background-color: var(--surface-subtle);
+    }
+    .badge-rect {
+      display: inline-flex;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .util-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* Segmented Language Switcher */
+    .lang-switch {
+      display: inline-flex;
+      align-items: center;
+      background-color: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .lang-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .lang-btn.active {
+      background-color: var(--primary);
+      color: var(--primary-fg);
+    }
+    .lang-btn:not(.active):hover {
+      color: var(--text);
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background-color: var(--surface-subtle);
+      color: var(--text);
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) {
+      border-color: var(--primary);
+    }
+    .btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+    .btn-primary {
+      background-color: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-fg);
+    }
+    .btn-primary:hover:not(:disabled) {
+      opacity: 0.92;
+    }
+    .btn-muted {
+      color: var(--text-muted);
+    }
+    .btn-muted:hover:not(:disabled) {
+      color: var(--text);
+    }
+
+    /* Mode Selector Row */
+    .mode-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-subtle);
+    }
+    .mode-pill {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background-color: var(--surface-subtle);
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .mode-pill:hover {
+      color: var(--text);
+      border-color: var(--primary);
+    }
+    .mode-pill.active {
+      background-color: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-fg);
+    }
+
+    /* Playback Bar */
+    .playback-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-subtle);
+    }
+    .playback-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    select.speed-select {
+      font-size: 12px;
+      padding: 5px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background-color: var(--surface-subtle);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .kbd-hint {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Timeline Strip */
+    .timeline-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      margin-top: 12px;
+      padding-bottom: 2px;
+    }
+    .timeline-dot {
+      flex-shrink: 0;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle);
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .timeline-dot:hover {
+      border-color: var(--primary);
+      color: var(--text);
+    }
+
+    /* Main 2-column Layout */
+    .main-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      gap: 16px;
+      align-items: start;
+    }
+    .col-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    @media (max-width: 1024px) {
+      .main-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    @media (max-width: 640px) {
+      .container { padding: 10px; gap: 12px; }
+      .card { padding: 12px; }
+      .kbd-hint { display: none; }
+    }
+
+    /* Stage Header & SVG Wrapper */
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .svg-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle);
+    }
+    svg#arch-svg {
+      width: 100%;
+      min-width: 560px;
+      height: auto;
+      display: block;
+      user-select: none;
+    }
+
+    /* Node & Edge Animations */
+    @keyframes pulseRing {
+      0%, 100% { opacity: 0.92; transform: scale(1); }
+      50% { opacity: 0.32; transform: scale(1.016); }
+    }
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -28; }
+    }
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .active-edge {
+      stroke-dasharray: 7 7;
+      animation: dashFlow 0.8s linear infinite;
+    }
+    .node-box {
+      cursor: pointer;
+    }
+    .node-box:hover .node-card-rect {
+      stroke: var(--primary);
+    }
+    .node-pulse {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseRing 1.6s ease-in-out infinite;
+    }
+    .anim-in {
+      animation: fadeSlideIn 0.25s ease-out both;
+    }
+
+    /* Node Inspector Drawer */
+    .inspector-box {
+      margin-top: 10px;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background-color: var(--surface-subtle);
+      font-size: 12.5px;
+    }
+    .inspector-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .inspector-desc {
+      margin: 0;
+      color: var(--text-muted);
+      line-height: 1.55;
+    }
+
+    /* Narration & Code Card */
+    .narration-desc {
+      margin: 6px 0 0;
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+    .callout {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--text);
+    }
+    .code-box {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle);
+      overflow-x: auto;
+    }
+    .code-box pre {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--code);
+      white-space: pre;
+    }
+
+    /* KV Cache Bar & Stats */
+    .kv-bar-track {
+      width: 100%;
+      height: 12px;
+      border-radius: 999px;
+      overflow: hidden;
+      background-color: var(--surface-subtle);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+    }
+    .kv-bar-seg {
+      height: 100%;
+      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .stat-tile {
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle);
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+    .stat-value {
+      font-size: 15px;
+      font-weight: 700;
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Messages Stack */
+    .messages-wrap {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-subtle);
+    }
+    .messages-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 310px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .msg-item {
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+    .msg-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 2px;
+    }
+    .msg-summary {
+      color: var(--text-muted);
+      word-break: break-word;
+      line-height: 1.45;
+    }
+
+    /* WireTracer Console */
+    .console-box {
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle);
+      padding: 12px;
+      font-size: 12px;
+      line-height: 1.6;
+      max-height: 225px;
+      overflow-y: auto;
+      color: var(--code);
+    }
+    .console-line {
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header, Language/Theme Switcher, Mode Selector & Playback Controls -->
+    <header class="card">
+      <div class="header-top">
+        <div style="min-width: 0; flex: 1;">
+          <div class="title-row">
+            <h1 id="ui-title">Lab 01 · 裸 HTTP Agent Loop 交互式动态流程</h1>
+            <span class="badge mono">labs/lab01_raw_loop/main.py</span>
+          </div>
+          <p id="ui-subtitle" class="subtitle"></p>
+        </div>
+
+        <div class="util-controls">
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button id="lang-zh" class="lang-btn active" data-lang="zh">中文</button>
+            <button id="lang-en" class="lang-btn" data-lang="en">EN</button>
+          </div>
+          <button id="btn-theme" class="btn btn-muted" title="Toggle Dark/Light Theme">
+            <span id="theme-icon">☀</span>
+            <span id="ui-theme-label">浅色</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 Modes matching README.md -->
+      <div class="mode-bar" role="tablist" aria-label="Walkthrough Modes">
+        <button class="mode-pill active" data-mode="normal" id="tab-normal"></button>
+        <button class="mode-pill" data-mode="break_cache" id="tab-break"></button>
+        <button class="mode-pill" data-mode="drop_reasoning" id="tab-drop"></button>
+        <button class="mode-pill" data-mode="error_recovery" id="tab-error"></button>
+      </div>
+
+      <!-- Playback Controls -->
+      <div class="playback-bar">
+        <div class="playback-group">
+          <button id="btn-play" class="btn btn-primary">
+            <svg id="icon-play" width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.8v10.4L13 8 4 2.8z"/></svg>
+            <svg id="icon-pause" width="13" height="13" viewBox="0 0 16 16" fill="currentColor" class="hidden"><path d="M3.5 2.5h3v11h-3v-11zm6 0h3v11h-3v-11z"/></svg>
+            <span id="ui-play-label">自动播放</span>
+          </button>
+          <button id="btn-prev" class="btn"></button>
+          <button id="btn-next" class="btn"></button>
+          <button id="btn-reset" class="btn btn-muted"></button>
+        </div>
+
+        <div class="playback-group">
+          <span id="ui-kbd-hint" class="kbd-hint"></span>
+          <label class="kbd-hint" for="speed-select" id="ui-speed-label"></label>
+          <select id="speed-select" class="speed-select mono">
+            <option value="4400" id="opt-slow"></option>
+            <option value="2900" id="opt-med" selected></option>
+            <option value="1700" id="opt-fast"></option>
+          </select>
+          <span id="step-counter" class="badge-rect mono tint-muted">Step 1 / 9</span>
+        </div>
+      </div>
+
+      <!-- Clickable Timeline -->
+      <div id="timeline-dots" class="timeline-strip"></div>
+    </header>
+
+    <!-- Main 2-Column Interactive Workspace -->
+    <div class="main-grid">
+
+      <!-- Left Column: Architecture Flow Diagram + Step Narration & Code -->
+      <div class="col-stack">
+        <section class="card">
+          <div class="section-head">
+            <div class="title-row">
+              <span id="turn-badge" class="badge-rect mono tint-primary">INIT</span>
+              <h2 id="stage-title"></h2>
+            </div>
+            <span id="ui-click-hint" style="font-size: 12px; color: var(--text-muted);"></span>
+          </div>
+
+          <div class="svg-wrap">
+            <svg id="arch-svg" viewBox="0 0 760 354" role="img" aria-label="Agent Loop Architecture Diagram">
+              <defs>
+                <marker id="arrow-idle" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--text-muted)" opacity="0.45"></path>
+                </marker>
+                <marker id="arrow-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--primary)"></path>
+                </marker>
+                <marker id="arrow-success" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--success)"></path>
+                </marker>
+                <marker id="arrow-warning" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--warning)"></path>
+                </marker>
+                <marker id="arrow-error" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--error)"></path>
+                </marker>
+              </defs>
+
+              <!-- Zone Boundaries -->
+              <rect x="12" y="10" width="470" height="334" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-local" x="24" y="29" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="530" y="10" width="218" height="142" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-remote" x="544" y="29" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="530" y="210" width="218" height="134" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-disk" x="544" y="229" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <!-- Connectors (Zero Crossings) -->
+              <g id="edges-layer" fill="none" stroke-width="2" stroke-linecap="round">
+                <path id="edge-loop_to_transport" d="M 112 132 C 112 68, 200 66, 276 66" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-transport_to_api" d="M 464 66 L 544 66" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-api_to_transport" d="M 544 102 L 464 102" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-transport_to_loop" d="M 340 120 C 340 162, 260 162, 206 162" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-loop_to_tracer" d="M 206 186 L 492 186 C 516 186, 514 282, 544 282" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-loop_to_tools" d="M 206 208 C 276 208, 340 212, 340 240" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-tools_to_loop" d="M 276 286 C 184 286, 112 286, 112 238" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+              </g>
+
+              <!-- Node: AgentLoop -->
+              <g id="node-loop" class="node-box" data-node="loop">
+                <rect id="ring-loop" x="22" y="130" width="184" height="106" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="26" y="134" width="176" height="98" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="40" y="159" font-size="13" font-weight="700" fill="var(--text)">AgentLoop</text>
+                <text x="40" y="178" font-size="12" class="mono" fill="var(--code)">run_agent_loop()</text>
+                <text id="svg-sub-loop" x="40" y="201" font-size="12" fill="var(--text-muted)"></text>
+                <text x="40" y="220" font-size="12" class="mono" fill="var(--text-muted)">L241–L301</text>
+              </g>
+
+              <!-- Node: DeepSeekTransport -->
+              <g id="node-transport" class="node-box" data-node="transport">
+                <rect id="ring-transport" x="274" y="38" width="192" height="84" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="278" y="42" width="184" height="76" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="292" y="65" font-size="13" font-weight="700" fill="var(--text)">DeepSeekTransport</text>
+                <text x="292" y="84" font-size="12" class="mono" fill="var(--code)">httpx.Client.post()</text>
+                <text x="292" y="105" font-size="12" fill="var(--text-muted)">POST /chat/completions</text>
+              </g>
+
+              <!-- Node: DeepSeek API -->
+              <g id="node-api" class="node-box" data-node="api">
+                <rect id="ring-api" x="542" y="38" width="196" height="104" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="546" y="42" width="188" height="96" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="560" y="65" font-size="13" font-weight="700" fill="var(--text)">DeepSeek API</text>
+                <text id="api-model-label" x="560" y="84" font-size="12" class="mono" fill="var(--code)">deepseek-chat</text>
+                <rect id="api-cache-pill" x="560" y="96" width="160" height="28" rx="6" fill="var(--surface-subtle)" stroke="var(--border-subtle)" stroke-width="1"/>
+                <text id="api-cache-text" x="640" y="114" text-anchor="middle" font-size="12" class="mono" fill="var(--text-muted)"></text>
+              </g>
+
+              <!-- Node: ToolRegistry -->
+              <g id="node-tools" class="node-box" data-node="tools">
+                <rect id="ring-tools" x="274" y="238" width="192" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="278" y="242" width="184" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="292" y="265" font-size="13" font-weight="700" fill="var(--text)">ToolRegistry</text>
+                <text id="svg-sub-tools-1" x="292" y="284" font-size="12" class="mono" fill="var(--code)"></text>
+                <text x="292" y="306" font-size="12" fill="var(--text-muted)">list_dir · read_file</text>
+              </g>
+
+              <!-- Node: WireTracer -->
+              <g id="node-tracer" class="node-box" data-node="tracer">
+                <rect id="ring-tracer" x="542" y="238" width="196" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="546" y="242" width="188" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="560" y="265" font-size="13" font-weight="700" fill="var(--text)">WireTracer</text>
+                <text x="560" y="284" font-size="12" class="mono" fill="var(--code)">log_turn() → .jsonl</text>
+                <text id="svg-sub-tracer" x="560" y="306" font-size="12" fill="var(--text-muted)"></text>
+              </g>
+
+              <!-- Animated Data Packet -->
+              <g id="packet-group" opacity="0">
+                <circle id="packet-halo" cx="0" cy="0" r="11" fill="var(--primary)" opacity="0.22"/>
+                <circle id="packet-dot" cx="0" cy="0" r="5.5" fill="var(--primary)"/>
+                <g id="packet-tag">
+                  <rect id="packet-tag-bg" x="-64" y="-14" width="128" height="22" rx="6" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.2"/>
+                  <text id="packet-tag-text" x="0" y="1" text-anchor="middle" font-size="12" class="mono" font-weight="600" fill="var(--text)">packet</text>
+                </g>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Click-to-Inspect Module Drawer -->
+          <div id="node-inspector" class="inspector-box hidden anim-in">
+            <div class="inspector-head">
+              <strong id="ni-title"></strong>
+              <button id="ni-close" class="btn btn-muted" style="padding: 2px 8px;"></button>
+            </div>
+            <p id="ni-desc" class="inspector-desc"></p>
+          </div>
+        </section>
+
+        <!-- Step Explanation + Code Highlight -->
+        <section class="card">
+          <div class="section-head" style="align-items: flex-start; margin-bottom: 0;">
+            <div style="min-width: 0; flex: 1;">
+              <h3 id="step-heading"></h3>
+              <p id="step-desc" class="narration-desc"></p>
+            </div>
+            <span id="step-lines" class="badge-rect mono tint-muted" style="flex-shrink: 0;"></span>
+          </div>
+
+          <div id="step-callout" class="callout hidden"></div>
+
+          <div class="code-box">
+            <pre id="step-code" class="mono"></pre>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: Prefix KV Cache + messages[] + WireTracer Console -->
+      <div class="col-stack">
+
+        <!-- KV Cache & Context Inspector -->
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-kv-title"></h2>
+            <span id="kv-rate-badge" class="badge-rect mono tint-muted"></span>
+          </div>
+
+          <div class="kv-bar-track">
+            <div id="kv-bar-hit" class="kv-bar-seg" style="width: 0%; background-color: var(--success);"></div>
+            <div id="kv-bar-miss" class="kv-bar-seg" style="width: 0%; background-color: var(--warning);"></div>
+          </div>
+
+          <div class="stats-grid mono">
+            <div class="stat-tile">
+              <div style="color: var(--text-muted);" id="ui-stat-prompt-lbl">prompt</div>
+              <div id="stat-prompt" class="stat-value">0</div>
+            </div>
+            <div class="stat-tile">
+              <div style="color: var(--success);" id="ui-stat-hit-lbl"></div>
+              <div id="stat-hit" class="stat-value" style="color: var(--success);">0</div>
+            </div>
+            <div class="stat-tile">
+              <div id="stat-miss-label" style="color: var(--warning);"></div>
+              <div id="stat-miss" class="stat-value" style="color: var(--warning);">0</div>
+            </div>
+          </div>
+
+          <div class="messages-wrap">
+            <div class="section-head">
+              <span id="ui-msg-title" style="font-size: 12.5px; font-weight: 600;"></span>
+              <span id="msg-count" class="mono" style="font-size: 12px; color: var(--text-muted);"></span>
+            </div>
+            <div id="messages-list" class="messages-list"></div>
+          </div>
+        </section>
+
+        <!-- WireTracer Live Console -->
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-console-title"></h2>
+            <span id="jsonl-count" class="mono" style="font-size: 12px; color: var(--text-muted);"></span>
+          </div>
+          <div id="console-output" class="console-box mono"></div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // Internationalization Dictionary (zh / en)
+    // =========================================================================
+    const UI_I18N = {
+      zh: {
+        pageTitle: "Lab 01 · 裸 HTTP Agent Loop 交互式动态流程",
+        title: "Lab 01 · 裸 HTTP Agent Loop 交互式动态流程",
+        subtitle: "逐步透视无状态全量重放、tool_call_id 强配对、Prefix KV Cache 命中/击穿、reasoning_content 保留与 Error-as-Observation 自修闭环。",
+        themeLight: "浅色",
+        themeDark: "深色",
+        tabs: {
+          normal: "正常模式 (默认)",
+          break_cache: "实验 A · --demo-break-cache",
+          drop_reasoning: "实验 B · --demo-drop-reasoning",
+          error_recovery: "实验 C · Error-as-Observation"
+        },
+        play: "自动播放",
+        pause: "暂停播放",
+        prev: "上一步",
+        next: "下一步",
+        reset: "重置",
+        kbdHint: "快捷键: ← / → 单步 · Space 播放",
+        speedLabel: "速度",
+        speedSlow: "0.75x 慢速",
+        speedMed: "1.0x 标准",
+        speedFast: "1.5x 快速",
+        clickHint: "点击任意模块查看源码职责",
+        close: "关闭",
+        svgZoneLocal: "本地进程 · main.py",
+        svgZoneRemote: "远程服务端",
+        svgZoneDisk: "本地无损抓包",
+        svgSubLoop: "维护 messages[] 循环",
+        svgSubTools: "dispatch() + 沙箱边界",
+        svgSubTracer: "无损抓包 + 终端遥测",
+        kvTitle: "Prefix KV Cache 前缀透视",
+        hitRatePrefix: "命中率",
+        hitRateIdle: "命中率 —",
+        hitRateError: "HTTP 400 中断",
+        statHit: "hit (复用)",
+        statMiss: "miss (重算)",
+        statMissBroken: "miss (击穿重算)",
+        msgTitleHtml: '实时 <span class="mono">messages[]</span> 上下文栈',
+        msgCount: (n) => `${n} 条消息`,
+        consoleTitle: "终端输出 & WireTracer 抓包",
+        jsonlCount: (n) => `${n} 行已写入 .jsonl`,
+        cacheBadges: {
+          hit: "CACHE HIT",
+          cached_ready: "已入缓存",
+          miss: "PREFILL",
+          new: "APPEND",
+          done: "FINAL",
+          broken: "前缀篡改!",
+          broken_cascade: "缓存失效",
+          dropped: "丢弃思考链!",
+          error_obs: "ERROR 观测",
+          pending: "INIT"
+        }
+      },
+      en: {
+        pageTitle: "Lab 01 · Raw HTTP Agent Loop Interactive Walkthrough",
+        title: "Lab 01 · Raw HTTP Agent Loop Interactive Walkthrough",
+        subtitle: "Step-by-step visualization of stateless full replay, strict tool_call_id pairing, Prefix KV Cache hit vs. invalidation, reasoning_content preservation, and Error-as-Observation self-correction.",
+        themeLight: "Light",
+        themeDark: "Dark",
+        tabs: {
+          normal: "Normal Mode (Default)",
+          break_cache: "Exp A · --demo-break-cache",
+          drop_reasoning: "Exp B · --demo-drop-reasoning",
+          error_recovery: "Exp C · Error-as-Observation"
+        },
+        play: "Auto Play",
+        pause: "Pause",
+        prev: "Prev",
+        next: "Next",
+        reset: "Reset",
+        kbdHint: "Keys: ← / → step · Space play",
+        speedLabel: "Speed",
+        speedSlow: "0.75x Slow",
+        speedMed: "1.0x Normal",
+        speedFast: "1.5x Fast",
+        clickHint: "Click any module to inspect its role",
+        close: "Close",
+        svgZoneLocal: "Local Process · main.py",
+        svgZoneRemote: "Remote LLM Server",
+        svgZoneDisk: "Lossless Local Trace",
+        svgSubLoop: "Owns messages[] loop",
+        svgSubTools: "dispatch() + sandbox",
+        svgSubTracer: "Lossless JSONL + telemetry",
+        kvTitle: "Prefix KV Cache Inspector",
+        hitRatePrefix: "Hit Rate",
+        hitRateIdle: "Hit Rate —",
+        hitRateError: "HTTP 400 Aborted",
+        statHit: "hit (reused)",
+        statMiss: "miss (computed)",
+        statMissBroken: "miss (busted!)",
+        msgTitleHtml: 'Live <span class="mono">messages[]</span> Stack',
+        msgCount: (n) => `${n} messages`,
+        consoleTitle: "Stdout & WireTracer Trace",
+        jsonlCount: (n) => `${n} lines in .jsonl`,
+        cacheBadges: {
+          hit: "CACHE HIT",
+          cached_ready: "CACHED",
+          miss: "PREFILL",
+          new: "APPEND",
+          done: "FINAL",
+          broken: "MUTATED!",
+          broken_cascade: "INVALIDATED",
+          dropped: "DROPPED CoT!",
+          error_obs: "ERROR OBS",
+          pending: "INIT"
+        }
+      }
+    };
+
+    const NODE_INFO = {
+      loop: {
+        title: {
+          zh: "AgentLoop · run_agent_loop() [L241–L301]",
+          en: "AgentLoop · run_agent_loop() [L241–L301]"
+        },
+        desc: {
+          zh: "确定性主循环（for turn in range(1, max_turns + 1)）。维护每轮递增的 messages[]，保持 system prompt 绝对静态以最大化 KV Cache 命中率；原样保留 assistant_msg，并确保每个 tool_call_id 严格配对一条 role='tool' 消息；无 tool_calls 时终止返回。",
+          en: "Deterministic main loop (for turn in range(1, max_turns + 1)). Manages the append-only messages[] array, keeps the system prompt strictly static for Prefix KV Cache hits, preserves assistant_msg verbatim, enforces 1-to-1 tool_call_id pairing with role='tool' messages, and exits when tool_calls is empty."
+        }
+      },
+      transport: {
+        title: {
+          zh: "DeepSeekTransport [L207–L238]",
+          en: "DeepSeekTransport [L207–L238]"
+        },
+        desc: {
+          zh: "极薄 HTTP 传输层。封装 httpx.Client 复用连接并携带 Bearer Token，直接将 messages + tools POST 到 /chat/completions，用 time.perf_counter() 精确计时；非 200 状态码立即 raise RuntimeError。",
+          en: "Thin raw-HTTP transport layer wrapping httpx.Client with Bearer auth. Posts messages + tools directly to /chat/completions, measures latency via time.perf_counter(), skips temperature for deepseek-reasoner, and raises RuntimeError on non-200 HTTP responses."
+        }
+      },
+      api: {
+        title: {
+          zh: "DeepSeek API（模型推理 + Prefix KV Cache）",
+          en: "DeepSeek API (Inference + Prefix KV Cache)"
+        },
+        desc: {
+          zh: "无状态远端模型服务。每次请求从第 0 个 token 开始做严格前缀匹配：未改动的历史前缀直接复用 KV 缓存（prompt_cache_hit_tokens），仅计算末尾新增部分（prompt_cache_miss_tokens）。deepseek-reasoner 还要求多轮工具调用内原样带回 reasoning_content。",
+          en: "Stateless remote LLM endpoint. Matches input strictly from token 0 against cached KV states (prompt_cache_hit_tokens) and only computes uncached tail tokens (prompt_cache_miss_tokens). In thinking mode (deepseek-reasoner), also enforces that reasoning_content is echoed back inside an active tool loop."
+        }
+      },
+      tools: {
+        title: {
+          zh: "ToolRegistry + 只读文件系统沙箱 [L73–L201]",
+          en: "ToolRegistry + Read-Only FS Sandbox [L73–L201]"
+        },
+        desc: {
+          zh: "使用有序 dict 注册 ToolSpec 确保 tools[] 序列化顺序稳定。dispatch() 构建核心异常边界（Error-as-Observation）：未知工具、非法 JSON、路径越界（_safe_resolve 校验 is_relative_to）或文件不存在均转为 'ERROR: ...' 文本返给模型自修，绝不崩溃主循环。",
+          en: "Stores ToolSpecs in an insertion-ordered dict so tools[] serialization stays deterministic. dispatch() establishes the Error-as-Observation boundary: unknown tools, malformed JSON, path escapes (_safe_resolve via is_relative_to), or missing files are returned as 'ERROR: ...' strings instead of crashing the loop."
+        }
+      },
+      tracer: {
+        title: {
+          zh: "WireTracer [L34–L67]",
+          en: "WireTracer [L34–L67]"
+        },
+        desc: {
+          zh: "协议层无损抓包器（Model-Visible Means Logged）。每轮将完整 request 与 response 以 JSONL 追加落盘至 traces/lab01_wire.jsonl，同时在控制台输出 finish_reason、工具数、prompt hit/miss 和耗时。",
+          en: "Lossless wire-level recorder (Model-Visible Means Logged). Appends every raw request and response payload as a JSONL line to traces/lab01_wire.jsonl and logs finish_reason, tool count, prompt cache hit/miss tokens, and latency to stdout."
+        }
+      }
+    };
+
+    // Helper to pick localized field
+    function t(val) {
+      if (val && typeof val === "object" && ("zh" in val || "en" in val)) {
+        return val[currentLang] ?? val.en ?? val.zh;
+      }
+      return val;
+    }
+
+    // =========================================================================
+    // 4 Bilingual Walkthrough Scenarios
+    // =========================================================================
+    const SCENARIOS = {
+      normal: [
+        {
+          turn: "INIT",
+          title: { zh: "启动初始化与依赖装配", en: "Startup Initialization & Wiring" },
+          heading: { zh: "1. 初始化传输层、只读工具箱与无损抓包器", en: "1. Initialize Transport, Read-Only Tools & WireTracer" },
+          desc: {
+            zh: "main() 读取 .env 并校验 DEEPSEEK_API_KEY；按固定插入顺序注册 list_dir 和 read_file（保证 tools[] 序列化稳定）；构造包含静态 system prompt 与用户目标的初始 messages[]。",
+            en: "main() loads .env, validates DEEPSEEK_API_KEY, registers list_dir and read_file in deterministic order (keeping tools[] serialization stable), and initializes messages[] with a strictly static system prompt and the user goal."
+          },
+          lines: "main.py L347–L368 · L251–L260",
+          code: {
+            zh: `transport = DeepSeekTransport(api_key=api_key, model="deepseek-chat")\nregistry = build_readonly_fs_tools(workspace)  # 有序 dict 固定顺序\ntracer = WireTracer(args.trace)\nmessages = [\n    {"role": "system", "content": base_system_prompt},  # 保持绝对静态\n    {"role": "user", "content": user_goal},\n]`,
+            en: `transport = DeepSeekTransport(api_key=api_key, model="deepseek-chat")\nregistry = build_readonly_fs_tools(workspace)  # deterministic order\ntracer = WireTracer(args.trace)\nmessages = [\n    {"role": "system", "content": base_system_prompt},  # strictly static\n    {"role": "user", "content": user_goal},\n]`
+          },
+          activeNodes: ["loop", "transport", "tools", "tracer"],
+          tone: "primary",
+          routes: [],
+          apiCacheText: { zh: "KV Cache: 待机", en: "KV Cache: Idle" },
+          kv: { prompt: 0, hit: 0, miss: 0, state: "idle" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise code inspection agent... (静态前缀)", en: "You are a precise code inspection agent... (static prefix)" }, cache: "pending" },
+            { idx: 1, role: "user", summary: { zh: "Inspect this workspace directory and summarize entry points...", en: "Inspect this workspace directory and summarize entry points..." }, cache: "pending" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-chat | workspace=E:\\Learn_Harness ===",
+            "=== Trace output: traces\\lab01_wire.jsonl ==="
+          ],
+          jsonlLines: 0
+        },
+        {
+          turn: "TURN 01",
+          title: { zh: "Turn 1 · 发送首次裸 HTTP 请求", en: "Turn 1 · Send First Raw HTTP Request" },
+          heading: { zh: "2. 无状态全量发送 messages[0..1] + tools[]", en: "2. Stateless Replay: POST messages[0..1] + tools[]" },
+          desc: {
+            zh: "LLM 服务端完全无状态。进入第 1 轮循环，AgentLoop 把当前全部 messages[] 与 tool_schemas 通过 DeepSeekTransport 直接 POST 到 /chat/completions。",
+            en: "The LLM API is completely stateless. On Turn 1, AgentLoop sends the full messages[] array and static tool_schemas via DeepSeekTransport to /chat/completions."
+          },
+          lines: "main.py L262–L267 · L225–L234",
+          code: {
+            zh: `for turn in range(1, max_turns + 1):\n    req_payload, resp_payload, latency_ms = transport.complete(\n        messages, tool_schemas\n    )  # 裸 httpx POST /chat/completions`,
+            en: `for turn in range(1, max_turns + 1):\n    req_payload, resp_payload, latency_ms = transport.complete(\n        messages, tool_schemas\n    )  # raw httpx POST /chat/completions`
+          },
+          activeNodes: ["loop", "transport", "api"],
+          tone: "primary",
+          routes: [
+            { edge: "loop_to_transport", label: { zh: "messages[0..1] + tools", en: "messages[0..1] + tools" }, tone: "primary" },
+            { edge: "transport_to_api", label: { zh: "POST /chat/completions", en: "POST /chat/completions" }, tone: "primary" }
+          ],
+          apiCacheText: { zh: "首次计算 Prefill...", en: "Cold Prefill (420 tok)..." },
+          kv: { prompt: 420, hit: 0, miss: 420, state: "miss" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise code inspection agent...", en: "You are a precise code inspection agent..." }, cache: "miss" },
+            { idx: 1, role: "user", summary: { zh: "Inspect this workspace directory and summarize...", en: "Inspect this workspace directory and summarize..." }, cache: "miss" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-chat | workspace=E:\\Learn_Harness ===",
+            "=== Trace output: traces\\lab01_wire.jsonl ==="
+          ],
+          jsonlLines: 0
+        },
+        {
+          turn: "TURN 01",
+          title: { zh: "Turn 1 · 返回 tool_calls + 无损抓包", en: "Turn 1 · Receive tool_calls + Lossless Trace" },
+          heading: { zh: "3. 模型输出调用意图 list_dir，WireTracer 落盘", en: "3. Model Emits list_dir Intent & WireTracer Logs Turn 1" },
+          desc: {
+            zh: "模型不会直接碰本地文件，只返回 finish_reason='tool_calls'（请求调用 list_dir）。首轮无缓存（hit=0, miss=420）。WireTracer 将完整请求/响应写入 JSONL，AgentLoop 浅拷贝并原样追加 assistant_msg。",
+            en: "The model never executes local tools itself—it returns finish_reason='tool_calls' requesting list_dir. Turn 1 is a cold prefill (hit=0, miss=420). WireTracer appends raw request+response to JSONL, and AgentLoop appends assistant_msg verbatim."
+          },
+          lines: "main.py L268–L279 · L53–L67",
+          code: {
+            zh: `tracer.log_turn(turn, req_payload, resp_payload, latency_ms)\nassistant_msg = dict(choice["message"])  # 浅拷贝原样保留\nmessages.append(assistant_msg)           # 保留 tool_calls 与 reasoning_content`,
+            en: `tracer.log_turn(turn, req_payload, resp_payload, latency_ms)\nassistant_msg = dict(choice["message"])  # shallow copy verbatim\nmessages.append(assistant_msg)           # preserves tool_calls & reasoning`
+          },
+          callout: {
+            tone: "primary",
+            text: {
+              zh: "此时服务端已把这 420 tokens 的 K/V 中间状态存入前缀缓存，下一轮只要开头不变即可直接复用。",
+              en: "The server has now cached the KV states for these 420 prefix tokens—ready to be reused on Turn 2 as long as the prefix stays untouched."
+            }
+          },
+          activeNodes: ["api", "transport", "loop", "tracer"],
+          tone: "primary",
+          routes: [
+            { edge: "api_to_transport", label: { zh: "tool_calls: list_dir", en: "tool_calls: list_dir" }, tone: "primary" },
+            { edge: "transport_to_loop", label: { zh: "payload, resp, 820ms", en: "payload, resp, 820ms" }, tone: "primary" },
+            { edge: "loop_to_tracer", label: { zh: "写入 Turn 1 .jsonl", en: "append Turn 1 .jsonl" }, tone: "warning" }
+          ],
+          apiCacheText: { zh: "hit=0 / miss=420 (0%)", en: "hit=0 / miss=420 (0%)" },
+          kv: { prompt: 420, hit: 0, miss: 420, state: "miss" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise code inspection agent...", en: "You are a precise code inspection agent..." }, cache: "miss" },
+            { idx: 1, role: "user", summary: { zh: "Inspect this workspace directory and summarize...", en: "Inspect this workspace directory and summarize..." }, cache: "miss" },
+            { idx: 2, role: "assistant", summary: { zh: 'tool_calls: [call_01] list_dir({"path": "."})', en: 'tool_calls: [call_01] list_dir({"path": "."})' }, cache: "new" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-chat | workspace=E:\\Learn_Harness ===",
+            "=== Trace output: traces\\lab01_wire.jsonl ===",
+            "[Turn 01] finish=tool_calls tools=1 | prompt=420   (hit=0, miss=420) | out=28   | 820ms"
+          ],
+          jsonlLines: 1
+        },
+        {
+          turn: "TURN 01",
+          title: { zh: "Turn 1 · ToolRegistry 沙箱执行与配对回填", en: "Turn 1 · Sandboxed Dispatch & Strict ID Pairing" },
+          heading: { zh: "4. 校验路径安全执行 list_dir，并严格配对 tool_call_id", en: "4. Sandbox Path Check + Append Paired role='tool' Result" },
+          desc: {
+            zh: "registry.dispatch() 解析 JSON 参数，经 _safe_resolve() 确认路径未逃逸工作区后列出目录；随后按强配对不变量构造 role='tool'、tool_call_id='call_01' 追加进 messages[]。",
+            en: "registry.dispatch() parses JSON arguments, checks _safe_resolve() to prevent directory traversal, runs list_dir, and appends a strictly paired role='tool' message with tool_call_id='call_01' into messages[]."
+          },
+          lines: "main.py L288–L299 · L102–L151",
+          code: {
+            zh: `observation = registry.dispatch("list_dir", '{"path": "."}')\nmessages.append({\n    "role": "tool",\n    "tool_call_id": tc["id"],  # 强配对不变量: call_01\n    "content": observation,\n})`,
+            en: `observation = registry.dispatch("list_dir", '{"path": "."}')\nmessages.append({\n    "role": "tool",\n    "tool_call_id": tc["id"],  # strict pairing invariant: call_01\n    "content": observation,\n})`
+          },
+          callout: {
+            tone: "success",
+            text: {
+              zh: "强配对不变量：assistant 中每出现一个 tool_call_id，后续必须紧跟一一对应的 role='tool' 消息，缺一就会在下一轮触发 HTTP 400。",
+              en: "Strict Pairing Invariant: every tool_call_id emitted by the assistant must be followed by a matching role='tool' message, or the API rejects the next turn with HTTP 400."
+            }
+          },
+          activeNodes: ["loop", "tools"],
+          tone: "success",
+          routes: [
+            { edge: "loop_to_tools", label: { zh: "dispatch('list_dir')", en: "dispatch('list_dir')" }, tone: "primary" },
+            { edge: "tools_to_loop", label: { zh: "role='tool' (call_01)", en: "role='tool' (call_01)" }, tone: "success" }
+          ],
+          apiCacheText: { zh: "已缓存 420 tokens", en: "420 tokens cached" },
+          kv: { prompt: 420, hit: 0, miss: 420, state: "miss" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise code inspection agent...", en: "You are a precise code inspection agent..." }, cache: "cached_ready" },
+            { idx: 1, role: "user", summary: { zh: "Inspect this workspace directory and summarize...", en: "Inspect this workspace directory and summarize..." }, cache: "cached_ready" },
+            { idx: 2, role: "assistant", summary: { zh: 'tool_calls: [call_01] list_dir({"path": "."})', en: 'tool_calls: [call_01] list_dir({"path": "."})' }, cache: "new" },
+            { idx: 3, role: "tool", summary: { zh: "id=call_01 → [DIR] labs\\n[FILE] pyproject.toml\\n[FILE] README.md", en: "id=call_01 → [DIR] labs\\n[FILE] pyproject.toml\\n[FILE] README.md" }, cache: "new" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-chat | workspace=E:\\Learn_Harness ===",
+            "=== Trace output: traces\\lab01_wire.jsonl ===",
+            "[Turn 01] finish=tool_calls tools=1 | prompt=420   (hit=0, miss=420) | out=28   | 820ms",
+            '   -> call list_dir({"path": "."})'
+          ],
+          jsonlLines: 1
+        },
+        {
+          turn: "TURN 02",
+          title: { zh: "Turn 2 · 前缀命中 KV Cache（79.2%）", en: "Turn 2 · Prefix KV Cache Hit (79.2%)" },
+          heading: { zh: "5. 发送累积上下文，前 420 tokens 直接命中缓存！", en: "5. Replay Full Context — First 420 Tokens Hit KV Cache!" },
+          desc: {
+            zh: "因为 system prompt 与 tools[] 一字未改，服务端从第 0 个 token 起严格匹配成功，直接复用前 420 tokens 缓存，仅计算新增的 110 tokens，费用和首字延迟大幅下降。",
+            en: "Because system prompt and tools[] stayed byte-identical, the server hits cache on the first 420 tokens and only computes the newly appended 110 tokens—slashing both latency and input cost."
+          },
+          lines: "main.py L262–L267 · L250–L255",
+          code: {
+            zh: `# system prompt 静态 + tools[] 顺序固定\n# 前 420 tokens 严格前缀匹配 → 直接复用服务端 KV Cache！\nreq_payload, resp_payload, latency_ms = transport.complete(messages, tool_schemas)`,
+            en: `# Static system prompt + stable tools[] ordering\n# First 420 tokens match prefix → served straight from KV Cache!\nreq_payload, resp_payload, latency_ms = transport.complete(messages, tool_schemas)`
+          },
+          callout: {
+            tone: "success",
+            text: {
+              zh: "Prefix KV Cache 生效：prompt=530 中有 420 tokens 直接命中（79.2%），命中部分计费仅约未命中的 1/10！",
+              en: "Prefix KV Cache active: 420 of 530 prompt tokens (79.2%) are reused from cache at ~1/10th the normal input token price."
+            }
+          },
+          activeNodes: ["loop", "transport", "api"],
+          tone: "success",
+          routes: [
+            { edge: "loop_to_transport", label: { zh: "messages[0..3] (530 tok)", en: "messages[0..3] (530 tok)" }, tone: "success" },
+            { edge: "transport_to_api", label: { zh: "POST (前缀命中 79%)", en: "POST (79% cache hit)" }, tone: "success" }
+          ],
+          apiCacheText: { zh: "HIT 420 / MISS 110 (79%)", en: "HIT 420 / MISS 110 (79%)" },
+          kv: { prompt: 530, hit: 420, miss: 110, state: "hit" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise code inspection agent...", en: "You are a precise code inspection agent..." }, cache: "hit" },
+            { idx: 1, role: "user", summary: { zh: "Inspect this workspace directory and summarize...", en: "Inspect this workspace directory and summarize..." }, cache: "hit" },
+            { idx: 2, role: "assistant", summary: { zh: 'tool_calls: [call_01] list_dir({"path": "."})', en: 'tool_calls: [call_01] list_dir({"path": "."})' }, cache: "miss" },
+            { idx: 3, role: "tool", summary: { zh: "id=call_01 → [DIR] labs, [FILE] pyproject.toml...", en: "id=call_01 → [DIR] labs, [FILE] pyproject.toml..." }, cache: "miss" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-chat | workspace=E:\\Learn_Harness ===",
+            "=== Trace output: traces\\lab01_wire.jsonl ===",
+            "[Turn 01] finish=tool_calls tools=1 | prompt=420   (hit=0, miss=420) | out=28   | 820ms",
+            '   -> call list_dir({"path": "."})'
+          ],
+          jsonlLines: 1
+        },
+        {
+          turn: "TURN 02",
+          title: { zh: "Turn 2 · 返回 read_file 调用 + 抓包", en: "Turn 2 · Receive read_file Call + Log Trace" },
+          heading: { zh: "6. 模型决定读取 pyproject.toml，记录 Turn 2 遥测", en: "6. Model Requests read_file on pyproject.toml" },
+          desc: {
+            zh: "模型根据目录列表发出第二次工具调用 read_file（id='call_02'）。WireTracer 记录 Turn 02 的 hit=420、耗时降至 490ms，并追加 assistant_msg。",
+            en: "Based on the directory listing, the model requests read_file (id='call_02'). WireTracer logs hit=420 with latency dropping to 490ms and writes Turn 2 to JSONL."
+          },
+          lines: "main.py L268–L279",
+          code: {
+            zh: `tracer.log_turn(2, req_payload, resp_payload, latency_ms)\n# [Turn 02] finish=tool_calls tools=1 | prompt=530 (hit=420, miss=110) | 490ms\nmessages.append(dict(choice["message"]))`,
+            en: `tracer.log_turn(2, req_payload, resp_payload, latency_ms)\n# [Turn 02] finish=tool_calls tools=1 | prompt=530 (hit=420, miss=110) | 490ms\nmessages.append(dict(choice["message"]))`
+          },
+          activeNodes: ["api", "transport", "loop", "tracer"],
+          tone: "primary",
+          routes: [
+            { edge: "api_to_transport", label: { zh: "tool_calls: read_file", en: "tool_calls: read_file" }, tone: "primary" },
+            { edge: "transport_to_loop", label: { zh: "hit=420, 490ms", en: "hit=420, 490ms" }, tone: "success" },
+            { edge: "loop_to_tracer", label: { zh: "写入 Turn 2 .jsonl", en: "append Turn 2 .jsonl" }, tone: "warning" }
+          ],
+          apiCacheText: { zh: "HIT 420 / MISS 110 (79%)", en: "HIT 420 / MISS 110 (79%)" },
+          kv: { prompt: 530, hit: 420, miss: 110, state: "hit" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise code inspection agent...", en: "You are a precise code inspection agent..." }, cache: "hit" },
+            { idx: 1, role: "user", summary: { zh: "Inspect this workspace directory and summarize...", en: "Inspect this workspace directory and summarize..." }, cache: "hit" },
+            { idx: 2, role: "assistant", summary: { zh: 'tool_calls: [call_01] list_dir({"path": "."})', en: 'tool_calls: [call_01] list_dir({"path": "."})' }, cache: "miss" },
+            { idx: 3, role: "tool", summary: { zh: "id=call_01 → [DIR] labs, [FILE] pyproject.toml...", en: "id=call_01 → [DIR] labs, [FILE] pyproject.toml..." }, cache: "miss" },
+            { idx: 4, role: "assistant", summary: { zh: 'tool_calls: [call_02] read_file({"path": "pyproject.toml"})', en: 'tool_calls: [call_02] read_file({"path": "pyproject.toml"})' }, cache: "new" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-chat | workspace=E:\\Learn_Harness ===",
+            "=== Trace output: traces\\lab01_wire.jsonl ===",
+            "[Turn 01] finish=tool_calls tools=1 | prompt=420   (hit=0, miss=420) | out=28   | 820ms",
+            '   -> call list_dir({"path": "."})',
+            "[Turn 02] finish=tool_calls tools=1 | prompt=530   (hit=420, miss=110) | out=34   | 490ms"
+          ],
+          jsonlLines: 2
+        },
+        {
+          turn: "TURN 02",
+          title: { zh: "Turn 2 · 沙箱切片读取文件并附行号", en: "Turn 2 · Sandboxed Line-Range File Read" },
+          heading: { zh: "7. ToolRegistry 切片读取文件并配对回填 call_02", en: "7. ToolRegistry Slices Lines with Numbers & Pairs call_02" },
+          desc: {
+            zh: "read_file() 校验沙箱边界后按 start_line..end_line 切片，并用 enumerate() 格式化行号返回，作为 tool_call_id='call_02' 的观测值压入 messages[]。",
+            en: "read_file() validates the path inside the workspace root, slices lines [start_line-1 : end_line], formats line numbers with enumerate(), and appends the tool message paired with call_02."
+          },
+          lines: "main.py L153–L166 · L288–L299",
+          code: {
+            zh: `sliced = all_lines[start_line - 1 : end_line]\nnumbered = [f"{i:4d} | {line}" for i, line in enumerate(sliced, start=start_line)]\n# 追加 role="tool", tool_call_id="call_02"`,
+            en: `sliced = all_lines[start_line - 1 : end_line]\nnumbered = [f"{i:4d} | {line}" for i, line in enumerate(sliced, start=start_line)]\n# Append role="tool", tool_call_id="call_02"`
+          },
+          activeNodes: ["loop", "tools"],
+          tone: "success",
+          routes: [
+            { edge: "loop_to_tools", label: { zh: "dispatch('read_file')", en: "dispatch('read_file')" }, tone: "primary" },
+            { edge: "tools_to_loop", label: { zh: "带行号内容 (call_02)", en: "numbered lines (call_02)" }, tone: "success" }
+          ],
+          apiCacheText: { zh: "已缓存 530 tokens", en: "530 tokens cached" },
+          kv: { prompt: 530, hit: 420, miss: 110, state: "hit" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise code inspection agent...", en: "You are a precise code inspection agent..." }, cache: "cached_ready" },
+            { idx: 1, role: "user", summary: { zh: "Inspect this workspace directory and summarize...", en: "Inspect this workspace directory and summarize..." }, cache: "cached_ready" },
+            { idx: 2, role: "assistant", summary: { zh: 'tool_calls: [call_01] list_dir({"path": "."})', en: 'tool_calls: [call_01] list_dir({"path": "."})' }, cache: "cached_ready" },
+            { idx: 3, role: "tool", summary: { zh: "id=call_01 → [DIR] labs, [FILE] pyproject.toml...", en: "id=call_01 → [DIR] labs, [FILE] pyproject.toml..." }, cache: "cached_ready" },
+            { idx: 4, role: "assistant", summary: { zh: 'tool_calls: [call_02] read_file({"path": "pyproject.toml"})', en: 'tool_calls: [call_02] read_file({"path": "pyproject.toml"})' }, cache: "new" },
+            { idx: 5, role: "tool", summary: { zh: "id=call_02 → # pyproject.toml (lines 1-24): 1 | [project]...", en: "id=call_02 → # pyproject.toml (lines 1-24): 1 | [project]..." }, cache: "new" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-chat | workspace=E:\\Learn_Harness ===",
+            "=== Trace output: traces\\lab01_wire.jsonl ===",
+            "[Turn 01] finish=tool_calls tools=1 | prompt=420   (hit=0, miss=420) | out=28   | 820ms",
+            '   -> call list_dir({"path": "."})',
+            "[Turn 02] finish=tool_calls tools=1 | prompt=530   (hit=420, miss=110) | out=34   | 490ms",
+            '   -> call read_file({"path": "pyproject.toml"})'
+          ],
+          jsonlLines: 2
+        },
+        {
+          turn: "TURN 03",
+          title: { zh: "Turn 3 · 滚雪球式高命中率（87.6%）", en: "Turn 3 · Compounding Cache Hit Rate (87.6%)" },
+          heading: { zh: "8. 第 3 轮请求发出，832 / 950 tokens 直接复用缓存", en: "8. Turn 3 Replay — 832 / 950 Tokens Served From Cache" },
+          desc: {
+            zh: "随着轮次推进，历史上下文不断增长；由于始终只往尾部 append 且不篡改前缀，命中率从 0% → 79.2% → 87.6% 持续攀升！",
+            en: "As the conversation grows, strict append-only history causes the cache hit rate to compound from 0% → 79.2% → 87.6%."
+          },
+          lines: "main.py L262–L267",
+          code: {
+            zh: `req_payload, resp_payload, latency_ms = transport.complete(\n    messages,      # 共 6 条消息，前 832 tokens 命中 KV Cache\n    tool_schemas,  # 顺序稳定不变\n)`,
+            en: `req_payload, resp_payload, latency_ms = transport.complete(\n    messages,      # 6 messages total; first 832 tokens hit KV Cache\n    tool_schemas,  # stable order\n)`
+          },
+          callout: {
+            tone: "success",
+            text: {
+              zh: "多轮 Agent 跑得越深，静态前缀带来的 KV Cache 省钱与提速复利越明显。",
+              en: "The deeper an agent loops, the larger the cost and latency savings compounded by an immutable prefix."
+            }
+          },
+          activeNodes: ["loop", "transport", "api"],
+          tone: "success",
+          routes: [
+            { edge: "loop_to_transport", label: { zh: "messages[0..5] (950 tok)", en: "messages[0..5] (950 tok)" }, tone: "success" },
+            { edge: "transport_to_api", label: { zh: "POST (命中率 87.6%)", en: "POST (87.6% cache hit)" }, tone: "success" }
+          ],
+          apiCacheText: { zh: "HIT 832 / MISS 118 (88%)", en: "HIT 832 / MISS 118 (88%)" },
+          kv: { prompt: 950, hit: 832, miss: 118, state: "hit" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise code inspection agent...", en: "You are a precise code inspection agent..." }, cache: "hit" },
+            { idx: 1, role: "user", summary: { zh: "Inspect this workspace directory and summarize...", en: "Inspect this workspace directory and summarize..." }, cache: "hit" },
+            { idx: 2, role: "assistant", summary: { zh: 'tool_calls: [call_01] list_dir({"path": "."})', en: 'tool_calls: [call_01] list_dir({"path": "."})' }, cache: "hit" },
+            { idx: 3, role: "tool", summary: { zh: "id=call_01 → [DIR] labs, [FILE] pyproject.toml...", en: "id=call_01 → [DIR] labs, [FILE] pyproject.toml..." }, cache: "hit" },
+            { idx: 4, role: "assistant", summary: { zh: 'tool_calls: [call_02] read_file({"path": "pyproject.toml"})', en: 'tool_calls: [call_02] read_file({"path": "pyproject.toml"})' }, cache: "hit" },
+            { idx: 5, role: "tool", summary: { zh: "id=call_02 → # pyproject.toml (lines 1-24)...", en: "id=call_02 → # pyproject.toml (lines 1-24)..." }, cache: "miss" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-chat | workspace=E:\\Learn_Harness ===",
+            "=== Trace output: traces\\lab01_wire.jsonl ===",
+            "[Turn 01] finish=tool_calls tools=1 | prompt=420   (hit=0, miss=420) | out=28   | 820ms",
+            '   -> call list_dir({"path": "."})',
+            "[Turn 02] finish=tool_calls tools=1 | prompt=530   (hit=420, miss=110) | out=34   | 490ms",
+            '   -> call read_file({"path": "pyproject.toml"})'
+          ],
+          jsonlLines: 2
+        },
+        {
+          turn: "DONE",
+          title: { zh: "Turn 3 · 无工具调用，收敛输出最终答案", en: "Turn 3 · No Tool Calls — Converge & Return Answer" },
+          heading: { zh: "9. 命中退出条件 if not tool_calls:，主循环优雅结束", en: "9. Exit Condition (if not tool_calls:) Met — Print Final Answer" },
+          desc: {
+            zh: "模型证据充分，返回 finish_reason='stop' 且 tool_calls 为空。WireTracer 写盘 Turn 03；run_agent_loop 返回 content 给 main() 并打印最终总结。",
+            en: "With factual evidence gathered, the model returns finish_reason='stop' and empty tool_calls. WireTracer logs Turn 3, and run_agent_loop returns the final answer."
+          },
+          lines: "main.py L281–L286 · L377–L378",
+          code: {
+            zh: `tool_calls = assistant_msg.get("tool_calls") or []\nif not tool_calls:\n    if finish_reason == "length":\n        return f"[TRUNCATED due to max_tokens]\\n{assistant_msg.get('content', '')}"\n    return assistant_msg.get("content") or ""  # 退出主循环`,
+            en: `tool_calls = assistant_msg.get("tool_calls") or []\nif not tool_calls:\n    if finish_reason == "length":\n        return f"[TRUNCATED due to max_tokens]\\n{assistant_msg.get('content', '')}"\n    return assistant_msg.get("content") or ""  # exit loop`
+          },
+          callout: {
+            tone: "success",
+            text: {
+              zh: "闭环完成：3 轮累计输入 1900 tokens，共命中 1252 tokens 缓存（整体命中率 65.9%），全部报文已完整保存在 lab01_wire.jsonl。",
+              en: "Loop complete: across 3 turns (1,900 total prompt tokens), 1,252 tokens were served from cache (65.9% cumulative hit rate), and all 3 wire turns are saved in lab01_wire.jsonl."
+            }
+          },
+          activeNodes: ["api", "transport", "loop", "tracer"],
+          tone: "success",
+          routes: [
+            { edge: "api_to_transport", label: { zh: "finish='stop' (最终回答)", en: "finish='stop' (final answer)" }, tone: "success" },
+            { edge: "transport_to_loop", label: { zh: "tool_calls=[] → 退出", en: "tool_calls=[] → exit" }, tone: "success" },
+            { edge: "loop_to_tracer", label: { zh: "写入 Turn 3 .jsonl", en: "append Turn 3 .jsonl" }, tone: "warning" }
+          ],
+          apiCacheText: { zh: "HIT 832 / MISS 118 (88%)", en: "HIT 832 / MISS 118 (88%)" },
+          kv: { prompt: 950, hit: 832, miss: 118, state: "hit" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise code inspection agent...", en: "You are a precise code inspection agent..." }, cache: "hit" },
+            { idx: 1, role: "user", summary: { zh: "Inspect this workspace directory and summarize...", en: "Inspect this workspace directory and summarize..." }, cache: "hit" },
+            { idx: 2, role: "assistant", summary: { zh: 'tool_calls: [call_01] list_dir({"path": "."})', en: 'tool_calls: [call_01] list_dir({"path": "."})' }, cache: "hit" },
+            { idx: 3, role: "tool", summary: { zh: "id=call_01 → [DIR] labs, [FILE] pyproject.toml...", en: "id=call_01 → [DIR] labs, [FILE] pyproject.toml..." }, cache: "hit" },
+            { idx: 4, role: "assistant", summary: { zh: 'tool_calls: [call_02] read_file({"path": "pyproject.toml"})', en: 'tool_calls: [call_02] read_file({"path": "pyproject.toml"})' }, cache: "hit" },
+            { idx: 5, role: "tool", summary: { zh: "id=call_02 → # pyproject.toml (lines 1-24)...", en: "id=call_02 → # pyproject.toml (lines 1-24)..." }, cache: "miss" },
+            { idx: 6, role: "assistant", summary: { zh: "【最终回答】仓库包含 labs/lab01_raw_loop/main.py 与 pyproject.toml...", en: "[Final Answer] Entry point is labs/lab01_raw_loop/main.py; deps in pyproject.toml..." }, cache: "done" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-chat | workspace=E:\\Learn_Harness ===",
+            "=== Trace output: traces\\lab01_wire.jsonl ===",
+            "[Turn 01] finish=tool_calls tools=1 | prompt=420   (hit=0, miss=420) | out=28   | 820ms",
+            '   -> call list_dir({"path": "."})',
+            "[Turn 02] finish=tool_calls tools=1 | prompt=530   (hit=420, miss=110) | out=34   | 490ms",
+            '   -> call read_file({"path": "pyproject.toml"})',
+            "[Turn 03] finish=stop       tools=0 | prompt=950   (hit=832, miss=118) | out=165  | 610ms",
+            "",
+            "=== Final Answer ===",
+            "Repository entry point: labs/lab01_raw_loop/main.py; config: pyproject.toml..."
+          ],
+          jsonlLines: 3
+        }
+      ],
+
+      break_cache: [
+        {
+          turn: "INIT",
+          title: { zh: "实验 A 启动 · 开启 --demo-break-cache", en: "Exp A Start · --demo-break-cache Enabled" },
+          heading: { zh: "1. 开启前缀缓存击穿对照开关", en: "1. Enable Cache-Invalidation Control Experiment" },
+          desc: {
+            zh: "传入 --demo-break-cache 后，每轮发请求前都会改写 messages[0]['content']（system prompt），在末尾拼入动态时间戳 nonce，复现“把当前时间/步数写进 system prompt”的经典反模式。",
+            en: "With --demo-break-cache, every turn mutates messages[0]['content'] by appending a dynamic nonce—reproducing the classic anti-pattern of injecting timestamps or step counters into the system prompt."
+          },
+          lines: "main.py L263–L265 · L335–L338",
+          code: {
+            zh: `if demo_break_cache:\n    messages[0]["content"] = (\n        f"{base_system_prompt} [nonce_turn={turn}_{time.time_ns()}]"\n    )`,
+            en: `if demo_break_cache:\n    messages[0]["content"] = (\n        f"{base_system_prompt} [nonce_turn={turn}_{time.time_ns()}]"\n    )`
+          },
+          callout: {
+            tone: "warning",
+            text: {
+              zh: "观察重点：盯紧右侧 messages[0]——只要开头动了几个字符，后面整条上下文的缓存就会瞬间作废！",
+              en: "Watch messages[0] on the right: changing even a few characters at the beginning invalidates every cached token that follows."
+            }
+          },
+          activeNodes: ["loop"],
+          tone: "warning",
+          routes: [],
+          apiCacheText: { zh: "实验 A: 缓存击穿对照", en: "Exp A: Cache Busting" },
+          kv: { prompt: 0, hit: 0, miss: 0, state: "idle" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise code inspection agent... (即将注入 nonce)", en: "You are a precise code inspection agent... (nonce pending)" }, cache: "pending" },
+            { idx: 1, role: "user", summary: { zh: "Inspect this workspace directory and summarize...", en: "Inspect this workspace directory and summarize..." }, cache: "pending" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-chat | --demo-break-cache ===",
+            "=== Trace output: traces\\lab01_wire.jsonl ==="
+          ],
+          jsonlLines: 0
+        },
+        {
+          turn: "TURN 01",
+          title: { zh: "Turn 1 · 往 messages[0] 写入 nonce_turn=1", en: "Turn 1 · Inject nonce_turn=1 into messages[0]" },
+          heading: { zh: "2. 第 1 轮发出请求，完成首次冷计算并执行 list_dir", en: "2. Turn 1 Cold Prefill + list_dir Execution" },
+          desc: {
+            zh: "第 1 轮在 system prompt 末尾拼入 [nonce_turn=1_849201]。首轮本来就是冷启动（hit=0, miss=432），问题将在第 2 轮彻底暴露。",
+            en: "Turn 1 appends [nonce_turn=1_849201] to the system prompt. Turn 1 is naturally a cold prefill (hit=0, miss=432); the damage hits on Turn 2."
+          },
+          lines: "main.py L264–L299",
+          code: {
+            zh: `messages[0]["content"] = f"{base_system_prompt} [nonce_turn=1_849201]"\n# Turn 1: prompt=432 (hit=0, miss=432) → call list_dir(".")`,
+            en: `messages[0]["content"] = f"{base_system_prompt} [nonce_turn=1_849201]"\n# Turn 1: prompt=432 (hit=0, miss=432) → call list_dir(".")`
+          },
+          activeNodes: ["loop", "transport", "api", "tools", "tracer"],
+          tone: "warning",
+          routes: [
+            { edge: "loop_to_transport", label: { zh: "system + [nonce_turn=1]", en: "system + [nonce_turn=1]" }, tone: "warning" },
+            { edge: "transport_to_api", label: { zh: "POST (432 tok)", en: "POST (432 tok)" }, tone: "warning" },
+            { edge: "loop_to_tools", label: { zh: "list_dir('.')", en: "list_dir('.')" }, tone: "primary" }
+          ],
+          apiCacheText: { zh: "hit=0 / miss=432 (0%)", en: "hit=0 / miss=432 (0%)" },
+          kv: { prompt: 432, hit: 0, miss: 432, state: "miss" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise... [nonce_turn=1_849201]", en: "You are a precise... [nonce_turn=1_849201]" }, cache: "broken" },
+            { idx: 1, role: "user", summary: { zh: "Inspect this workspace directory and summarize...", en: "Inspect this workspace directory and summarize..." }, cache: "miss" },
+            { idx: 2, role: "assistant", summary: { zh: 'tool_calls: [call_01] list_dir({"path": "."})', en: 'tool_calls: [call_01] list_dir({"path": "."})' }, cache: "new" },
+            { idx: 3, role: "tool", summary: { zh: "id=call_01 → [DIR] labs, [FILE] pyproject.toml...", en: "id=call_01 → [DIR] labs, [FILE] pyproject.toml..." }, cache: "new" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-chat | --demo-break-cache ===",
+            "=== Trace output: traces\\lab01_wire.jsonl ===",
+            "[Turn 01] finish=tool_calls tools=1 | prompt=432   (hit=0, miss=432) | out=28   | 850ms",
+            '   -> call list_dir({"path": "."})'
+          ],
+          jsonlLines: 1
+        },
+        {
+          turn: "TURN 02",
+          title: { zh: "Turn 2 · 前缀变化导致 KV Cache 瞬间击穿！(hit=0)", en: "Turn 2 · Prefix Mutated → Total Cache Bust! (hit=0)" },
+          heading: { zh: "3. nonce 变为 nonce_turn=2，整条历史前缀全部失效", en: "3. Mutating messages[0] Cascades Cache Invalidation Across All History" },
+          desc: {
+            zh: "因为因果注意力中后续每个 token 都依赖前面所有 token，messages[0] 末尾改了几个字符，导致后续 542 tokens 全部无法复用——本该 79.2% 命中的一轮，hit 直接跌到 0！",
+            en: "Because causal attention depends on every preceding token, altering a few characters in messages[0] invalidates all 542 tokens—crashing hit rate from 79.2% straight to 0%."
+          },
+          lines: "main.py L264–L268",
+          code: {
+            zh: `messages[0]["content"] = f"{base_system_prompt} [nonce_turn=2_991402]"\n# 击穿结果: prompt=542 (hit=0, miss=542)  ← 正常模式这里 hit=420`,
+            en: `messages[0]["content"] = f"{base_system_prompt} [nonce_turn=2_991402]"\n# Cache busted: prompt=542 (hit=0, miss=542)  ← Normal mode hit=420 here`
+          },
+          callout: {
+            tone: "error",
+            text: {
+              zh: "缓存击穿后果：正常模式 Turn 2 耗时 490ms、仅算 110 tokens；击穿后被迫全量重算 542 tokens（920ms），输入费用暴涨！",
+              en: "Impact: Turn 2 took 490ms (110 uncached tokens) in Normal Mode; here it recomputes all 542 tokens (920ms) at full price."
+            }
+          },
+          activeNodes: ["loop", "transport", "api", "tracer"],
+          tone: "error",
+          routes: [
+            { edge: "loop_to_transport", label: { zh: "system 变为 [nonce_turn=2]!", en: "system mutated → nonce_turn=2!" }, tone: "error" },
+            { edge: "transport_to_api", label: { zh: "前缀不匹配 → 全量重算", en: "prefix mismatch → full prefill" }, tone: "error" },
+            { edge: "loop_to_tracer", label: { zh: "hit=0, miss=542", en: "hit=0, miss=542" }, tone: "error" }
+          ],
+          apiCacheText: { zh: "击穿! HIT 0 / MISS 542", en: "BUSTED! HIT 0 / MISS 542" },
+          kv: { prompt: 542, hit: 0, miss: 542, state: "broken" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise... [nonce_turn=2_991402] ← 已篡改!", en: "You are a precise... [nonce_turn=2_991402] ← mutated!" }, cache: "broken" },
+            { idx: 1, role: "user", summary: { zh: "Inspect this workspace directory... (被迫重算)", en: "Inspect this workspace directory... (recomputed)" }, cache: "broken_cascade" },
+            { idx: 2, role: "assistant", summary: { zh: "tool_calls: [call_01] list_dir (被迫重算)", en: "tool_calls: [call_01] list_dir (recomputed)" }, cache: "broken_cascade" },
+            { idx: 3, role: "tool", summary: { zh: "id=call_01 → [DIR] labs... (被迫重算)", en: "id=call_01 → [DIR] labs... (recomputed)" }, cache: "broken_cascade" },
+            { idx: 4, role: "assistant", summary: { zh: 'tool_calls: [call_02] read_file({"path": "pyproject.toml"})', en: 'tool_calls: [call_02] read_file({"path": "pyproject.toml"})' }, cache: "new" },
+            { idx: 5, role: "tool", summary: { zh: "id=call_02 → # pyproject.toml (lines 1-24)...", en: "id=call_02 → # pyproject.toml (lines 1-24)..." }, cache: "new" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-chat | --demo-break-cache ===",
+            "=== Trace output: traces\\lab01_wire.jsonl ===",
+            "[Turn 01] finish=tool_calls tools=1 | prompt=432   (hit=0, miss=432) | out=28   | 850ms",
+            '   -> call list_dir({"path": "."})',
+            "[Turn 02] finish=tool_calls tools=1 | prompt=542   (hit=0, miss=542) | out=34   | 920ms",
+            '   -> call read_file({"path": "pyproject.toml"})'
+          ],
+          jsonlLines: 2
+        },
+        {
+          turn: "TURN 03",
+          title: { zh: "Turn 3 · 再次击穿，累计 0 命中（3 倍全价输入）", en: "Turn 3 · Busted Again — 0% Cumulative Hit Rate" },
+          heading: { zh: "4. 3 轮全量重算 1936 tokens（正常模式仅 648 uncached）", en: "4. All 1,936 Prompt Tokens Billed at Full Price (vs 648 Uncached)" },
+          desc: {
+            zh: "第 3 轮再次因 nonce_turn=3 击穿，962 tokens 全量 miss。对比正常模式，仅 3 轮就多付近 3 倍的全价输入成本，10 轮以上差距会拉大到 5~8 倍。",
+            en: "Turn 3 busts again (hit=0, miss=962). Even in a 3-turn task, uncached input tokens nearly triple; over a 10+ turn agent loop, this mistake multiplies input bills by 5–8x."
+          },
+          lines: "main.py L264–L285",
+          code: {
+            zh: `messages[0]["content"] = f"{base_system_prompt} [nonce_turn=3_118574]"\n# [Turn 03] finish=stop | prompt=962 (hit=0, miss=962) | 1240ms`,
+            en: `messages[0]["content"] = f"{base_system_prompt} [nonce_turn=3_118574]"\n# [Turn 03] finish=stop | prompt=962 (hit=0, miss=962) | 1240ms`
+          },
+          callout: {
+            tone: "error",
+            text: {
+              zh: "生产铁律：system prompt 和 tools[] 必须保持绝对静态！动态信息（当前时间、状态、随机值）永远应追加在对话末尾，切勿插在开头。",
+              en: "Production Invariant: keep system prompt and tools[] strictly immutable. Put dynamic metadata (timestamps, turn counters, volatile state) at the tail of messages[], never at the prefix."
+            }
+          },
+          activeNodes: ["api", "transport", "loop", "tracer"],
+          tone: "error",
+          routes: [
+            { edge: "loop_to_transport", label: { zh: "[nonce_turn=3] 再次击穿", en: "[nonce_turn=3] busted again" }, tone: "error" },
+            { edge: "transport_to_api", label: { zh: "hit=0, miss=962!", en: "hit=0, miss=962!" }, tone: "error" },
+            { edge: "loop_to_tracer", label: { zh: "累计命中率: 0.0%", en: "cumulative hit: 0.0%" }, tone: "error" }
+          ],
+          apiCacheText: { zh: "击穿! HIT 0 / MISS 962", en: "BUSTED! HIT 0 / MISS 962" },
+          kv: { prompt: 962, hit: 0, miss: 962, state: "broken" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise... [nonce_turn=3_118574] ← 已篡改!", en: "You are a precise... [nonce_turn=3_118574] ← mutated!" }, cache: "broken" },
+            { idx: 1, role: "user", summary: { zh: "Inspect this workspace directory... (被迫重算)", en: "Inspect this workspace directory... (recomputed)" }, cache: "broken_cascade" },
+            { idx: 2, role: "assistant", summary: { zh: "tool_calls: [call_01] list_dir (被迫重算)", en: "tool_calls: [call_01] list_dir (recomputed)" }, cache: "broken_cascade" },
+            { idx: 3, role: "tool", summary: { zh: "id=call_01 → [DIR] labs... (被迫重算)", en: "id=call_01 → [DIR] labs... (recomputed)" }, cache: "broken_cascade" },
+            { idx: 4, role: "assistant", summary: { zh: "tool_calls: [call_02] read_file (被迫重算)", en: "tool_calls: [call_02] read_file (recomputed)" }, cache: "broken_cascade" },
+            { idx: 5, role: "tool", summary: { zh: "id=call_02 → # pyproject.toml... (被迫重算)", en: "id=call_02 → # pyproject.toml... (recomputed)" }, cache: "broken_cascade" },
+            { idx: 6, role: "assistant", summary: { zh: "【最终回答】本仓库入口为 main.py...", en: "[Final Answer] Entry point is main.py..." }, cache: "done" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-chat | --demo-break-cache ===",
+            "=== Trace output: traces\\lab01_wire.jsonl ===",
+            "[Turn 01] finish=tool_calls tools=1 | prompt=432   (hit=0, miss=432) | out=28   | 850ms",
+            '   -> call list_dir({"path": "."})',
+            "[Turn 02] finish=tool_calls tools=1 | prompt=542   (hit=0, miss=542) | out=34   | 920ms",
+            '   -> call read_file({"path": "pyproject.toml"})',
+            "[Turn 03] finish=stop       tools=0 | prompt=962   (hit=0, miss=962) | out=165  | 1240ms",
+            "# Cumulative hit dropped from 1,252 to 0!"
+          ],
+          jsonlLines: 3
+        }
+      ],
+
+      drop_reasoning: [
+        {
+          turn: "INIT",
+          title: { zh: "实验 B 启动 · deepseek-reasoner + 丢弃思考链", en: "Exp B Start · deepseek-reasoner + Drop CoT" },
+          heading: { zh: "1. 切换到推理模型并启用 --demo-drop-reasoning", en: "1. Switch to deepseek-reasoner with --demo-drop-reasoning" },
+          desc: {
+            zh: "使用 deepseek-reasoner 时，DeepSeekTransport 会自动跳过 temperature（L230）。本实验模拟开发者手动重建 assistant 消息时不小心丢失 reasoning_content 的真实生产坑。",
+            en: "With deepseek-reasoner, DeepSeekTransport omits temperature (L230). This experiment reproduces the real-world bug where custom message serialization accidentally strips reasoning_content."
+          },
+          lines: "main.py L230–L231 · L274–L279",
+          code: {
+            zh: `if "reasoner" not in self.model:\n    payload["temperature"] = temperature  # reasoner 不传 temperature\n\n# 实验 B 将在 Turn 1 返回后故意执行:\nif demo_drop_reasoning:\n    assistant_msg.pop("reasoning_content", None)`,
+            en: `if "reasoner" not in self.model:\n    payload["temperature"] = temperature  # omitted for reasoner\n\n# Exp B will deliberately execute after Turn 1:\nif demo_drop_reasoning:\n    assistant_msg.pop("reasoning_content", None)`
+          },
+          activeNodes: ["loop", "transport"],
+          tone: "warning",
+          routes: [],
+          modelName: "deepseek-reasoner",
+          apiCacheText: { zh: "model: deepseek-reasoner", en: "model: deepseek-reasoner" },
+          kv: { prompt: 0, hit: 0, miss: 0, state: "idle" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise code inspection agent...", en: "You are a precise code inspection agent..." }, cache: "pending" },
+            { idx: 1, role: "user", summary: { zh: "Inspect this workspace directory and summarize...", en: "Inspect this workspace directory and summarize..." }, cache: "pending" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-reasoner | --demo-drop-reasoning ===",
+            "=== Trace output: traces\\lab01_wire.jsonl ==="
+          ],
+          jsonlLines: 0
+        },
+        {
+          turn: "TURN 01",
+          title: { zh: "Turn 1 · reasoner 返回含 reasoning_content 的响应", en: "Turn 1 · Reasoner Returns reasoning_content + tool_calls" },
+          heading: { zh: "2. 服务端返回思维链 reasoning_content 与 list_dir 调用", en: "2. API Emits Both reasoning_content and list_dir Call" },
+          desc: {
+            zh: "deepseek-reasoner 思考后返回了完整 assistant 消息，包含 reasoning_content（思维链）和 tool_calls（list_dir）。WireTracer 无损记录了 Turn 01。",
+            en: "deepseek-reasoner finishes thinking and returns an assistant message containing both reasoning_content (chain-of-thought) and tool_calls (list_dir). WireTracer logs Turn 1 verbatim."
+          },
+          lines: "main.py L267–L273",
+          code: {
+            zh: `assistant_msg = dict(choice["message"])\n# 服务端返回的原始对象包含:\n# {"role": "assistant", "reasoning_content": "先列目录...", "tool_calls": [...]}`,
+            en: `assistant_msg = dict(choice["message"])\n# Raw message returned by server:\n# {"role": "assistant", "reasoning_content": "Let's list root...", "tool_calls": [...]}`
+          },
+          activeNodes: ["api", "transport", "loop", "tracer"],
+          tone: "primary",
+          routes: [
+            { edge: "api_to_transport", label: { zh: "reasoning_content + tool_calls", en: "reasoning_content + tool_calls" }, tone: "primary" },
+            { edge: "transport_to_loop", label: { zh: "HTTP 200 OK", en: "HTTP 200 OK" }, tone: "primary" },
+            { edge: "loop_to_tracer", label: { zh: "写入 Turn 1 .jsonl", en: "append Turn 1 .jsonl" }, tone: "warning" }
+          ],
+          modelName: "deepseek-reasoner",
+          apiCacheText: { zh: "返回含 reasoning_content", en: "Includes reasoning_content" },
+          kv: { prompt: 420, hit: 0, miss: 420, state: "miss" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise code inspection agent...", en: "You are a precise code inspection agent..." }, cache: "miss" },
+            { idx: 1, role: "user", summary: { zh: "Inspect this workspace directory and summarize...", en: "Inspect this workspace directory and summarize..." }, cache: "miss" },
+            { idx: 2, role: "assistant", summary: { zh: "reasoning_content: '先查看根目录...' + tool_calls: list_dir", en: "reasoning_content: 'Check root dir first...' + tool_calls: list_dir" }, cache: "new" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-reasoner | --demo-drop-reasoning ===",
+            "=== Trace output: traces\\lab01_wire.jsonl ===",
+            "[Turn 01] finish=tool_calls tools=1 | prompt=420   (hit=0, miss=420) | out=112  | 1420ms"
+          ],
+          jsonlLines: 1
+        },
+        {
+          turn: "TURN 01",
+          title: { zh: "Turn 1 · pop() 静默删掉思考链并执行本地工具", en: "Turn 1 · Silently Strip reasoning_content & Run Local Tool" },
+          heading: { zh: "3. 执行 assistant_msg.pop('reasoning_content', None)", en: "3. assistant_msg.pop('reasoning_content', None) Mutates History" },
+          desc: {
+            zh: "思考链被静默删掉后，本地 list_dir 工具依然顺利执行，messages[2] 看起来“似乎没问题”——直到下一轮发回 DeepSeek API 才会引爆！",
+            en: "After stripping reasoning_content, local execution of list_dir succeeds without complaint. The corrupted messages[2] sits silently until Turn 2 hits the API."
+          },
+          lines: "main.py L275–L299",
+          code: {
+            zh: `if demo_drop_reasoning:\n    assistant_msg.pop("reasoning_content", None)  # ← 隐藏地雷！\nmessages.append(assistant_msg)\n# 本地 list_dir 照常执行并追加 role="tool"`,
+            en: `if demo_drop_reasoning:\n    assistant_msg.pop("reasoning_content", None)  # ← ticking bomb!\nmessages.append(assistant_msg)\n# Local list_dir runs normally and appends role="tool"`
+          },
+          callout: {
+            tone: "warning",
+            text: {
+              zh: "注意：本地不会报错！受损的 messages[2] 会在下一轮发往服务端时被协议层直接拒收。",
+              en: "Notice: no local exception occurs! The protocol error triggers only when the damaged history is replayed on Turn 2."
+            }
+          },
+          activeNodes: ["loop", "tools"],
+          tone: "warning",
+          routes: [
+            { edge: "loop_to_tools", label: { zh: "dispatch('list_dir')", en: "dispatch('list_dir')" }, tone: "primary" },
+            { edge: "tools_to_loop", label: { zh: "role='tool' (call_01)", en: "role='tool' (call_01)" }, tone: "success" }
+          ],
+          modelName: "deepseek-reasoner",
+          apiCacheText: { zh: "等待 Turn 2...", en: "Awaiting Turn 2..." },
+          kv: { prompt: 420, hit: 0, miss: 420, state: "miss" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise code inspection agent...", en: "You are a precise code inspection agent..." }, cache: "cached_ready" },
+            { idx: 1, role: "user", summary: { zh: "Inspect this workspace directory and summarize...", en: "Inspect this workspace directory and summarize..." }, cache: "cached_ready" },
+            { idx: 2, role: "assistant", summary: { zh: "tool_calls: list_dir  [reasoning_content 已被 pop 丢弃!]", en: "tool_calls: list_dir  [reasoning_content stripped!]" }, cache: "dropped" },
+            { idx: 3, role: "tool", summary: { zh: "id=call_01 → [DIR] labs, [FILE] pyproject.toml...", en: "id=call_01 → [DIR] labs, [FILE] pyproject.toml..." }, cache: "new" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-reasoner | --demo-drop-reasoning ===",
+            "=== Trace output: traces\\lab01_wire.jsonl ===",
+            "[Turn 01] finish=tool_calls tools=1 | prompt=420   (hit=0, miss=420) | out=112  | 1420ms",
+            '   -> call list_dir({"path": "."})'
+          ],
+          jsonlLines: 1
+        },
+        {
+          turn: "ERROR",
+          title: { zh: "Turn 2 · DeepSeek API 拒收（HTTP 400 中断）", en: "Turn 2 · DeepSeek API Rejects Request (HTTP 400)" },
+          heading: { zh: "4. 缺少 reasoning_content，触发 RuntimeError 终止主循环", en: "4. Missing reasoning_content Triggers HTTP 400 & RuntimeError" },
+          desc: {
+            zh: "在同一个用户任务的工具闭环内，DeepSeek Thinking Mode 强制校验 assistant 消息必须原样回传 reasoning_content。DeepSeekTransport 捕获 HTTP 400 后立即抛异常终止。",
+            en: "Within an active tool-call loop, DeepSeek Thinking Mode requires assistant messages to echo reasoning_content verbatim. DeepSeekTransport receives HTTP 400 and raises RuntimeError."
+          },
+          lines: "main.py L234–L237",
+          code: {
+            zh: `resp = self._client.post(self.url, json=payload)\nif resp.status_code != 200:\n    raise RuntimeError(f"DeepSeek API HTTP {resp.status_code}: {resp.text}")\n# RuntimeError: DeepSeek API HTTP 400: Missing reasoning_content field`,
+            en: `resp = self._client.post(self.url, json=payload)\nif resp.status_code != 200:\n    raise RuntimeError(f"DeepSeek API HTTP {resp.status_code}: {resp.text}")\n# RuntimeError: DeepSeek API HTTP 400: Missing reasoning_content field`
+          },
+          callout: {
+            tone: "error",
+            text: {
+              zh: "核心不变量：切勿手写白名单挑选字段重建 assistant 消息！永远直接保留服务端返回的完整 dict(choice['message'])。",
+              en: "Core Invariant: never rebuild assistant messages by cherry-picking fields. Always preserve dict(choice['message']) verbatim."
+            }
+          },
+          activeNodes: ["loop", "transport", "api"],
+          tone: "error",
+          routes: [
+            { edge: "loop_to_transport", label: { zh: "缺少 reasoning_content!", en: "missing reasoning_content!" }, tone: "warning" },
+            { edge: "transport_to_api", label: { zh: "POST /chat/completions", en: "POST /chat/completions" }, tone: "warning" },
+            { edge: "api_to_transport", label: { zh: "HTTP 400 Bad Request!", en: "HTTP 400 Bad Request!" }, tone: "error" },
+            { edge: "transport_to_loop", label: { zh: "raise RuntimeError", en: "raise RuntimeError" }, tone: "error" }
+          ],
+          modelName: "deepseek-reasoner",
+          apiCacheText: { zh: "HTTP 400 协议校验失败", en: "HTTP 400 Protocol Error" },
+          kv: { prompt: 530, hit: 0, miss: 0, state: "error" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise code inspection agent...", en: "You are a precise code inspection agent..." }, cache: "cached_ready" },
+            { idx: 1, role: "user", summary: { zh: "Inspect this workspace directory and summarize...", en: "Inspect this workspace directory and summarize..." }, cache: "cached_ready" },
+            { idx: 2, role: "assistant", summary: { zh: "tool_calls: list_dir  [缺少 reasoning_content → 400!]", en: "tool_calls: list_dir  [missing reasoning_content → 400!]" }, cache: "dropped" },
+            { idx: 3, role: "tool", summary: { zh: "id=call_01 → [DIR] labs, [FILE] pyproject.toml...", en: "id=call_01 → [DIR] labs, [FILE] pyproject.toml..." }, cache: "new" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-reasoner | --demo-drop-reasoning ===",
+            "=== Trace output: traces\\lab01_wire.jsonl ===",
+            "[Turn 01] finish=tool_calls tools=1 | prompt=420   (hit=0, miss=420) | out=112  | 1420ms",
+            '   -> call list_dir({"path": "."})',
+            "Traceback (most recent call last):",
+            "RuntimeError: DeepSeek API HTTP 400: Missing `reasoning_content` field in assistant message during tool-call loop."
+          ],
+          jsonlLines: 1
+        }
+      ],
+
+      error_recovery: [
+        {
+          turn: "TURN 01",
+          title: { zh: "实验 C · 模型尝试读取不存在的文件", en: "Exp C · Model Attempts to Read Missing File" },
+          heading: { zh: "1. 用户指定读取 src/does_not_exist.py，模型发出 read_file", en: "1. Goal Asks for src/does_not_exist.py → Model Calls read_file" },
+          desc: {
+            zh: "对应 README 实验 C：用户要求读取一个并不存在的路径（或模型产生幻觉路径/坏 JSON）。第 1 轮模型返回 tool_calls: read_file('src/does_not_exist.py')。",
+            en: "Matches README Experiment C: the task asks to read a nonexistent path (similar to model hallucinations or malformed tool args). On Turn 1, the model calls read_file('src/does_not_exist.py')."
+          },
+          lines: "main.py L267–L291",
+          code: {
+            zh: `# --goal "请读取 src/does_not_exist.py；若不存在则先列目录找到实际入口文件"\n# Turn 1 模型返回:\nfn_name = "read_file"\nfn_args = '{"path": "src/does_not_exist.py"}'`,
+            en: `# --goal "Read src/does_not_exist.py; if missing, list dirs and find the real entry file."\n# Turn 1 model output:\nfn_name = "read_file"\nfn_args = '{"path": "src/does_not_exist.py"}'`
+          },
+          activeNodes: ["api", "transport", "loop", "tracer"],
+          tone: "primary",
+          routes: [
+            { edge: "api_to_transport", label: { zh: "read_file(不存在路径)", en: "read_file(missing path)" }, tone: "warning" },
+            { edge: "transport_to_loop", label: { zh: "tool_calls: call_01", en: "tool_calls: call_01" }, tone: "primary" },
+            { edge: "loop_to_tracer", label: { zh: "写入 Turn 1 .jsonl", en: "append Turn 1 .jsonl" }, tone: "warning" }
+          ],
+          apiCacheText: { zh: "hit=0 / miss=430 (0%)", en: "hit=0 / miss=430 (0%)" },
+          kv: { prompt: 430, hit: 0, miss: 430, state: "miss" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise code inspection agent...", en: "You are a precise code inspection agent..." }, cache: "miss" },
+            { idx: 1, role: "user", summary: { zh: "Read src/does_not_exist.py; if missing, find real Python entry...", en: "Read src/does_not_exist.py; if missing, find real Python entry..." }, cache: "miss" },
+            { idx: 2, role: "assistant", summary: { zh: 'tool_calls: [call_01] read_file({"path": "src/does_not_exist.py"})', en: 'tool_calls: [call_01] read_file({"path": "src/does_not_exist.py"})' }, cache: "new" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-chat | Exp C: Error-as-Observation ===",
+            "[Turn 01] finish=tool_calls tools=1 | prompt=430   (hit=0, miss=430) | out=30   | 790ms"
+          ],
+          jsonlLines: 1
+        },
+        {
+          turn: "TURN 01",
+          title: { zh: "Turn 1 · ToolRegistry 兜底转成 ERROR 观测（不崩溃！）", en: "Turn 1 · Error-as-Observation Boundary (No Crash!)" },
+          heading: { zh: "2. 捕获失败，把可行动的报错字符串作为 role='tool' 返回", en: "2. Catch Failure & Return Actionable Error String as Observation" },
+          desc: {
+            zh: "ToolRegistry 发现目标不是文件，没有抛未捕获异常崩掉程序，而是返回带修复提示的 'ERROR: File not found... Use list_dir to verify' 作为 tool 消息写进上下文。",
+            en: "Instead of crashing the agent loop with an unhandled exception, ToolRegistry returns an actionable string ('ERROR: File not found... Use list_dir to verify') as the paired role='tool' message."
+          },
+          lines: "main.py L102–L125 · L158–L160",
+          code: {
+            zh: `if not target.is_file():\n    return (\n        f"ERROR: File not found: '{rel_path}'. "\n        f"Use list_dir to verify exact filename."\n    )\n# 同样兜底: JSONDecodeError / PermissionError(越界) / Exception`,
+            en: `if not target.is_file():\n    return (\n        f"ERROR: File not found: '{rel_path}'. "\n        f"Use list_dir to verify exact filename."\n    )\n# Same safety net for JSONDecodeError, PermissionError, or any Exception`
+          },
+          callout: {
+            tone: "warning",
+            text: {
+              zh: "Error-as-Observation 不变量：工具层的所有错误（坏 JSON、未知工具、越界路径、文件缺失）都是给模型看的观测信号，而不是让主循环宕机的理由。",
+              en: "Error-as-Observation Invariant: tool failures (bad JSON, unknown tools, path escapes, missing files) are observations for the model to recover from—never fatal crashes."
+            }
+          },
+          activeNodes: ["loop", "tools"],
+          tone: "warning",
+          routes: [
+            { edge: "loop_to_tools", label: { zh: "dispatch('read_file')", en: "dispatch('read_file')" }, tone: "warning" },
+            { edge: "tools_to_loop", label: { zh: "ERROR: File not found (不崩溃)", en: "ERROR: File not found (safe!)" }, tone: "error" }
+          ],
+          apiCacheText: { zh: "已缓存 430 tokens", en: "430 tokens cached" },
+          kv: { prompt: 430, hit: 0, miss: 430, state: "miss" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise code inspection agent...", en: "You are a precise code inspection agent..." }, cache: "cached_ready" },
+            { idx: 1, role: "user", summary: { zh: "Read src/does_not_exist.py; if missing, find real Python entry...", en: "Read src/does_not_exist.py; if missing, find real Python entry..." }, cache: "cached_ready" },
+            { idx: 2, role: "assistant", summary: { zh: 'tool_calls: [call_01] read_file({"path": "src/does_not_exist.py"})', en: 'tool_calls: [call_01] read_file({"path": "src/does_not_exist.py"})' }, cache: "new" },
+            { idx: 3, role: "tool", summary: { zh: "id=call_01 → ERROR: File not found: 'src/does_not_exist.py'. Use list_dir...", en: "id=call_01 → ERROR: File not found: 'src/does_not_exist.py'. Use list_dir..." }, cache: "error_obs" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-chat | Exp C: Error-as-Observation ===",
+            "[Turn 01] finish=tool_calls tools=1 | prompt=430   (hit=0, miss=430) | out=30   | 790ms",
+            '   -> call read_file({"path": "src/does_not_exist.py"})'
+          ],
+          jsonlLines: 1
+        },
+        {
+          turn: "TURN 02",
+          title: { zh: "Turn 2 · 模型看到 ERROR 观测，自动切到 list_dir 纠偏！", en: "Turn 2 · Model Self-Corrects via list_dir (With Cache Hit!)" },
+          heading: { zh: "3. 命中前缀缓存，模型根据报错提示自主改调 list_dir('.')", en: "3. Cache Hits at 80.4% & Model Pivots to list_dir('.')" },
+          desc: {
+            zh: "第 2 轮发出带 ERROR 观测的上下文，前缀 430 tokens 照样命中 KV Cache！模型看到 'Use list_dir to verify' 后，立刻自主纠偏调用 list_dir('.') 定位真实文件。",
+            en: "On Turn 2, the first 430 tokens still hit KV Cache (80.4%). Reading the error hint ('Use list_dir to verify'), the model autonomously pivots to list_dir('.') to locate the real entry file."
+          },
+          lines: "main.py L267–L299",
+          code: {
+            zh: `# Turn 2 模型读取到 ERROR 观测 → 自动修正策略：\n# [Turn 02] finish=tool_calls tools=1 | prompt=535 (hit=430, miss=105)\n#    -> call list_dir({"path": "labs/lab01_raw_loop"})`,
+            en: `# Turn 2: model reads ERROR observation → self-corrects:\n# [Turn 02] finish=tool_calls tools=1 | prompt=535 (hit=430, miss=105)\n#    -> call list_dir({"path": "labs/lab01_raw_loop"})`
+          },
+          activeNodes: ["loop", "transport", "api", "tools", "tracer"],
+          tone: "success",
+          routes: [
+            { edge: "loop_to_transport", label: { zh: "含 ERROR 观测 (535 tok)", en: "with ERROR obs (535 tok)" }, tone: "success" },
+            { edge: "api_to_transport", label: { zh: "自修 → list_dir", en: "self-correct → list_dir" }, tone: "success" },
+            { edge: "tools_to_loop", label: { zh: "[FILE] main.py", en: "[FILE] main.py" }, tone: "success" }
+          ],
+          apiCacheText: { zh: "HIT 430 / MISS 105 (80%)", en: "HIT 430 / MISS 105 (80%)" },
+          kv: { prompt: 535, hit: 430, miss: 105, state: "hit" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise code inspection agent...", en: "You are a precise code inspection agent..." }, cache: "hit" },
+            { idx: 1, role: "user", summary: { zh: "Read src/does_not_exist.py; if missing, find real Python entry...", en: "Read src/does_not_exist.py; if missing, find real Python entry..." }, cache: "hit" },
+            { idx: 2, role: "assistant", summary: { zh: 'tool_calls: [call_01] read_file({"path": "src/does_not_exist.py"})', en: 'tool_calls: [call_01] read_file({"path": "src/does_not_exist.py"})' }, cache: "miss" },
+            { idx: 3, role: "tool", summary: { zh: "id=call_01 → ERROR: File not found: 'src/does_not_exist.py'...", en: "id=call_01 → ERROR: File not found: 'src/does_not_exist.py'..." }, cache: "error_obs" },
+            { idx: 4, role: "assistant", summary: { zh: 'tool_calls: [call_02] list_dir({"path": "labs/lab01_raw_loop"})', en: 'tool_calls: [call_02] list_dir({"path": "labs/lab01_raw_loop"})' }, cache: "new" },
+            { idx: 5, role: "tool", summary: { zh: "id=call_02 → [FILE] main.py\\n[FILE] README.md", en: "id=call_02 → [FILE] main.py\\n[FILE] README.md" }, cache: "new" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-chat | Exp C: Error-as-Observation ===",
+            "[Turn 01] finish=tool_calls tools=1 | prompt=430   (hit=0, miss=430) | out=30   | 790ms",
+            '   -> call read_file({"path": "src/does_not_exist.py"})',
+            "[Turn 02] finish=tool_calls tools=1 | prompt=535   (hit=430, miss=105) | out=29   | 480ms",
+            '   -> call list_dir({"path": "labs/lab01_raw_loop"})'
+          ],
+          jsonlLines: 2
+        },
+        {
+          turn: "DONE",
+          title: { zh: "Turn 3 · 成功读取真实入口并完成任务", en: "Turn 3 · Read Real Entry Point & Finish Cleanly" },
+          heading: { zh: "4. 自修闭环收敛：找到并汇报 labs/lab01_raw_loop/main.py", en: "4. Self-Healing Complete — Real Entry Point Found & Summarized" },
+          desc: {
+            zh: "模型顺利读取真实存在的 labs/lab01_raw_loop/main.py，说明 src/does_not_exist.py 不存在并给出准确文件引用，主循环零崩溃优雅结束。",
+            en: "The model reads the actual labs/lab01_raw_loop/main.py, reports that src/does_not_exist.py does not exist, cites the real entry point, and exits cleanly with zero crashes."
+          },
+          lines: "main.py L281–L286",
+          code: {
+            zh: `# 全程零异常崩溃，完成“出错 → 观测 → 纠偏 → 收敛”的完整闭环\nreturn assistant_msg.get("content") or ""`,
+            en: `# Zero crashes: full "Error → Observation → Self-Correction → Convergence" loop\nreturn assistant_msg.get("content") or ""`
+          },
+          callout: {
+            tone: "success",
+            text: {
+              zh: "这就是生产级 Agent Harness 的弹性来源：把工具失败设计成模型可理解的反馈，而不是未捕获异常。",
+              en: "This is where production Agent Harness resilience comes from: turning tool failures into structured model feedback instead of uncaught crashes."
+            }
+          },
+          activeNodes: ["api", "transport", "loop", "tracer"],
+          tone: "success",
+          routes: [
+            { edge: "api_to_transport", label: { zh: "finish='stop' (自修成功)", en: "finish='stop' (recovered!)" }, tone: "success" },
+            { edge: "transport_to_loop", label: { zh: "返回最终答案", en: "return final answer" }, tone: "success" },
+            { edge: "loop_to_tracer", label: { zh: "写入 Turn 3 .jsonl", en: "append Turn 3 .jsonl" }, tone: "warning" }
+          ],
+          apiCacheText: { zh: "HIT 810 / MISS 95 (90%)", en: "HIT 810 / MISS 95 (90%)" },
+          kv: { prompt: 905, hit: 810, miss: 95, state: "hit" },
+          messages: [
+            { idx: 0, role: "system", summary: { zh: "You are a precise code inspection agent...", en: "You are a precise code inspection agent..." }, cache: "hit" },
+            { idx: 1, role: "user", summary: { zh: "Read src/does_not_exist.py; if missing, find real Python entry...", en: "Read src/does_not_exist.py; if missing, find real Python entry..." }, cache: "hit" },
+            { idx: 2, role: "assistant", summary: { zh: 'tool_calls: [call_01] read_file({"path": "src/does_not_exist.py"})', en: 'tool_calls: [call_01] read_file({"path": "src/does_not_exist.py"})' }, cache: "hit" },
+            { idx: 3, role: "tool", summary: { zh: "id=call_01 → ERROR: File not found...", en: "id=call_01 → ERROR: File not found..." }, cache: "hit" },
+            { idx: 4, role: "assistant", summary: { zh: 'tool_calls: [call_02] list_dir({"path": "labs/lab01_raw_loop"})', en: 'tool_calls: [call_02] list_dir({"path": "labs/lab01_raw_loop"})' }, cache: "hit" },
+            { idx: 5, role: "tool", summary: { zh: "id=call_02 → [FILE] main.py, [FILE] README.md", en: "id=call_02 → [FILE] main.py, [FILE] README.md" }, cache: "miss" },
+            { idx: 6, role: "assistant", summary: { zh: "【最终回答】src/does_not_exist.py 不存在，实际入口为 labs/lab01_raw_loop/main.py。", en: "[Final Answer] src/does_not_exist.py does not exist; real entry point is labs/lab01_raw_loop/main.py." }, cache: "done" }
+          ],
+          logs: [
+            "=== Lab 01 | model=deepseek-chat | Exp C: Error-as-Observation ===",
+            "[Turn 01] finish=tool_calls tools=1 | prompt=430   (hit=0, miss=430) | out=30   | 790ms",
+            '   -> call read_file({"path": "src/does_not_exist.py"})',
+            "[Turn 02] finish=tool_calls tools=1 | prompt=535   (hit=430, miss=105) | out=29   | 480ms",
+            '   -> call list_dir({"path": "labs/lab01_raw_loop"})',
+            "[Turn 03] finish=stop       tools=0 | prompt=905   (hit=810, miss=95)  | out=142  | 570ms",
+            "",
+            "=== Final Answer ===",
+            "src/does_not_exist.py was not found. Verified actual entry point: labs/lab01_raw_loop/main.py."
+          ],
+          jsonlLines: 3
+        }
+      ]
+    };
+
+    // =========================================================================
+    // State Management (Language, Theme, Mode, Step, Playback)
+    // =========================================================================
+    function detectInitialLang() {
+      try {
+        const saved = localStorage.getItem("lab01_walkthrough_lang");
+        if (saved === "zh" || saved === "en") return saved;
+      } catch (_) {}
+      return (navigator.language || "zh").toLowerCase().startsWith("zh") ? "zh" : "en";
+    }
+
+    function detectInitialTheme() {
+      try {
+        const saved = localStorage.getItem("lab01_walkthrough_theme");
+        if (saved === "dark" || saved === "light") return saved;
+      } catch (_) {}
+      return window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches
+        ? "light"
+        : "dark";
+    }
+
+    let currentLang = detectInitialLang();
+    let currentTheme = detectInitialTheme();
+    let currentMode = "normal";
+    let currentStep = 0;
+    let selectedNodeId = null;
+    let isPlaying = false;
+    let playTimer = null;
+    let playIntervalMs = 2900;
+
+    let rafId = null;
+    let animStartTime = 0;
+    let activeRoutes = [];
+
+    const ALL_EDGES = [
+      "loop_to_transport",
+      "transport_to_api",
+      "api_to_transport",
+      "transport_to_loop",
+      "loop_to_tracer",
+      "loop_to_tools",
+      "tools_to_loop"
+    ];
+    const ALL_NODES = ["loop", "transport", "api", "tools", "tracer"];
+
+    const els = {
+      langZh: document.getElementById("lang-zh"),
+      langEn: document.getElementById("lang-en"),
+      btnTheme: document.getElementById("btn-theme"),
+      themeIcon: document.getElementById("theme-icon"),
+      uiThemeLabel: document.getElementById("ui-theme-label"),
+      uiTitle: document.getElementById("ui-title"),
+      uiSubtitle: document.getElementById("ui-subtitle"),
+      tabNormal: document.getElementById("tab-normal"),
+      tabBreak: document.getElementById("tab-break"),
+      tabDrop: document.getElementById("tab-drop"),
+      tabError: document.getElementById("tab-error"),
+      modeBtns: document.querySelectorAll("[data-mode]"),
+      btnPlay: document.getElementById("btn-play"),
+      iconPlay: document.getElementById("icon-play"),
+      iconPause: document.getElementById("icon-pause"),
+      uiPlayLabel: document.getElementById("ui-play-label"),
+      btnPrev: document.getElementById("btn-prev"),
+      btnNext: document.getElementById("btn-next"),
+      btnReset: document.getElementById("btn-reset"),
+      uiKbdHint: document.getElementById("ui-kbd-hint"),
+      uiSpeedLabel: document.getElementById("ui-speed-label"),
+      speedSelect: document.getElementById("speed-select"),
+      optSlow: document.getElementById("opt-slow"),
+      optMed: document.getElementById("opt-med"),
+      optFast: document.getElementById("opt-fast"),
+      stepCounter: document.getElementById("step-counter"),
+      timelineDots: document.getElementById("timeline-dots"),
+      turnBadge: document.getElementById("turn-badge"),
+      stageTitle: document.getElementById("stage-title"),
+      uiClickHint: document.getElementById("ui-click-hint"),
+      svgZoneLocal: document.getElementById("svg-zone-local"),
+      svgZoneRemote: document.getElementById("svg-zone-remote"),
+      svgZoneDisk: document.getElementById("svg-zone-disk"),
+      svgSubLoop: document.getElementById("svg-sub-loop"),
+      svgSubTools: document.getElementById("svg-sub-tools-1"),
+      svgSubTracer: document.getElementById("svg-sub-tracer"),
+      apiModelLabel: document.getElementById("api-model-label"),
+      apiCachePill: document.getElementById("api-cache-pill"),
+      apiCacheText: document.getElementById("api-cache-text"),
+      nodeInspector: document.getElementById("node-inspector"),
+      niTitle: document.getElementById("ni-title"),
+      niDesc: document.getElementById("ni-desc"),
+      niClose: document.getElementById("ni-close"),
+      stepHeading: document.getElementById("step-heading"),
+      stepDesc: document.getElementById("step-desc"),
+      stepLines: document.getElementById("step-lines"),
+      stepCallout: document.getElementById("step-callout"),
+      stepCode: document.getElementById("step-code"),
+      uiKvTitle: document.getElementById("ui-kv-title"),
+      kvRateBadge: document.getElementById("kv-rate-badge"),
+      kvBarHit: document.getElementById("kv-bar-hit"),
+      kvBarMiss: document.getElementById("kv-bar-miss"),
+      uiStatHitLbl: document.getElementById("ui-stat-hit-lbl"),
+      statPrompt: document.getElementById("stat-prompt"),
+      statHit: document.getElementById("stat-hit"),
+      statMiss: document.getElementById("stat-miss"),
+      statMissLabel: document.getElementById("stat-miss-label"),
+      uiMsgTitle: document.getElementById("ui-msg-title"),
+      msgCount: document.getElementById("msg-count"),
+      messagesList: document.getElementById("messages-list"),
+      uiConsoleTitle: document.getElementById("ui-console-title"),
+      jsonlCount: document.getElementById("jsonl-count"),
+      consoleOutput: document.getElementById("console-output"),
+      packetGroup: document.getElementById("packet-group"),
+      packetHalo: document.getElementById("packet-halo"),
+      packetDot: document.getElementById("packet-dot"),
+      packetTag: document.getElementById("packet-tag"),
+      packetTagBg: document.getElementById("packet-tag-bg"),
+      packetTagText: document.getElementById("packet-tag-text")
+    };
+
+    function toneToVar(tone) {
+      if (tone === "success") return "var(--success)";
+      if (tone === "warning") return "var(--warning)";
+      if (tone === "error") return "var(--error)";
+      return "var(--primary)";
+    }
+
+    function toneToTint(tone) {
+      if (tone === "success") return "tint-success";
+      if (tone === "warning") return "tint-warning";
+      if (tone === "error") return "tint-error";
+      return "tint-primary";
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function applyTheme() {
+      document.documentElement.setAttribute("data-theme", currentTheme);
+      const dict = UI_I18N[currentLang];
+      const nextIsLight = currentTheme === "dark";
+      els.themeIcon.textContent = nextIsLight ? "☀" : "☾";
+      els.uiThemeLabel.textContent = nextIsLight ? dict.themeLight : dict.themeDark;
+    }
+
+    function applyStaticChrome() {
+      const dict = UI_I18N[currentLang];
+      document.documentElement.lang = currentLang === "zh" ? "zh-CN" : "en";
+      document.title = dict.pageTitle;
+
+      els.langZh.classList.toggle("active", currentLang === "zh");
+      els.langEn.classList.toggle("active", currentLang === "en");
+
+      els.uiTitle.textContent = dict.title;
+      els.uiSubtitle.textContent = dict.subtitle;
+      els.tabNormal.textContent = dict.tabs.normal;
+      els.tabBreak.textContent = dict.tabs.break_cache;
+      els.tabDrop.textContent = dict.tabs.drop_reasoning;
+      els.tabError.textContent = dict.tabs.error_recovery;
+
+      els.btnPrev.textContent = dict.prev;
+      els.btnNext.textContent = dict.next;
+      els.btnReset.textContent = dict.reset;
+      els.uiKbdHint.textContent = dict.kbdHint;
+      els.uiSpeedLabel.textContent = dict.speedLabel;
+      els.optSlow.textContent = dict.speedSlow;
+      els.optMed.textContent = dict.speedMed;
+      els.optFast.textContent = dict.speedFast;
+
+      els.uiClickHint.textContent = dict.clickHint;
+      els.niClose.textContent = dict.close;
+      els.svgZoneLocal.textContent = dict.svgZoneLocal;
+      els.svgZoneRemote.textContent = dict.svgZoneRemote;
+      els.svgZoneDisk.textContent = dict.svgZoneDisk;
+      els.svgSubLoop.textContent = dict.svgSubLoop;
+      els.svgSubTools.textContent = dict.svgSubTools;
+      els.svgSubTracer.textContent = dict.svgSubTracer;
+
+      els.uiKvTitle.textContent = dict.kvTitle;
+      els.uiStatHitLbl.textContent = dict.statHit;
+      els.uiMsgTitle.innerHTML = dict.msgTitleHtml;
+      els.uiConsoleTitle.textContent = dict.consoleTitle;
+
+      applyTheme();
+      updatePlayButton();
+      renderNodeInspector();
+    }
+
+    function renderNodeInspector() {
+      if (!selectedNodeId || !NODE_INFO[selectedNodeId]) {
+        els.nodeInspector.classList.add("hidden");
+        return;
+      }
+      const info = NODE_INFO[selectedNodeId];
+      els.niTitle.textContent = t(info.title);
+      els.niDesc.textContent = t(info.desc);
+      els.nodeInspector.classList.remove("hidden");
+    }
+
+    function renderTimeline() {
+      const steps = SCENARIOS[currentMode];
+      els.timelineDots.innerHTML = "";
+      steps.forEach((s, i) => {
+        const btn = document.createElement("button");
+        btn.className = "timeline-dot mono";
+        if (i === currentStep) {
+          btn.style.backgroundColor = toneToVar(s.tone);
+          btn.style.borderColor = toneToVar(s.tone);
+          btn.style.color = "var(--primary-fg)";
+          btn.style.fontWeight = "700";
+        } else if (i < currentStep) {
+          btn.style.backgroundColor = "color-mix(in srgb, var(--primary) 12%, transparent)";
+          btn.style.borderColor = "color-mix(in srgb, var(--primary) 35%, transparent)";
+          btn.style.color = "var(--text)";
+        }
+        btn.textContent = `${i + 1}. ${s.turn}`;
+        btn.title = t(s.title);
+        btn.addEventListener("click", () => {
+          stopPlayback();
+          currentStep = i;
+          render();
+        });
+        els.timelineDots.appendChild(btn);
+      });
+    }
+
+    function renderDiagram(step) {
+      els.apiModelLabel.textContent = step.modelName || "deepseek-chat";
+      els.apiCacheText.textContent = t(step.apiCacheText);
+
+      if (step.kv.state === "hit") {
+        els.apiCachePill.setAttribute("stroke", "var(--success)");
+        els.apiCacheText.setAttribute("fill", "var(--success)");
+      } else if (step.kv.state === "broken" || step.kv.state === "error") {
+        els.apiCachePill.setAttribute("stroke", "var(--error)");
+        els.apiCacheText.setAttribute("fill", "var(--error)");
+      } else if (step.kv.state === "miss") {
+        els.apiCachePill.setAttribute("stroke", "var(--warning)");
+        els.apiCacheText.setAttribute("fill", "var(--warning)");
+      } else {
+        els.apiCachePill.setAttribute("stroke", "var(--border-subtle)");
+        els.apiCacheText.setAttribute("fill", "var(--text-muted)");
+      }
+
+      const toneColor = toneToVar(step.tone);
+      ALL_NODES.forEach(nodeId => {
+        const ring = document.getElementById(`ring-${nodeId}`);
+        if (step.activeNodes.includes(nodeId)) {
+          ring.setAttribute("stroke", toneColor);
+          ring.classList.add("node-pulse");
+        } else {
+          ring.setAttribute("stroke", "transparent");
+          ring.classList.remove("node-pulse");
+        }
+      });
+
+      ALL_EDGES.forEach(edgeId => {
+        const path = document.getElementById(`edge-${edgeId}`);
+        path.setAttribute("stroke", "var(--border)");
+        path.setAttribute("stroke-width", "1.8");
+        path.setAttribute("marker-end", "url(#arrow-idle)");
+        path.classList.remove("active-edge");
+      });
+
+      step.routes.forEach(r => {
+        const path = document.getElementById(`edge-${r.edge}`);
+        if (!path) return;
+        path.setAttribute("stroke", toneToVar(r.tone));
+        path.setAttribute("stroke-width", "2.6");
+        path.setAttribute("marker-end", `url(#arrow-${r.tone || "primary"})`);
+        path.classList.add("active-edge");
+      });
+
+      startPacketAnimation(step.routes);
+    }
+
+    function startPacketAnimation(routes) {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      activeRoutes = routes || [];
+      if (!activeRoutes.length) {
+        els.packetGroup.setAttribute("opacity", "0");
+        return;
+      }
+
+      els.packetGroup.setAttribute("opacity", "1");
+      animStartTime = performance.now();
+      const segDuration = 1050;
+
+      function tick(now) {
+        if (!activeRoutes.length) return;
+        const totalDuration = segDuration * activeRoutes.length;
+        const elapsed = (now - animStartTime) % totalDuration;
+        const segIdx = Math.min(activeRoutes.length - 1, Math.floor(elapsed / segDuration));
+        const localT = (elapsed - segIdx * segDuration) / segDuration;
+        const eased = localT < 0.5
+          ? 2 * localT * localT
+          : 1 - Math.pow(-2 * localT + 2, 2) / 2;
+
+        const route = activeRoutes[segIdx];
+        const pathEl = document.getElementById(`edge-${route.edge}`);
+        if (pathEl) {
+          const len = pathEl.getTotalLength();
+          const pt = pathEl.getPointAtLength(eased * len);
+          const color = toneToVar(route.tone);
+
+          els.packetDot.setAttribute("cx", pt.x);
+          els.packetDot.setAttribute("cy", pt.y);
+          els.packetDot.setAttribute("fill", color);
+          els.packetHalo.setAttribute("cx", pt.x);
+          els.packetHalo.setAttribute("cy", pt.y);
+          els.packetHalo.setAttribute("fill", color);
+
+          const label = t(route.label) || "";
+          let textPx = 0;
+          for (const ch of label) {
+            textPx += ch.charCodeAt(0) > 255 ? 13 : 7.6;
+          }
+          const approxWidth = Math.max(96, Math.min(260, textPx + 22));
+          const halfW = approxWidth / 2;
+          const clampedX = Math.max(halfW + 10, Math.min(750 - halfW, pt.x));
+          const offsetY = pt.y < 52 ? 32 : -18;
+
+          els.packetTag.setAttribute("transform", `translate(${clampedX}, ${pt.y + offsetY})`);
+          els.packetTagBg.setAttribute("x", -halfW);
+          els.packetTagBg.setAttribute("width", approxWidth);
+          els.packetTagBg.setAttribute("stroke", color);
+          els.packetTagText.textContent = label;
+        }
+        rafId = requestAnimationFrame(tick);
+      }
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function renderKvAndMessages(step) {
+      const dict = UI_I18N[currentLang];
+      const { prompt, hit, miss, state } = step.kv;
+      els.statPrompt.textContent = prompt;
+      els.statHit.textContent = hit;
+      els.statMiss.textContent = miss;
+
+      const isBroken = state === "broken" || state === "error";
+      const missColor = isBroken ? "var(--error)" : "var(--warning)";
+      els.kvBarMiss.style.backgroundColor = missColor;
+      els.statMiss.style.color = missColor;
+      els.statMissLabel.style.color = missColor;
+      els.statMissLabel.textContent = isBroken ? dict.statMissBroken : dict.statMiss;
+
+      if (state === "error") {
+        els.kvBarHit.style.width = "0%";
+        els.kvBarMiss.style.width = "100%";
+        els.kvRateBadge.textContent = dict.hitRateError;
+        els.kvRateBadge.className = "badge-rect mono tint-error";
+        els.kvRateBadge.style.color = "var(--error)";
+      } else if (prompt > 0) {
+        const hitPct = (hit / prompt) * 100;
+        const missPct = (miss / prompt) * 100;
+        els.kvBarHit.style.width = `${hitPct.toFixed(1)}%`;
+        els.kvBarMiss.style.width = `${missPct.toFixed(1)}%`;
+        els.kvRateBadge.textContent = `${dict.hitRatePrefix} ${hitPct.toFixed(1)}%`;
+        if (hitPct >= 50) {
+          els.kvRateBadge.className = "badge-rect mono tint-success";
+          els.kvRateBadge.style.color = "var(--success)";
+        } else if (isBroken) {
+          els.kvRateBadge.className = "badge-rect mono tint-error";
+          els.kvRateBadge.style.color = "var(--error)";
+        } else {
+          els.kvRateBadge.className = "badge-rect mono tint-warning";
+          els.kvRateBadge.style.color = "var(--warning)";
+        }
+      } else {
+        els.kvBarHit.style.width = "0%";
+        els.kvBarMiss.style.width = "0%";
+        els.kvRateBadge.textContent = dict.hitRateIdle;
+        els.kvRateBadge.className = "badge-rect mono tint-muted";
+        els.kvRateBadge.style.color = "var(--text-muted)";
+      }
+
+      els.msgCount.textContent = dict.msgCount(step.messages.length);
+      els.messagesList.innerHTML = "";
+
+      step.messages.forEach(m => {
+        const row = document.createElement("div");
+        let tintClass = "tint-muted";
+        let badgeColor = "var(--text-muted)";
+        const badgeText = dict.cacheBadges[m.cache] || "INIT";
+
+        if (m.cache === "hit" || m.cache === "done") {
+          tintClass = "tint-success";
+          badgeColor = "var(--success)";
+        } else if (m.cache === "cached_ready") {
+          tintClass = "tint-muted";
+          badgeColor = "var(--success)";
+        } else if (m.cache === "miss") {
+          tintClass = "tint-warning";
+          badgeColor = "var(--warning)";
+        } else if (m.cache === "new") {
+          tintClass = "tint-primary";
+          badgeColor = "var(--primary)";
+        } else if (m.cache === "broken" || m.cache === "broken_cascade" || m.cache === "dropped" || m.cache === "error_obs") {
+          tintClass = "tint-error";
+          badgeColor = "var(--error)";
+        }
+
+        row.className = `msg-item anim-in ${tintClass}`;
+        row.innerHTML = `
+          <div class="msg-head mono">
+            <strong style="color: var(--text);">[${m.idx}] role="${escapeHtml(m.role)}"</strong>
+            <span style="font-weight: 700; flex-shrink: 0; color: ${badgeColor};">${escapeHtml(badgeText)}</span>
+          </div>
+          <div class="msg-summary mono">${escapeHtml(t(m.summary))}</div>
+        `;
+        els.messagesList.appendChild(row);
+      });
+      els.messagesList.scrollTop = els.messagesList.scrollHeight;
+    }
+
+    function renderConsole(step) {
+      const dict = UI_I18N[currentLang];
+      els.jsonlCount.textContent = dict.jsonlCount(step.jsonlLines);
+      els.consoleOutput.innerHTML = "";
+      step.logs.forEach(line => {
+        const div = document.createElement("div");
+        div.className = "console-line";
+        if (line.includes("RuntimeError") || line.includes("Traceback")) {
+          div.style.color = "var(--error)";
+          div.style.fontWeight = "700";
+        } else if (line.includes("hit=420") || line.includes("hit=832") || line.includes("hit=430") || line.includes("hit=810") || line.includes("Final Answer")) {
+          div.style.color = "var(--success)";
+        } else if (line.includes("-> call")) {
+          div.style.color = "var(--primary)";
+        } else if (line.startsWith("#")) {
+          div.style.color = "var(--error)";
+        }
+        div.textContent = line || "\u00A0";
+        els.consoleOutput.appendChild(div);
+      });
+      els.consoleOutput.scrollTop = els.consoleOutput.scrollHeight;
+    }
+
+    function render() {
+      const steps = SCENARIOS[currentMode];
+      const step = steps[currentStep];
+
+      els.stepCounter.textContent = `Step ${currentStep + 1} / ${steps.length}`;
+      els.btnPrev.disabled = currentStep === 0;
+      els.btnNext.disabled = currentStep === steps.length - 1;
+
+      els.turnBadge.textContent = step.turn;
+      els.turnBadge.className = `badge-rect mono ${toneToTint(step.tone)}`;
+      els.turnBadge.style.color = toneToVar(step.tone);
+      els.stageTitle.textContent = t(step.title);
+
+      els.stepHeading.textContent = t(step.heading);
+      els.stepDesc.textContent = t(step.desc);
+      els.stepLines.textContent = step.lines;
+      els.stepCode.textContent = t(step.code);
+
+      if (step.callout) {
+        els.stepCallout.className = `callout ${toneToTint(step.callout.tone)}`;
+        els.stepCallout.textContent = t(step.callout.text);
+      } else {
+        els.stepCallout.className = "callout hidden";
+      }
+
+      renderTimeline();
+      renderDiagram(step);
+      renderKvAndMessages(step);
+      renderConsole(step);
+    }
+
+    // =========================================================================
+    // Playback & Event Listeners
+    // =========================================================================
+    function updatePlayButton() {
+      const dict = UI_I18N[currentLang];
+      els.iconPlay.classList.toggle("hidden", isPlaying);
+      els.iconPause.classList.toggle("hidden", !isPlaying);
+      els.uiPlayLabel.textContent = isPlaying ? dict.pause : dict.play;
+    }
+
+    function stopPlayback() {
+      isPlaying = false;
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+      }
+      updatePlayButton();
+    }
+
+    function startPlayback() {
+      const steps = SCENARIOS[currentMode];
+      if (currentStep >= steps.length - 1) {
+        currentStep = 0;
+        render();
+      }
+      isPlaying = true;
+      updatePlayButton();
+      if (playTimer) clearInterval(playTimer);
+      playTimer = setInterval(() => {
+        const list = SCENARIOS[currentMode];
+        if (currentStep < list.length - 1) {
+          currentStep += 1;
+          render();
+        } else {
+          stopPlayback();
+        }
+      }, playIntervalMs);
+    }
+
+    function setLanguage(lang) {
+      if (lang !== "zh" && lang !== "en") return;
+      currentLang = lang;
+      try { localStorage.setItem("lab01_walkthrough_lang", lang); } catch (_) {}
+      applyStaticChrome();
+      render();
+    }
+
+    els.langZh.addEventListener("click", () => setLanguage("zh"));
+    els.langEn.addEventListener("click", () => setLanguage("en"));
+
+    els.btnTheme.addEventListener("click", () => {
+      currentTheme = currentTheme === "dark" ? "light" : "dark";
+      try { localStorage.setItem("lab01_walkthrough_theme", currentTheme); } catch (_) {}
+      applyTheme();
+    });
+
+    els.btnPlay.addEventListener("click", () => {
+      if (isPlaying) stopPlayback();
+      else startPlayback();
+    });
+
+    els.btnPrev.addEventListener("click", () => {
+      stopPlayback();
+      if (currentStep > 0) {
+        currentStep -= 1;
+        render();
+      }
+    });
+
+    els.btnNext.addEventListener("click", () => {
+      stopPlayback();
+      if (currentStep < SCENARIOS[currentMode].length - 1) {
+        currentStep += 1;
+        render();
+      }
+    });
+
+    els.btnReset.addEventListener("click", () => {
+      stopPlayback();
+      currentStep = 0;
+      render();
+    });
+
+    els.speedSelect.addEventListener("change", (e) => {
+      playIntervalMs = Number(e.target.value) || 2900;
+      if (isPlaying) startPlayback();
+    });
+
+    els.modeBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        stopPlayback();
+        currentMode = btn.dataset.mode;
+        currentStep = 0;
+        els.modeBtns.forEach(b => b.classList.toggle("active", b.dataset.mode === currentMode));
+        render();
+      });
+    });
+
+    ALL_NODES.forEach(nodeId => {
+      const nodeEl = document.getElementById(`node-${nodeId}`);
+      if (!nodeEl) return;
+      nodeEl.addEventListener("click", () => {
+        selectedNodeId = selectedNodeId === nodeId ? null : nodeId;
+        renderNodeInspector();
+      });
+    });
+
+    els.niClose.addEventListener("click", () => {
+      selectedNodeId = null;
+      renderNodeInspector();
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.target && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        stopPlayback();
+        if (currentStep < SCENARIOS[currentMode].length - 1) {
+          currentStep += 1;
+          render();
+        }
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        stopPlayback();
+        if (currentStep > 0) {
+          currentStep -= 1;
+          render();
+        }
+      } else if (e.key === " ") {
+        e.preventDefault();
+        if (isPlaying) stopPlayback();
+        else startPlayback();
+      }
+    });
+
+    // Boot
+    applyStaticChrome();
+    render();
+  </script>
+</body>
+</html>

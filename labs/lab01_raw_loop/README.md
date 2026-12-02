@@ -2,6 +2,8 @@
 
 本章使用裸 `httpx` 直接对接 DeepSeek Chat Completions API，不依赖任何高层 Agent 框架或 SDK 封装，彻底看清协议帧、无状态重放机制与 DeepSeek 生产级不变量。
 
+> **交互式动态演示网页（中/英双语，纯本地零依赖）**：用浏览器打开 [`visualizer.html`](./visualizer.html) 即可单步动画透视整个循环、KV Cache 命中/击穿与报错自修流程。
+
 ---
 
 ## 一、模块架构
