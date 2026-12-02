@@ -1,0 +1,1801 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 09 · Async Multi-Agent Teams (TaskBoard + JSONL Mailbox + Idle/Wake + Verifier)</title>
+  <style>
+    /* =========================================================================
+       Design Tokens (Consistent across all Labs · Self-Contained · Zero CDN)
+       ========================================================================= */
+    :root,
+    [data-theme="dark"] {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-subtle: #11161d;
+      --border: #30363d;
+      --border-subtle: #21262d;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --code: #c9d1d9;
+      --primary: #58a6ff;
+      --primary-fg: #0d1117;
+      --success: #3fb950;
+      --warning: #d29922;
+      --error: #f85149;
+      --purple: #bc8cff;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    [data-theme="light"] {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-subtle: #f3f6f9;
+      --border: #d0d7de;
+      --border-subtle: #e5e9ef;
+      --text: #1f2328;
+      --text-muted: #59636e;
+      --code: #24292f;
+      --primary: #0969da;
+      --primary-fg: #ffffff;
+      --success: #1a7f37;
+      --warning: #9a6700;
+      --error: #cf222e;
+      --purple: #8250df;
+      --shadow: 0 1px 3px rgba(31, 35, 40, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; background-color: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .container { max-width: 1360px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+    .card { background-color: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+
+    .tint-primary { background-color: color-mix(in srgb, var(--primary) 12%, transparent); border-color: color-mix(in srgb, var(--primary) 45%, transparent); color: var(--primary); }
+    .tint-success { background-color: color-mix(in srgb, var(--success) 13%, transparent); border-color: color-mix(in srgb, var(--success) 45%, transparent); color: var(--success); }
+    .tint-warning { background-color: color-mix(in srgb, var(--warning) 14%, transparent); border-color: color-mix(in srgb, var(--warning) 48%, transparent); color: var(--warning); }
+    .tint-error   { background-color: color-mix(in srgb, var(--error) 14%, transparent);   border-color: color-mix(in srgb, var(--error) 50%, transparent);   color: var(--error); }
+    .tint-purple  { background-color: color-mix(in srgb, var(--purple) 14%, transparent);  border-color: color-mix(in srgb, var(--purple) 48%, transparent);  color: var(--purple); }
+    .tint-muted   { background-color: var(--surface-subtle); border-color: var(--border-subtle); color: var(--text-muted); }
+
+    .header-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    h2, h3 { margin: 0; font-size: 14px; font-weight: 600; }
+    .subtitle { margin: 6px 0 0; font-size: 12.5px; color: var(--text-muted); }
+
+    .badge { display: inline-flex; align-items: center; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); background-color: var(--surface-subtle); }
+    .badge-rect { display: inline-flex; align-items: center; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border-subtle); }
+
+    .util-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .lang-switch { display: inline-flex; align-items: center; background-color: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px; }
+    .lang-btn { border: none; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; }
+    .lang-btn.active { background-color: var(--primary); color: var(--primary-fg); }
+    .lang-btn:not(.active):hover { color: var(--text); }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text); cursor: pointer; transition: all 0.15s ease; white-space: nowrap; }
+    .btn:hover:not(:disabled) { border-color: var(--primary); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn-primary { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+    .btn-primary:hover:not(:disabled) { opacity: 0.92; }
+    .btn-muted { color: var(--text-muted); }
+    .btn-muted:hover:not(:disabled) { color: var(--text); }
+
+    .mode-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    .mode-pill { font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text-muted); cursor: pointer; transition: all 0.15s ease; }
+    .mode-pill:hover { color: var(--text); border-color: var(--primary); }
+    .mode-pill.active { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+
+    .playback-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    .playback-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    select.speed-select { font-size: 12px; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text); cursor: pointer; }
+    .kbd-hint { font-size: 12px; color: var(--text-muted); }
+
+    .timeline-strip { display: flex; align-items: center; gap: 6px; overflow-x: auto; margin-top: 12px; padding-bottom: 2px; }
+    .timeline-dot { flex-shrink: 0; font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); color: var(--text-muted); cursor: pointer; transition: all 0.15s ease; }
+    .timeline-dot:hover { border-color: var(--primary); color: var(--text); }
+
+    .main-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; align-items: start; }
+    .col-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    @media (max-width: 1060px) { .main-grid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 640px) { .container { padding: 10px; gap: 12px; } .card { padding: 12px; } .kbd-hint { display: none; } }
+
+    .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+
+    /* SVG */
+    .svg-wrap { width: 100%; overflow-x: auto; border-radius: 10px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); }
+    svg#arch-svg { width: 100%; min-width: 580px; height: auto; display: block; user-select: none; }
+
+    @keyframes pulseRing { 0%, 100% { opacity: 0.92; transform: scale(1); } 50% { opacity: 0.30; transform: scale(1.016); } }
+    @keyframes dashFlow { to { stroke-dashoffset: -28; } }
+    @keyframes fadeSlideIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+    .active-edge { stroke-dasharray: 7 7; animation: dashFlow 0.8s linear infinite; }
+    .node-box { cursor: pointer; }
+    .node-box:hover .node-card-rect { stroke: var(--primary); }
+    .node-pulse { transform-box: fill-box; transform-origin: center; animation: pulseRing 1.6s ease-in-out infinite; }
+    .anim-in { animation: fadeSlideIn 0.24s ease-out both; }
+
+    .inspector-box { margin-top: 10px; padding: 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); font-size: 12.5px; }
+    .inspector-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+    .inspector-desc { margin: 0; color: var(--text-muted); line-height: 1.55; }
+
+    .narration-desc { margin: 6px 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.6; }
+    .callout { margin-top: 12px; padding: 10px 12px; border-radius: 8px; border: 1px solid transparent; font-size: 12.5px; line-height: 1.55; color: var(--text); }
+    .code-box { margin-top: 12px; padding: 12px; border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); overflow-x: auto; }
+    .code-box pre { margin: 0; font-size: 12px; line-height: 1.6; color: var(--code); white-space: pre; }
+
+    /* KPIs */
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .kpi-tile { border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); padding: 8px 10px; font-size: 11.5px; }
+    .kpi-val { font-size: 14.5px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+    /* 3-Tab Right Inspector */
+    .view-tabs {
+      display: inline-flex; flex-wrap: wrap; gap: 4px; background-color: var(--surface-subtle);
+      border: 1px solid var(--border); border-radius: 8px; padding: 3px; margin-bottom: 10px;
+    }
+    .view-tab {
+      border: none; background: transparent; color: var(--text-muted); font-size: 11.5px;
+      font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;
+    }
+    .view-tab.active { background-color: var(--primary); color: var(--primary-fg); }
+
+    .view-panel {
+      border-radius: 8px; border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle); padding: 10px; max-height: 270px; overflow-y: auto; font-size: 12px;
+    }
+    .view-panel pre { margin: 0; white-space: pre-wrap; word-break: break-word; line-height: 1.55; color: var(--code); font-size: 11.5px; }
+
+    .roster-card, .mail-card {
+      display: flex; flex-direction: column; gap: 4px;
+      padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-subtle);
+      background-color: var(--surface); margin-bottom: 8px;
+    }
+    .roster-card:last-child, .mail-card:last-child { margin-bottom: 0; }
+    .row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .row-meta { font-size: 11px; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .console-box { border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); padding: 12px; font-size: 12px; line-height: 1.6; max-height: 175px; overflow-y: auto; color: var(--code); }
+    .console-line { white-space: pre-wrap; word-break: break-all; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header -->
+    <header class="card">
+      <div class="header-top">
+        <div style="min-width: 0; flex: 1;">
+          <div class="title-row">
+            <h1 id="ui-title">Lab 09 · 异步多 Agent 团队（Stage 2A 自研 Harness 收官）</h1>
+            <span class="badge mono">labs/lab09_agent_teams/</span>
+          </div>
+          <p id="ui-subtitle" class="subtitle"></p>
+        </div>
+
+        <div class="util-controls">
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button id="lang-zh" class="lang-btn active" data-lang="zh">中文</button>
+            <button id="lang-en" class="lang-btn" data-lang="en">EN</button>
+          </div>
+          <button id="btn-theme" class="btn btn-muted" title="Toggle Dark/Light Theme">
+            <span id="theme-icon">☀</span>
+            <span id="ui-theme-label">浅色</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 Modes -->
+      <div class="mode-bar" role="tablist" aria-label="Walkthrough Modes">
+        <button class="mode-pill active" data-mode="cas_parallel" id="tab-cas_parallel"></button>
+        <button class="mode-pill" data-mode="verifier_loop" id="tab-verifier_loop"></button>
+        <button class="mode-pill" data-mode="idle_wake" id="tab-idle_wake"></button>
+        <button class="mode-pill" data-mode="graceful_raii" id="tab-graceful_raii"></button>
+      </div>
+
+      <!-- Playback Bar -->
+      <div class="playback-bar">
+        <div class="playback-group">
+          <button id="btn-play" class="btn btn-primary">
+            <svg id="icon-play" width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.8v10.4L13 8 4 2.8z"/></svg>
+            <svg id="icon-pause" width="13" height="13" viewBox="0 0 16 16" fill="currentColor" class="hidden"><path d="M3.5 2.5h3v11h-3v-11zm6 0h3v11h-3v-11z"/></svg>
+            <span id="ui-play-label">自动播放</span>
+          </button>
+          <button id="btn-prev" class="btn"></button>
+          <button id="btn-next" class="btn"></button>
+          <button id="btn-reset" class="btn btn-muted"></button>
+        </div>
+
+        <div class="playback-group">
+          <span id="ui-kbd-hint" class="kbd-hint"></span>
+          <label class="kbd-hint" for="speed-select" id="ui-speed-label"></label>
+          <select id="speed-select" class="speed-select mono">
+            <option value="4400" id="opt-slow"></option>
+            <option value="2900" id="opt-med" selected></option>
+            <option value="1700" id="opt-fast"></option>
+          </select>
+          <span id="step-counter" class="badge-rect mono tint-muted">Step 1 / 4</span>
+        </div>
+      </div>
+
+      <div id="timeline-dots" class="timeline-strip"></div>
+    </header>
+
+    <!-- Main Grid -->
+    <div class="main-grid">
+
+      <!-- Left Column: Zero-Crossing 7-Node SVG Architecture + Narration & Code -->
+      <div class="col-stack">
+        <section class="card">
+          <div class="section-head">
+            <div class="title-row">
+              <span id="turn-badge" class="badge-rect mono tint-primary">STEP</span>
+              <h2 id="stage-title"></h2>
+            </div>
+            <span id="ui-click-hint" style="font-size: 12px; color: var(--text-muted);"></span>
+          </div>
+
+          <div class="svg-wrap">
+            <svg id="arch-svg" viewBox="0 0 768 380" role="img" aria-label="Lab 09 Async Multi-Agent Teams Architecture">
+              <defs>
+                <marker id="arrow-idle" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--text-muted)" opacity="0.45"></path>
+                </marker>
+                <marker id="arrow-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--primary)"></path>
+                </marker>
+                <marker id="arrow-success" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--success)"></path>
+                </marker>
+                <marker id="arrow-warning" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--warning)"></path>
+                </marker>
+                <marker id="arrow-error" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--error)"></path>
+                </marker>
+                <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--purple)"></path>
+                </marker>
+              </defs>
+
+              <!-- 3 Vertical Zones -->
+              <rect x="12" y="10" width="214" height="358" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-lead" x="24" y="28" font-size="11.5" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="244" y="10" width="248" height="358" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-shared" x="256" y="28" font-size="11.5" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="510" y="10" width="246" height="358" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-team" x="522" y="28" font-size="11.5" fill="var(--text-muted)" font-weight="500"></text>
+
+              <!-- 12 Zero-Crossing Edges -->
+              <g id="edges-layer" fill="none" stroke-width="2" stroke-linecap="round">
+                <path id="edge-lead_to_board"      d="M 119 130 C 119 82, 185 82, 256 82" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-lead_to_mailbox"    d="M 212 178 L 256 178" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-mailbox_to_lead"    d="M 260 204 L 216 204" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-lead_to_worktrees"  d="M 119 250 C 119 298, 185 298, 256 298" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-board_to_mailbox"   d="M 368 124 L 368 146" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-mailbox_to_wt"      d="M 368 232 L 368 254" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-board_to_wa"        d="M 476 72 L 522 72" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-wa_to_mailbox"      d="M 526 102 C 500 102, 500 162, 480 162" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-mailbox_to_ver"     d="M 476 180 L 522 180" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-ver_to_mailbox"     d="M 526 202 L 480 202" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-mailbox_to_wb"      d="M 476 220 C 500 220, 500 278, 522 278" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-wb_to_worktrees"    d="M 526 308 L 480 308" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+              </g>
+
+              <!-- Node 1: Team Lead + Lab 05 AgentKernel -->
+              <g id="node-lead" class="node-box" data-node="lead">
+                <rect id="ring-lead" x="22" y="128" width="194" height="124" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="26" y="132" width="186" height="116" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="38" y="156" font-size="13" font-weight="700" fill="var(--text)">Lead + Kernel</text>
+                <text x="38" y="175" font-size="11" class="mono" fill="var(--code)">Lab 05 loop.py (0 edits)</text>
+                <text id="svg-sub-lead" x="38" y="198" font-size="11" fill="var(--text-muted)"></text>
+                <text id="lead-status-text" x="38" y="228" font-size="11" class="mono" fill="var(--text-muted)">3 Plugins Mounted</text>
+              </g>
+
+              <!-- Node 2: Shared TaskBoard (Lab 07) -->
+              <g id="node-board" class="node-box" data-node="board">
+                <rect id="ring-board" x="256" y="36" width="224" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="260" y="40" width="216" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="272" y="63" font-size="13" font-weight="700" fill="var(--text)">Shared TaskBoard</text>
+                <text x="272" y="82" font-size="11" class="mono" fill="var(--code)">Lab 07 DAG · CAS Lock</text>
+                <text id="board-status" x="272" y="105" font-size="11" class="mono" fill="var(--text-muted)">T1,T2 READY · T3 BLK</text>
+              </g>
+
+              <!-- Node 3: JSONL Mailbox + Condition Bus -->
+              <g id="node-mailbox" class="node-box" data-node="mailbox">
+                <rect id="ring-mailbox" x="256" y="144" width="224" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="260" y="148" width="216" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="272" y="171" font-size="13" font-weight="700" fill="var(--text)">JSONL Mailbox Bus</text>
+                <text x="272" y="190" font-size="11" class="mono" fill="var(--code)">cursors.json · CondVar</text>
+                <text id="mailbox-status" x="272" y="213" font-size="11" class="mono" fill="var(--text-muted)">0 msgs · epoch=0</text>
+              </g>
+
+              <!-- Node 4: Git Worktree Pool (Lab 08) -->
+              <g id="node-worktrees" class="node-box" data-node="worktrees">
+                <rect id="ring-worktrees" x="256" y="252" width="224" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="260" y="256" width="216" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="272" y="279" font-size="13" font-weight="700" fill="var(--text)">Git Worktree Pool</text>
+                <text x="272" y="298" font-size="11" class="mono" fill="var(--code)">Lab 08 · _git_lock</text>
+                <text id="worktrees-status" x="272" y="321" font-size="11" class="mono" fill="var(--text-muted)">Main 100% CLEAN ✓</text>
+              </g>
+
+              <!-- Node 5: worker-a -->
+              <g id="node-worker_a" class="node-box" data-node="worker_a">
+                <rect id="ring-worker_a" x="522" y="36" width="222" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="526" y="40" width="214" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="538" y="63" font-size="13" font-weight="700" fill="var(--text)">worker-a (Thread)</text>
+                <text x="538" y="82" font-size="11" class="mono" fill="var(--code)">lane/worker-a-t1</text>
+                <text id="worker-a-status" x="538" y="105" font-size="11" class="mono" fill="var(--text-muted)">IDLE</text>
+              </g>
+
+              <!-- Node 6: Independent Verifier -->
+              <g id="node-verifier" class="node-box" data-node="verifier">
+                <rect id="ring-verifier" x="522" y="144" width="222" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="526" y="148" width="214" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="538" y="171" font-size="13" font-weight="700" fill="var(--text)">Independent Verifier</text>
+                <text x="538" y="190" font-size="11" class="mono" fill="var(--code)">Anti-Self-Grading Gate</text>
+                <text id="verifier-status" x="538" y="213" font-size="11" class="mono" fill="var(--text-muted)">IDLE</text>
+              </g>
+
+              <!-- Node 7: worker-b -->
+              <g id="node-worker_b" class="node-box" data-node="worker_b">
+                <rect id="ring-worker_b" x="522" y="252" width="222" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="526" y="256" width="214" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="538" y="279" font-size="13" font-weight="700" fill="var(--text)">worker-b (Thread)</text>
+                <text x="538" y="298" font-size="11" class="mono" fill="var(--code)">lane/worker-b-t2 / t3</text>
+                <text id="worker-b-status" x="538" y="321" font-size="11" class="mono" fill="var(--text-muted)">IDLE</text>
+              </g>
+
+              <!-- Animated Data Packet -->
+              <g id="packet-group" opacity="0">
+                <circle id="packet-halo" cx="0" cy="0" r="11" fill="var(--primary)" opacity="0.22"/>
+                <circle id="packet-dot" cx="0" cy="0" r="5.5" fill="var(--primary)"/>
+                <g id="packet-tag">
+                  <rect id="packet-tag-bg" x="-72" y="-14" width="144" height="22" rx="6" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.2"/>
+                  <text id="packet-tag-text" x="0" y="1" text-anchor="middle" font-size="11" class="mono" font-weight="600" fill="var(--text)">msg</text>
+                </g>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Click-to-Inspect Module Drawer -->
+          <div id="node-inspector" class="inspector-box hidden anim-in">
+            <div class="inspector-head">
+              <strong id="ni-title"></strong>
+              <button id="ni-close" class="btn btn-muted" style="padding: 2px 8px;"></button>
+            </div>
+            <p id="ni-desc" class="inspector-desc"></p>
+          </div>
+        </section>
+
+        <!-- Narration & Source Code -->
+        <section class="card">
+          <div class="section-head" style="align-items: flex-start; margin-bottom: 0;">
+            <div style="min-width: 0; flex: 1;">
+              <h3 id="step-heading"></h3>
+              <p id="step-desc" class="narration-desc"></p>
+            </div>
+            <span id="step-lines" class="badge-rect mono tint-muted" style="flex-shrink: 0;"></span>
+          </div>
+
+          <div id="step-callout" class="callout hidden"></div>
+
+          <div class="code-box">
+            <pre id="step-code" class="mono"></pre>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: KPIs + 3-Tab Inspector + Live Console -->
+      <div class="col-stack">
+
+        <!-- Panel 1: Live KPIs -->
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-kpi-title"></h2>
+            <span id="kpi-badge" class="badge-rect mono tint-primary">LIVE</span>
+          </div>
+          <div class="kpi-grid mono">
+            <div class="kpi-tile"><div id="kpi-l1" style="color:var(--text-muted);">Metric 1</div><div id="kpi-v1" class="kpi-val">—</div></div>
+            <div class="kpi-tile"><div id="kpi-l2" style="color:var(--text-muted);">Metric 2</div><div id="kpi-v2" class="kpi-val">—</div></div>
+            <div class="kpi-tile"><div id="kpi-l3" style="color:var(--text-muted);">Metric 3</div><div id="kpi-v3" class="kpi-val">—</div></div>
+          </div>
+        </section>
+
+        <!-- Panel 2: 3-Tab Live Inspector (Team Roster / JSONL Mailbox / DAG & Worktrees) -->
+        <section class="card">
+          <div class="section-head" style="margin-bottom: 8px;">
+            <h2 id="ui-insp-title"></h2>
+          </div>
+
+          <div class="view-tabs" role="tablist">
+            <button class="view-tab active" data-vtab="roster" id="vtab-roster"></button>
+            <button class="view-tab" data-vtab="mail" id="vtab-mail"></button>
+            <button class="view-tab" data-vtab="state" id="vtab-state"></button>
+          </div>
+
+          <div id="panel-roster" class="view-panel"></div>
+          <div id="panel-mail" class="view-panel hidden"></div>
+          <div id="panel-state" class="view-panel hidden"><pre id="state-pre" class="mono"></pre></div>
+        </section>
+
+        <!-- Panel 3: Live Console -->
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-console-title"></h2>
+            <span class="badge mono">demo_runner.py</span>
+          </div>
+          <div id="console-box" class="console-box mono"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const I18N = {
+        zh: {
+          title: "Lab 09 · 异步多 Agent 团队（Stage 2A 自研 Harness 收官）",
+          subtitle: "四章合体：Lab 05 微内核（0 改动）+ Lab 07 CAS 看板 + Lab 08 Worktree 隔离 + Lab 09 JSONL 邮箱、Condition Idle/Wake 与独立 Verifier 打回重修闭环",
+          themeLight: "浅色",
+          themeDark: "深色",
+          play: "自动播放",
+          pause: "暂停播放",
+          prev: "← 上一步",
+          next: "下一步 →",
+          reset: "重置",
+          kbdHint: "快捷键：← / → 单步 · Space 播放",
+          speedLabel: "速度",
+          slow: "慢速",
+          med: "中速",
+          fast: "快速",
+          clickHint: "点击架构图任意模块查看源码职责",
+          close: "关闭",
+          kpiTitle: "多 Agent 并发遥测",
+          inspTitle: "成员状态机 · JSONL 邮箱帧 · DAG / Worktree 快照",
+          consoleTitle: "团队实时时间线",
+          vtabRoster: "成员状态机",
+          vtabMail: "JSONL 邮箱",
+          vtabState: "DAG & Worktrees",
+          zoneLead: "Team Lead & 微内核",
+          zoneShared: "共享协调面（锁 + 磁盘持久化）",
+          zoneTeam: "异步多 Agent 线程池（3 线程）",
+          subLead: "Lab 07 + 08 + 09 空间组合",
+          modes: {
+            cas_parallel: "1. CAS 抢单与并发 Worktree",
+            verifier_loop: "2. 独立 Verifier 打回重修",
+            idle_wake: "3. DAG 解锁与 Idle/Wake 唤醒",
+            graceful_raii: "4. 优雅停机与 RAII 零泄漏"
+          }
+        },
+        en: {
+          title: "Lab 09 · Async Multi-Agent Teams (Stage 2A Harness Capstone)",
+          subtitle: "Full Assembly: Lab 05 Kernel (0 edits) + Lab 07 CAS DAG + Lab 08 Worktrees + Lab 09 JSONL Mailbox, Condition Idle/Wake & Independent Verifier Reject/Retry Loop",
+          themeLight: "Light",
+          themeDark: "Dark",
+          play: "Auto Play",
+          pause: "Pause",
+          prev: "← Prev",
+          next: "Next →",
+          reset: "Reset",
+          kbdHint: "Keys: ← / → Step · Space Play",
+          speedLabel: "Speed",
+          slow: "Slow",
+          med: "Med",
+          fast: "Fast",
+          clickHint: "Click any module node to inspect its source role",
+          close: "Close",
+          kpiTitle: "Multi-Agent Concurrency Telemetry",
+          inspTitle: "Teammate FSM · JSONL Mailbox · DAG & Worktrees",
+          consoleTitle: "Live Team Timeline",
+          vtabRoster: "Team Roster FSM",
+          vtabMail: "JSONL Mailbox",
+          vtabState: "DAG & Worktrees",
+          zoneLead: "Team Lead & Kernel",
+          zoneShared: "Shared Coordination (Locks + Disk)",
+          zoneTeam: "Async Agent Pool (3 Threads)",
+          subLead: "Lab 07 + 08 + 09 Composed",
+          modes: {
+            cas_parallel: "1. CAS Claim & Parallel Lanes",
+            verifier_loop: "2. Verifier Reject → Retry",
+            idle_wake: "3. DAG Unlock & Idle/Wake",
+            graceful_raii: "4. Graceful Shutdown & RAII"
+          }
+        }
+      };
+
+      const NODE_INFO = {
+        lead: {
+          zh: { title: "Team Lead + Lab 05 AgentKernel (team_plugin.py:L24-L145)", desc: "按顺序挂载 task_graph、worktree_lanes 与 agent_team 三大插件（loop.py 始终 0 改动）。通过 5 个指挥工具审计全局，并在退出时按 LIFO 逆序优雅停机全员。" },
+          en: { title: "Team Lead + Lab 05 AgentKernel (team_plugin.py:L24-L145)", desc: "Mounts task_graph, worktree_lanes, and agent_team plugins with zero loop.py edits. Audits global state via 5 Lead ACI tools and orchestrates LIFO graceful shutdown." }
+        },
+        board: {
+          zh: { title: "Shared TaskBoard + CAS 锁 (team_runtime.py:L53-L86)", desc: "用 _board_lock 包裹 Lab 07 TaskGraphStore，实现原子 claim_next_ready(owner)。实测 4 线程并发抢 6 任务严格 6 次认领零重复！" },
+          en: { title: "Shared TaskBoard + CAS Lock (team_runtime.py:L53-L86)", desc: "Wraps Lab 07 TaskGraphStore under _board_lock for atomic claim_next_ready(owner). Verified 4 threads racing over 6 tasks with zero double-claims." }
+        },
+        mailbox: {
+          zh: { title: "JSONL Mailbox + Condition 唤醒总线 (mailbox.py:L50-L185)", desc: "每个成员对应只追加文件 .team/inbox/<id>.jsonl + 游标 cursors.json（Exactly-Once 消费 + 永久审计）。每次 send() 自动递增 _wake_epoch 并 notify_all() 唤醒休眠线程！" },
+          en: { title: "JSONL Mailbox + Condition Bus (mailbox.py:L50-L185)", desc: "Append-only .team/inbox/<id>.jsonl + cursors.json (exactly-once delivery + full audit). Every send() bumps _wake_epoch and triggers Condition.notify_all()!" }
+        },
+        worktrees: {
+          zh: { title: "Git Worktree Pool + _git_lock (team_runtime.py:L87-L98)", desc: "仅在 git worktree add / keep 元数据切换时短暂持有 _git_lock（防 .git/config.lock 竞争），释放锁后各通道读写与测试真正多核并发！" },
+          en: { title: "Git Worktree Pool + _git_lock (team_runtime.py:L87-L98)", desc: "Holds _git_lock strictly for git metadata mutations (preventing .git/config.lock races), releasing it so file I/O and test runs execute in true parallel!" }
+        },
+        worker_a: {
+          zh: { title: "worker-a（自主抢单 + 打回重修线程）", desc: "运行 WORKING ↔ IDLE → SHUTDOWN 状态机。收到 Verifier 的 REJECTED 诊断后留在原 Worktree（worker-a-t1）定向修复并重提 attempt=2。" },
+          en: { title: "worker-a (Autonomous Claim + Retry Thread)", desc: "Runs WORKING ↔ IDLE → SHUTDOWN FSM. On REJECTED verdict, stays in worker-a-t1 to patch the bug using verifier diagnostics and resubmits attempt=2." }
+        },
+        verifier: {
+          zh: { title: "Independent Verifier（反自我打分独立验收线程）", desc: "绝不相信 Worker 自评！独立监听 inbox/verifier.jsonl，在目标隔离 Worktree 内亲自跑确定性断言；只有 PASS 后才提交 KEPT 并推进 DAG 解锁！" },
+          en: { title: "Independent Verifier (Anti-Self-Grading Thread)", desc: "Never trusts worker self-reports! Watches inbox/verifier.jsonl, runs deterministic tests inside the isolated worktree, and only promotes KEPT + unlocks DAG on PASS." }
+        },
+        worker_b: {
+          zh: { title: "worker-b（并行交付 + Idle/Wake 唤醒线程）", desc: "并发完成 T2 后因 T3 尚未解锁进入 IDLE 休眠（0 CPU 空转）；T1 通过验收广播 task_ready 时被条件变量秒级唤醒，顺势拿下 T3！" },
+          en: { title: "worker-b (Parallel Delivery + Idle/Wake Thread)", desc: "Enters IDLE after finishing T2 (0% CPU spin); wakes instantaneously on Condition.notify_all() when T1 unlocks T3, claiming and delivering T3!" }
+        }
+      };
+
+      const COLOR_VAR = {
+        primary: "var(--primary)",
+        success: "var(--success)",
+        warning: "var(--warning)",
+        error: "var(--error)",
+        purple: "var(--purple)",
+        muted: "var(--border)"
+      };
+
+      const SCENARIOS = {
+        cas_parallel: {
+          focusTab: "roster",
+          steps: [
+            {
+              turn: "TEAM 1",
+              color: "primary",
+              edge: "edge-lead_to_board",
+              packet: "mount(07 + 08 + 09)",
+              activeNodes: ["lead", "board", "mailbox", "worktrees"],
+              statuses: {
+                lead: "3 Plugins Mounted ✓",
+                board: "T1,T2 READY · T3 BLK",
+                mailbox: "0 msgs · epoch=0",
+                worktrees: "Main 100% CLEAN ✓",
+                worker_a: "SPAWNED (IDLE)",
+                verifier: "SPAWNED (IDLE)",
+                worker_b: "SPAWNED (IDLE)"
+              },
+              kpis: [
+                { l: { zh: "挂载插件数", en: "Mounted Plugins" }, v: "3 (L07+08+09)", c: "primary" },
+                { l: { zh: "loop.py 改动", en: "loop.py Edits" }, v: "0 lines ✓", c: "success" },
+                { l: { zh: "活跃线程数", en: "Team Threads" }, v: "3 (2W + 1V)", c: "primary" }
+              ],
+              title: { zh: "四章合体挂载：Lab 05 微内核 + 07 DAG + 08 Worktree + 09 团队", en: "Full Assembly: Lab 05 Kernel + 07 DAG + 08 Worktrees + 09 Team" },
+              desc: {
+                zh: "按顺序将 task_graph、worktree_lanes 与 agent_team 挂载到 Lab 05 AgentKernel（内核 loop.py 保持 0 改动！）。agent_team 自动 scope.inject 前两个服务，随后拉起独立 Verifier 与两名自主 Worker 线程。",
+                en: "Mounts task_graph, worktree_lanes, and agent_team onto Lab 05 AgentKernel (0 edits to loop.py!). agent_team injects both upstream services and spawns 1 independent verifier + 2 autonomous workers."
+              },
+              callout: {
+                tone: "primary",
+                zh: "架构红利兑现：Lab 05 写下的 150 行 Cordis RAII 微内核，一路无缝支撑到 Lab 09 完整异步多 Agent 团队，零侵入！",
+                en: "Architectural payoff: Lab 05's 150-line Cordis microkernel cleanly powers Lab 06 → Lab 09 without a single loop.py edit!"
+              },
+              lines: "team_plugin.py:L28-L43 · demo_runner.py:L150-L157",
+              code: `kernel.mount("task_graph",     create_task_graph_plugin(store))
+kernel.mount("worktree_lanes", create_worktree_lanes_plugin(mgr))
+kernel.mount("agent_team",     create_agent_team_plugin(runtime))
+
+runtime.spawn_verifier(demo_independent_verifier)
+runtime.spawn_worker("worker-a", demo_solver)
+runtime.spawn_worker("worker-b", demo_solver)`,
+              roster: [
+                { id: "verifier", role: "verifier", state: "IDLE", task: "-", done: 0, rej: 0, idle: 1, ack: false },
+                { id: "worker-a", role: "worker", state: "IDLE", task: "-", done: 0, rej: 0, idle: 0, ack: false },
+                { id: "worker-b", role: "worker", state: "IDLE", task: "-", done: 0, rej: 0, idle: 0, ack: false }
+              ],
+              mails: [],
+              stateText: `# DAG Task Board
+- [READY]            T1: Fix add_with_bonus (+10) in math_ops.py
+- [READY]            T2: Fix make_slug in string_ops.py
+- [BLOCKED by T1,T2] T3: Generate verified release_note.py`,
+              logs: [
+                "[spawn] independent verifier='verifier' started",
+                "[spawn] worker='worker-a' started",
+                "[spawn] worker='worker-b' started"
+              ]
+            },
+            {
+              turn: "TEAM 2",
+              color: "primary",
+              edge: "edge-board_to_wa",
+              packet: "CAS claim_next_ready()",
+              activeNodes: ["board", "worker_a", "worker_b"],
+              statuses: {
+                lead: "Monitoring Board",
+                board: "CAS: T1→wA, T2→wB",
+                mailbox: "0 msgs · epoch=0",
+                worktrees: "Opening 2 lanes...",
+                worker_a: "WORKING · T1",
+                verifier: "IDLE (CondVar)",
+                worker_b: "WORKING · T2"
+              },
+              kpis: [
+                { l: { zh: "并发重复抢单", en: "Double Claims" }, v: "0 (Atomic CAS)", c: "success" },
+                { l: { zh: "并发活跃 Worker", en: "Active Workers" }, v: "2 / 2", c: "primary" },
+                { l: { zh: "T3 状态", en: "T3 Status" }, v: "BLOCKED", c: "warning" }
+              ],
+              title: { zh: "原子 CAS 抢单：worker-a 与 worker-b 零冲突分领 T1、T2", en: "Atomic CAS Claim: worker-a & worker-b Split T1 and T2 Race-Free" },
+              desc: {
+                zh: "两个 Worker 线程同时醒来竞抢 READY 任务。TeamBoardCoordinator.claim_next_ready() 在 _board_lock 临界区内完成“查 READY → 标记 owner → 落盘”的原子操作，彻底消灭多线程重复领同一任务的竞态！",
+                en: "Both workers race concurrently for READY tasks. TeamBoardCoordinator.claim_next_ready() atomically inspects and claims under _board_lock — guaranteeing zero double-claims."
+              },
+              callout: {
+                tone: "success",
+                zh: "测试实证：test_concurrent_cas_claim_zero_double_claim 用 4 线程抢 6 个任务，claim_history 严格等于 6 且无一重复！",
+                en: "Stress-tested: 4 threads racing over 6 tasks produce exactly 6 unique claims in claim_history!"
+              },
+              lines: "team_runtime.py:L63-L73",
+              code: `def claim_next_ready(self, owner: str) -> TaskNode | None:
+    with self._board_lock:
+        ready = self.task_store.get_ready_tasks()
+        if not ready:
+            return None
+        claimed = self.task_store.claim_task(ready[0].id, owner=owner)
+        self._claim_history.append((claimed.id, owner))
+        return claimed`,
+              roster: [
+                { id: "verifier", role: "verifier", state: "IDLE", task: "-", done: 0, rej: 0, idle: 1, ack: false },
+                { id: "worker-a", role: "worker", state: "WORKING", task: "T1", done: 0, rej: 0, idle: 0, ack: false },
+                { id: "worker-b", role: "worker", state: "WORKING", task: "T2", done: 0, rej: 0, idle: 0, ack: false }
+              ],
+              mails: [],
+              stateText: `# Atomic CAS Claim History:
+  1. ('T1', 'worker-a')
+  2. ('T2', 'worker-b')
+# T3 remains [BLOCKED by T1,T2]`,
+              logs: [
+                "[claim] worker-a claimed T1 -> lane 'worker-a-t1'",
+                "[claim] worker-b claimed T2 -> lane 'worker-b-t2'"
+              ]
+            },
+            {
+              turn: "TEAM 3",
+              color: "purple",
+              edge: "edge-wb_to_worktrees",
+              packet: "Parallel Isolated Lanes",
+              activeNodes: ["worktrees", "worker_a", "worker_b"],
+              statuses: {
+                lead: "Main Tree Clean ✓",
+                board: "T1,T2 RUNNING",
+                mailbox: "0 msgs · epoch=0",
+                worktrees: "2 Active Isolated Lanes",
+                worker_a: "Editing math_ops.py",
+                verifier: "IDLE (CondVar)",
+                worker_b: "Editing string_ops.py"
+              },
+              kpis: [
+                { l: { zh: ".git 锁竞争", en: ".git Lock Races" }, v: "0 (_git_lock)", c: "success" },
+                { l: { zh: "文件读写并行", en: "I/O Parallelism" }, v: "Lock-Free ✓", c: "purple" },
+                { l: { zh: "主工作区状态", en: "Main git status" }, v: "CLEAN ✓", c: "success" }
+              ],
+              title: { zh: "双锁分层并发：序列化 .git 元数据，多核并行执行各通道代码", en: "Two-Tier Locking: Serialize .git Metadata, Parallelize Lane Execution" },
+              desc: {
+                zh: "open_lane_safe() 仅在 git worktree add 瞬间持有 _git_lock（杜绝并发 .git/config.lock 报错），随后立即释放锁，让 worker-a 与 worker-b 在各自的物理隔离目录中真正并行编码与测试！",
+                en: "open_lane_safe() acquires _git_lock only for git worktree add (preventing .git/config.lock errors), then releases it so workers edit and execute tests in true parallel."
+              },
+              callout: {
+                tone: "purple",
+                zh: "C++ 锁粒度经典实践：把耗时 10ms 的元数据建树锁住，把耗时数秒/数分钟的构建与编码放进无锁隔离目录并行跑。",
+                en: "Classic C++ lock granularity: serialize fast metadata setup, run slow compilation and editing lock-free in isolated workspaces."
+              },
+              lines: "team_runtime.py:L87-L98, L335-L341",
+              code: `def open_lane_safe(self, lane_name: str, task_id: str) -> WorktreeLane:
+    with self._git_lock:  # Prevents concurrent .git/config.lock races!
+        return self.worktree_mgr.create_lane(name=lane_name, task_id=task_id)
+# Lock released -> worker-a & worker-b run solver_fn in true parallel!`,
+              roster: [
+                { id: "verifier", role: "verifier", state: "IDLE", task: "-", done: 0, rej: 0, idle: 1, ack: false },
+                { id: "worker-a", role: "worker", state: "WORKING", task: "T1", done: 0, rej: 0, idle: 0, ack: false },
+                { id: "worker-b", role: "worker", state: "WORKING", task: "T2", done: 0, rej: 0, idle: 0, ack: false }
+              ],
+              mails: [],
+              stateText: `# Active Worktree Lanes (Main repo CLEAN):
+- [ACTIVE] worker-a-t1 (branch=lane/worker-a-t1, task=T1) -> math_ops.py
+- [ACTIVE] worker-b-t2 (branch=lane/worker-b-t2, task=T2) -> string_ops.py`,
+              logs: [
+                "[lane]  worker-a editing math_ops.py in .worktrees/worker-a-t1 (attempt=1, subtle +9 bug)",
+                "[lane]  worker-b editing string_ops.py in .worktrees/worker-b-t2"
+              ]
+            },
+            {
+              turn: "TEAM 4",
+              color: "primary",
+              edge: "edge-wa_to_mailbox",
+              packet: "review_request(T1, T2)",
+              activeNodes: ["worker_a", "worker_b", "mailbox"],
+              statuses: {
+                lead: "Awaiting Verifier",
+                board: "T1,T2 IN REVIEW",
+                mailbox: "2 unread -> verifier!",
+                worktrees: "2 Lanes Submitted",
+                worker_a: "IDLE (In Review)",
+                verifier: "WAKING UP!",
+                worker_b: "IDLE (In Review)"
+              },
+              kpis: [
+                { l: { zh: "待验请求数", en: "Review Queue" }, v: "2 (T1, T2)", c: "primary" },
+                { l: { zh: "Worker 自评权限", en: "Self-Approve" }, v: "FORBIDDEN ✓", c: "error" },
+                { l: { zh: "JSONL 持久化", en: "Durable JSONL" }, v: "inbox/verifier", c: "success" }
+              ],
+              title: { zh: "投递 review_request：Worker 绝无权把自己的任务标为 DONE！", en: "Submit review_request: Workers Cannot Self-Approve Their Tasks!" },
+              desc: {
+                zh: "两名 Worker 完成首轮实现后，都不能直接调用 complete_task()，只能往 .team/inbox/verifier.jsonl 写入 review_request 信封并递增 _wake_epoch 唤醒独立 Verifier，自身随即进入等待验收的 IDLE 态。",
+                en: "Neither worker is allowed to mark its own DAG task completed. Both append a review_request envelope to .team/inbox/verifier.jsonl, bumping _wake_epoch to wake the independent verifier."
+              },
+              callout: {
+                tone: "warning",
+                zh: "反自我打分纪律：写代码的进程只拥有“提交审核权”，只有独立 Verifier 拥有“把 DAG 节点推进到 DONE”的写权限。",
+                en: "Separation of duties: builders can only request review; only the independent Verifier holds authority to mark DAG tasks completed."
+              },
+              lines: "team_runtime.py:L342-L355",
+              code: `self.mailbox.send(
+    sender=worker_id,
+    recipient=self.verifier_id,
+    msg_type="review_request",
+    payload={"task_id": claimed.id, "lane": lane.name, "attempt": 1},
+)`,
+              roster: [
+                { id: "verifier", role: "verifier", state: "WORKING", task: "T1", done: 0, rej: 0, idle: 1, ack: false },
+                { id: "worker-a", role: "worker", state: "IDLE", task: "T1", done: 0, rej: 0, idle: 1, ack: false },
+                { id: "worker-b", role: "worker", state: "IDLE", task: "T2", done: 0, rej: 0, idle: 1, ack: false }
+              ],
+              mails: [
+                { seq: 1, from: "worker-a", to: "verifier", type: "review_request", detail: "T1 in worker-a-t1 (attempt=1)" },
+                { seq: 2, from: "worker-b", to: "verifier", type: "review_request", detail: "T2 in worker-b-t2 (attempt=1)" }
+              ],
+              stateText: `# .team/inbox/verifier.jsonl (2 unread)
+seq=1 worker-a -> verifier: review_request(T1, lane=worker-a-t1, attempt=1)
+seq=2 worker-b -> verifier: review_request(T2, lane=worker-b-t2, attempt=1)`,
+              logs: [
+                "[submit] worker-a sent review_request(T1) -> verifier",
+                "[submit] worker-b sent review_request(T2) -> verifier"
+              ]
+            }
+          ]
+        },
+
+        verifier_loop: {
+          focusTab: "mail",
+          steps: [
+            {
+              turn: "VER 1",
+              color: "primary",
+              edge: "edge-mailbox_to_ver",
+              packet: "drain(review_request T1)",
+              activeNodes: ["mailbox", "verifier", "worktrees"],
+              statuses: {
+                lead: "Auditing",
+                board: "T1 IN_PROGRESS",
+                mailbox: "cursor[verifier]=1",
+                worktrees: "Testing worker-a-t1",
+                worker_a: "IDLE (Awaiting T1)",
+                verifier: "TESTING T1 (att=1)",
+                worker_b: "IDLE (Awaiting T2)"
+              },
+              kpis: [
+                { l: { zh: "验收模式", en: "Verify Mode" }, v: "Independent Exec", c: "primary" },
+                { l: { zh: "游标投递", en: "Cursor Delivery" }, v: "Exactly-Once ✓", c: "success" },
+                { l: { zh: "测试对象", en: "Target Lane" }, v: "worker-a-t1", c: "primary" }
+              ],
+              title: { zh: "独立 Verifier 消费邮箱并在隔离通道内亲跑确定性断言", en: "Independent Verifier Drains Mail & Runs Tests Inside worker-a-t1" },
+              desc: {
+                zh: "Verifier 通过 drain_unread('verifier') 推进 cursors.json 拿到 T1 审核请求，随即在隔离目录 worker-a-t1 中执行独立测试：assert math_ops.add_with_bonus(3, 4) == 17。",
+                en: "Verifier advances cursors.json via drain_unread('verifier') and executes its independent deterministic assertion inside worker-a-t1: assert math_ops.add_with_bonus(3, 4) == 17."
+              },
+              callout: {
+                tone: "primary",
+                zh: "Exactly-Once 消费 + 永久审计：drain_unread 只推进 cursors.json 游标，从不截断或删除 inbox/*.jsonl 原文件。",
+                en: "Exactly-once + lossless audit: drain_unread advances cursors.json without ever deleting or truncating inbox/*.jsonl."
+              },
+              lines: "mailbox.py:L154-L163 · demo_runner.py:L117-L124",
+              code: `rc, out = mgr.run_in_lane(
+    "worker-a-t1",
+    [sys.executable, "-c",
+     "import math_ops; v = math_ops.add_with_bonus(3, 4); assert v == 17, f'expected 17 got {v}'"]
+)`,
+              roster: [
+                { id: "verifier", role: "verifier", state: "WORKING", task: "T1", done: 0, rej: 0, idle: 1, ack: false },
+                { id: "worker-a", role: "worker", state: "IDLE", task: "T1", done: 0, rej: 0, idle: 2, ack: false },
+                { id: "worker-b", role: "worker", state: "IDLE", task: "T2", done: 0, rej: 0, idle: 2, ack: false }
+              ],
+              mails: [
+                { seq: 1, from: "worker-a", to: "verifier", type: "review_request", detail: "T1 in worker-a-t1 (attempt=1) [DRAINED]" }
+              ],
+              stateText: `# Verifier executing inside .worktrees/worker-a-t1:
+math_ops.add_with_bonus(3, 4) -> returns 16 (expected 17!)`,
+              logs: [
+                "[verify] verifier drained review_request(T1, attempt=1)",
+                "[exec]   running independent test inside worker-a-t1..."
+              ]
+            },
+            {
+              turn: "VER 2",
+              color: "error",
+              edge: "edge-ver_to_mailbox",
+              packet: "REJECTED (got 16 != 17)",
+              activeNodes: ["verifier", "mailbox", "worker_a"],
+              statuses: {
+                lead: "Logged REJECTED",
+                board: "T1 STILL RUNNING!",
+                mailbox: "Sent REJECT -> wA",
+                worktrees: "worker-a-t1 NOT Kept",
+                worker_a: "WAKING TO FIX T1!",
+                verifier: "REJECTED T1 (att=1)",
+                worker_b: "IDLE"
+              },
+              kpis: [
+                { l: { zh: "拦截缺陷", en: "Bug Caught" }, v: "16 != 17 ✓", c: "error" },
+                { l: { zh: "DAG 状态", en: "T1 DAG Status" }, v: "NOT COMPLETED", c: "warning" },
+                { l: { zh: "打回次数", en: "Rejections" }, v: "1", c: "error" }
+              ],
+              title: { zh: "抓获首轮 Bug！Verifier 发回 REJECTED 诊断且拒绝推进 DAG", en: "Caught Off-By-One Bug! Verifier Sends REJECTED & Holds DAG Gate" },
+              desc: {
+                zh: "独立测试抛出 AssertionError: expected 17 got 16！Verifier 拒绝提交该通道，不把 T1 标为 DONE，而是通过 JSONL 邮箱向 worker-a 与 lead 发送带报错详情的 review_verdict(REJECTED) 并瞬间唤醒 worker-a！",
+                en: "Independent test fails with AssertionError: expected 17 got 16! Verifier blocks promotion, leaves T1 incomplete, and mails review_verdict(REJECTED) with full diagnostics to wake worker-a."
+              },
+              callout: {
+                tone: "error",
+                zh: "质量门禁硬约束：如果允许 Worker 自我验收，这个 +9 的细微 Bug 就会被放行污染上游；独立 Verifier 彻底封死幻觉自评。",
+                en: "Hard quality gate: independent verification prevents subtle regressions from ever being marked DONE on the shared TaskBoard."
+              },
+              lines: "team_runtime.py:L253-L265",
+              code: `reject_payload = {
+    "task_id": "T1", "lane": "worker-a-t1",
+    "verdict": "REJECTED", "diagnostic": "AssertionError: expected 17 got 16"
+}
+self.mailbox.send(vid, "worker-a", "review_verdict", reject_payload, correlation_id=msg.msg_id)`,
+              roster: [
+                { id: "verifier", role: "verifier", state: "WORKING", task: "T2", done: 0, rej: 1, idle: 1, ack: false },
+                { id: "worker-a", role: "worker", state: "WORKING", task: "T1", done: 0, rej: 1, idle: 2, ack: false },
+                { id: "worker-b", role: "worker", state: "IDLE", task: "T2", done: 0, rej: 0, idle: 2, ack: false }
+              ],
+              mails: [
+                { seq: 1, from: "verifier", to: "worker-a", type: "review_verdict", detail: "REJECTED T1: AssertionError: expected 17 got 16" },
+                { seq: 1, from: "verifier", to: "lead", type: "review_verdict", detail: "REJECTED T1 (attempt=1) [Audited]" }
+              ],
+              stateText: `# T1 stays [RUNNING:worker-a] — NOT marked completed!
+# worker-a-t1 stays [ACTIVE] so worker-a can patch in-place!`,
+              logs: [
+                "[verify:REJECT] T1 in worker-a-t1 (attempt=1) -> AssertionError: expected 17 got 16",
+                "[mail]          verifier -> worker-a & lead: review_verdict(REJECTED)"
+              ]
+            },
+            {
+              turn: "VER 3",
+              color: "warning",
+              edge: "edge-wa_to_mailbox",
+              packet: "Fix + Resubmit (att=2)",
+              activeNodes: ["worker_a", "worktrees", "mailbox"],
+              statuses: {
+                lead: "Tracking Retry",
+                board: "T1 Retrying (att=2)",
+                mailbox: "review_request att=2",
+                worktrees: "Patched +10 in-place",
+                worker_a: "Resubmitted T1 ✓",
+                verifier: "Testing T1 (att=2)",
+                worker_b: "T2 APPROVED ✓"
+              },
+              kpis: [
+                { l: { zh: "原地复工", en: "In-Place Retry" }, v: "worker-a-t1", c: "warning" },
+                { l: { zh: "提交轮次", en: "Attempt #" }, v: "attempt = 2", c: "primary" },
+                { l: { zh: "T2 进度", en: "T2 Status" }, v: "DONE (7b06838)", c: "success" }
+              ],
+              title: { zh: "worker-a 原地修复并重提 attempt=2（与此同时 T2 已率先通过！）", en: "worker-a Patches In-Place & Resubmits attempt=2 (While T2 Passes!)" },
+              desc: {
+                zh: "worker-a 消费 REJECTED 邮件，凭诊断信息在同一个 Worktree（worker-a-t1）里把 +9 改为 +10 并重发 attempt=2 的审核请求。与此同时，独立的 worker-b 的 T2 已在另一通道一次通过验收！",
+                en: "worker-a reads the diagnostic mail, patches +9 to +10 inside the same worker-a-t1 worktree, and submits attempt=2. Concurrently, worker-b's T2 passes verification on attempt 1!"
+              },
+              callout: {
+                tone: "warning",
+                zh: "无浪费原地返工：由于被拒通道保持 ACTIVE 未被销毁，Worker 无需重建 worktree，直接增量修改即可二次送审。",
+                en: "Zero-waste retry: keeping rejected lanes ACTIVE lets the worker patch incrementally without recreating the worktree."
+              },
+              lines: "team_runtime.py:L303-L327",
+              code: `elif verdict == "REJECTED" and task_id in in_review:
+    lane, prev_attempt = in_review[task_id]
+    feedback = msg.payload["diagnostic"]
+    solver_fn(worker_id, task, lane, mgr, feedback, prev_attempt + 1)
+    self.mailbox.send(worker_id, "verifier", "review_request", {"attempt": 2, ...})`,
+              roster: [
+                { id: "verifier", role: "verifier", state: "WORKING", task: "T1", done: 1, rej: 1, idle: 1, ack: false },
+                { id: "worker-a", role: "worker", state: "IDLE", task: "T1", done: 0, rej: 1, idle: 3, ack: false },
+                { id: "worker-b", role: "worker", state: "IDLE", task: "-", done: 1, rej: 0, idle: 4, ack: false }
+              ],
+              mails: [
+                { seq: 2, from: "verifier", to: "worker-b", type: "review_verdict", detail: "APPROVED T2 (sha=7b06838): OK:hello-ue5-harness" },
+                { seq: 3, from: "worker-a", to: "verifier", type: "review_request", detail: "T1 in worker-a-t1 (attempt=2, fixed +10)" }
+              ],
+              stateText: `# DAG Status right now:
+- [RUNNING:worker-a] T1 (re-reviewing attempt=2)
+- [DONE]             T2 (APPROVED sha=7b06838)
+- [BLOCKED by T1]    T3`,
+              logs: [
+                "[retry]       worker-a resubmitted T1 (attempt=2)",
+                "[verify:PASS] T2 in worker-b-t2 (attempt=1) -> unlocked=[]"
+              ]
+            },
+            {
+              turn: "VER 4",
+              color: "success",
+              edge: "edge-mailbox_to_wt",
+              packet: "PASS -> KEEP + DONE!",
+              activeNodes: ["verifier", "worktrees", "board"],
+              statuses: {
+                lead: "T1 & T2 APPROVED ✓",
+                board: "T1,T2 DONE · T3 READY!",
+                mailbox: "Broadcast task_ready!",
+                worktrees: "2 KEPT (8380414, 7b06838)",
+                worker_a: "T1 APPROVED ✓",
+                verifier: "PASSED T1 (att=2) ✓",
+                worker_b: "WAKING FOR T3!"
+              },
+              kpis: [
+                { l: { zh: "二次验收结果", en: "Attempt 2 Result" }, v: "OK:17 PASS ✓", c: "success" },
+                { l: { zh: "隔离提交 SHA", en: "Commit SHA" }, v: "8380414 ✓", c: "success" },
+                { l: { zh: "新解锁任务", en: "Newly Unlocked" }, v: "['T3'] ✓", c: "purple" }
+              ],
+              title: { zh: "二次验收通过！Verifier 提交晋级 KEPT、完成 T1 并解锁 T3", en: "Attempt 2 PASSED! Verifier Commits KEPT, Completes T1 & Unlocks T3" },
+              desc: {
+                zh: "独立测试返回 OK:17！Verifier 原子执行三连操作：① 在 lane/worker-a-t1 创建提交 8380414 并晋级 KEPT；② 标记 T1 为 DONE 并算出 newly_unlocked=['T3']；③ 发送 APPROVED 与 task_ready 广播！",
+                en: "Independent test prints OK:17! Verifier atomically (1) commits 8380414 & marks lane KEPT, (2) completes T1 unlocking ['T3'], and (3) broadcasts task_ready!"
+              },
+              callout: {
+                tone: "success",
+                zh: "完整闭环：首轮缺陷被拦截、定向重修、二次独立验证通过、干净落分支、自动解锁下游，全程零人工介入！",
+                en: "Closed loop: caught defect -> targeted patch -> independent re-verification -> clean branch commit -> automatic DAG unlock!"
+              },
+              lines: "team_runtime.py:L223-L252",
+              code: `kept = self.coordinator.keep_lane_safe("worker-a-t1", commit_message="feat(T1): verified")
+_, unlocked = self.coordinator.complete_task("T1", result_summary="APPROVED (sha=8380414)")
+# unlocked == ['T3'] -> broadcast("task_ready") wakes sleeping IDLE workers!`,
+              roster: [
+                { id: "verifier", role: "verifier", state: "IDLE", task: "-", done: 2, rej: 1, idle: 2, ack: false },
+                { id: "worker-a", role: "worker", state: "IDLE", task: "-", done: 1, rej: 1, idle: 4, ack: false },
+                { id: "worker-b", role: "worker", state: "WORKING", task: "T3", done: 1, rej: 0, idle: 5, ack: false }
+              ],
+              mails: [
+                { seq: 2, from: "verifier", to: "worker-a", type: "review_verdict", detail: "APPROVED T1 (sha=8380414): OK:17" },
+                { seq: 3, from: "verifier", to: "worker-b", type: "task_ready", detail: "unlocked_tasks=['T3'] (WAKES IDLE!)" }
+              ],
+              stateText: `# DAG Task Board
+- [DONE]  T1 — APPROVED by verifier (sha=8380414): OK:17
+- [DONE]  T2 — APPROVED by verifier (sha=7b06838): OK:hello-ue5-harness
+- [READY] T3 — Newly unlocked!`,
+              logs: [
+                "[verify:PASS] T1 in worker-a-t1 (attempt=2) -> unlocked=['T3']",
+                "[wake]        verifier broadcast task_ready(['T3']) -> notify_all()!"
+              ]
+            }
+          ]
+        },
+
+        idle_wake: {
+          focusTab: "roster",
+          steps: [
+            {
+              turn: "WAKE 1",
+              color: "warning",
+              edge: "edge-mailbox_to_wb",
+              packet: "IDLE: Condition.wait()",
+              activeNodes: ["worker_b", "mailbox"],
+              statuses: {
+                lead: "T2 Done · Waiting T1",
+                board: "T3 BLOCKED by T1",
+                mailbox: "CondVar Waiting...",
+                worktrees: "worker-b-t2 KEPT",
+                worker_a: "Fixing T1 (att=2)",
+                verifier: "Checking T1",
+                worker_b: "IDLE (0% CPU Spin)"
+              },
+              kpis: [
+                { l: { zh: "worker-b 状态", en: "worker-b State" }, v: "IDLE (Asleep)", c: "warning" },
+                { l: { zh: "空转 CPU / Token", en: "Wasted Poll Cost" }, v: "0% / 0 tok ✓", c: "success" },
+                { l: { zh: "休眠原语", en: "Sleep Primitive" }, v: "Condition.wait", c: "primary" }
+              ],
+              title: { zh: "零空转休眠：worker-b 完成 T2 后自动进入 IDLE 挂起", en: "Zero-Spin Sleep: worker-b Enters IDLE on Condition.wait() After T2" },
+              desc: {
+                zh: "T2 验收通过时 T1 还在返工，T3 仍处于 BLOCKED。worker-b 扫描看板无 READY 任务且邮箱为空，于是切换为 IDLE 并阻塞在 mailbox.wait_for_wakeup(epoch) 上——类比 C++ std::condition_variable::wait，彻底杜绝无意义轮询与 Token 烧钱！",
+                en: "When T2 finishes while T1 is still retrying, T3 is still BLOCKED. Finding no READY tasks or unread mail, worker-b transitions to IDLE and sleeps on mailbox.wait_for_wakeup(epoch) — zero busy-looping, zero burned tokens!"
+              },
+              callout: {
+                tone: "warning",
+                zh: "防止丢失唤醒（Lost Wakeup）：先采样 epoch = current_epoch()，再查邮箱与看板，只有当 epoch 没变时才进入 wait()——教科书级并发原语！",
+                en: "Lost-wakeup safe: captures observed_epoch BEFORE scanning mail/board, and only sleeps if _wake_epoch hasn't changed — textbook systems concurrency!"
+              },
+              lines: "mailbox.py:L172-L181 · team_runtime.py:L356-L360",
+              code: `def wait_for_wakeup(self, observed_epoch: int, timeout_sec: float = 0.25) -> bool:
+    with self._wake_cond:
+        if self._wake_epoch != observed_epoch:
+            return True   # Event already arrived -> never miss wakeup!
+        self._wake_cond.wait(timeout=timeout_sec)
+        return self._wake_epoch != observed_epoch`,
+              roster: [
+                { id: "verifier", role: "verifier", state: "WORKING", task: "T1", done: 1, rej: 1, idle: 1, ack: false },
+                { id: "worker-a", role: "worker", state: "IDLE", task: "T1", done: 0, rej: 1, idle: 3, ack: false },
+                { id: "worker-b", role: "worker", state: "IDLE", task: "-", done: 1, rej: 0, idle: 6, ack: false }
+              ],
+              mails: [],
+              stateText: `worker-b FSM: WORKING(T2) -> [APPROVED] -> no READY tasks -> IDLE
+Blocked on: mailbox._wake_cond.wait()  |  CPU usage: 0%`,
+              logs: [
+                "[fsm]   worker-b found 0 READY tasks & 0 unread mail -> state=IDLE",
+                "[sleep] worker-b suspended on Condition(observed_epoch=9)"
+              ]
+            },
+            {
+              turn: "WAKE 2",
+              color: "purple",
+              edge: "edge-board_to_mailbox",
+              packet: "notify_all() · T3 READY!",
+              activeNodes: ["board", "mailbox", "verifier"],
+              statuses: {
+                lead: "T3 Unlocked!",
+                board: "unlocked = ['T3']!",
+                mailbox: "epoch++ · notify_all()",
+                worktrees: "2 Lanes KEPT",
+                worker_a: "Waking...",
+                verifier: "Broadcast task_ready",
+                worker_b: "WAKING INSTANTLY!"
+              },
+              kpis: [
+                { l: { zh: "唤醒事件", en: "Wake Signal" }, v: "task_ready(T3)", c: "purple" },
+                { l: { zh: "唤醒延迟", en: "Wake Latency" }, v: "< 1 ms ✓", c: "success" },
+                { l: { zh: "广播目标", en: "Broadcast To" }, v: "All IDLE Workers", c: "primary" }
+              ],
+              title: { zh: "T1 完结触发 DAG 解锁广播：Condition.notify_all() 瞬间唤醒队友", en: "T1 Completion Broadcasts task_ready: Condition.notify_all() Wakes Pool" },
+              desc: {
+                zh: "T1 二次验收通过瞬间，complete_task('T1') 算出 newly_unlocked=['T3']。Verifier 立刻调用 mailbox.broadcast(..., 'task_ready')，递增 _wake_epoch 并触发 _wake_cond.notify_all()，沉睡中的 worker-b 毫秒级苏醒！",
+                en: "The moment T1 passes verification, complete_task('T1') returns newly_unlocked=['T3']. Verifier broadcasts task_ready, bumping _wake_epoch and firing Condition.notify_all() to wake sleeping workers in <1ms!"
+              },
+              callout: {
+                tone: "purple",
+                zh: "事件驱动协作：不需要中心调度器硬编码“谁做完 T1 后手动指派 T3 给谁”，纯粹靠 DAG 解锁 + 邮箱广播 + 自主抢单涌现协作！",
+                en: "Event-driven autonomy: no central script hardcodes who takes T3 — DAG unlock + wake broadcast + CAS claim orchestrate it organically!"
+              },
+              lines: "mailbox.py:L118-L120 · team_runtime.py:L245-L252",
+              code: `if unlocked:
+    workers = [aid for aid, st in self.snapshot_statuses().items() if st.role == "worker"]
+    self.mailbox.broadcast(vid, workers, "task_ready", {"unlocked_tasks": unlocked})
+    # inside send(): self._wake_epoch += 1; self._wake_cond.notify_all()`,
+              roster: [
+                { id: "verifier", role: "verifier", state: "IDLE", task: "-", done: 2, rej: 1, idle: 2, ack: false },
+                { id: "worker-a", role: "worker", state: "IDLE", task: "-", done: 1, rej: 1, idle: 5, ack: false },
+                { id: "worker-b", role: "worker", state: "WORKING", task: "T3", done: 1, rej: 0, idle: 6, ack: false }
+              ],
+              mails: [
+                { seq: 4, from: "verifier", to: "worker-b", type: "task_ready", detail: "unlocked_tasks=['T3']" },
+                { seq: 5, from: "verifier", to: "worker-a", type: "task_ready", detail: "unlocked_tasks=['T3']" }
+              ],
+              stateText: `_wake_epoch: 9 -> 11  |  _wake_cond.notify_all() fired!
+worker-b woke immediately -> calling claim_next_ready('worker-b')`,
+              logs: [
+                "[unlock] T1 completed -> newly_unlocked=['T3']",
+                "[cond]   mailbox.broadcast('task_ready') -> notify_all() woke IDLE workers!"
+              ]
+            },
+            {
+              turn: "WAKE 3",
+              color: "primary",
+              edge: "edge-wb_to_worktrees",
+              packet: "claim(T3) -> worker-b-t3",
+              activeNodes: ["worker_b", "board", "worktrees"],
+              statuses: {
+                lead: "T3 In Progress",
+                board: "T3 RUNNING (wB)",
+                mailbox: "review_request(T3)",
+                worktrees: "Opened worker-b-t3",
+                worker_a: "IDLE (0 READY left)",
+                verifier: "Testing T3...",
+                worker_b: "WORKING · T3"
+              },
+              kpis: [
+                { l: { zh: "T3 抢单胜出", en: "T3 Winner" }, v: "worker-b (CAS)", c: "primary" },
+                { l: { zh: "worker-a 行为", en: "worker-a Behavior" }, v: "Back to IDLE ✓", c: "success" },
+                { l: { zh: "隔离通道", en: "T3 Lane" }, v: "worker-b-t3", c: "primary" }
+              ],
+              title: { zh: "苏醒抢单：worker-b 拿下 T3 并开辟隔离通道 worker-b-t3", en: "Awakened Claim: worker-b Wins CAS on T3 & Opens worker-b-t3" },
+              desc: {
+                zh: "worker-b 先抢到 T3（CAS 保证 worker-a 拿到 None 后乖乖回到 IDLE 不做无用功），开辟 worker-b-t3 通道生成 release_note.py，随即投递 review_request(T3) 给 Verifier！",
+                en: "worker-b wins CAS on T3 (worker-a sees None and returns cleanly to IDLE), opens lane worker-b-t3 to build release_note.py, and sends review_request(T3) to Verifier!"
+              },
+              callout: {
+                tone: "primary",
+                zh: "优雅竞争：即使两个空闲线程同时被 notify_all() 唤醒，也只有一个会通过 CAS 拿到 T3，另一个零副作用回归 IDLE。",
+                en: "Clean contention: even if multiple idle workers wake together, CAS ensures exactly one claims T3 while others sleep again with zero wasted work."
+              },
+              lines: "demo_runner.py:L104-L110",
+              code: `mgr.write_file_in_lane(
+    "worker-b-t3", "release_note.py",
+    "def build_banner() -> str:\\n    return 'RELEASE_READY:T1+T2_VERIFIED'\\n"
+)`,
+              roster: [
+                { id: "verifier", role: "verifier", state: "WORKING", task: "T3", done: 2, rej: 1, idle: 2, ack: false },
+                { id: "worker-a", role: "worker", state: "IDLE", task: "-", done: 1, rej: 1, idle: 7, ack: false },
+                { id: "worker-b", role: "worker", state: "IDLE", task: "T3", done: 1, rej: 0, idle: 7, ack: false }
+              ],
+              mails: [
+                { seq: 4, from: "worker-b", to: "verifier", type: "review_request", detail: "T3 in worker-b-t3 (attempt=1)" }
+              ],
+              stateText: `# Active Worktrees:
+- [KEPT  ] worker-a-t1 (sha=8380414)
+- [KEPT  ] worker-b-t2 (sha=7b06838)
+- [ACTIVE] worker-b-t3 (awaiting Verifier)`,
+              logs: [
+                "[claim]  worker-b claimed T3 -> lane 'worker-b-t3'",
+                "[submit] worker-b sent review_request(T3) -> verifier"
+              ]
+            },
+            {
+              turn: "WAKE 4",
+              color: "success",
+              edge: "edge-mailbox_to_lead",
+              packet: "ALL 3/3 VERIFIED ✓",
+              activeNodes: ["verifier", "board", "worktrees", "lead"],
+              statuses: {
+                lead: "All Tasks DONE! ✓",
+                board: "3 / 3 DONE ✓",
+                mailbox: "14 msgs audited",
+                worktrees: "3 KEPT · Main CLEAN",
+                worker_a: "IDLE (done=1)",
+                verifier: "IDLE (done=3, rej=1)",
+                worker_b: "IDLE (done=2)"
+              },
+              kpis: [
+                { l: { zh: "DAG 完成率", en: "DAG Complete" }, v: "3 / 3 DONE ✓", c: "success" },
+                { l: { zh: "已验收成果分支", en: "Verified Lanes" }, v: "3 KEPT ✓", c: "success" },
+                { l: { zh: "主工作区污染", en: "Main Dirty" }, v: "0 bytes ✓", c: "success" }
+              ],
+              title: { zh: "T3 独立验收通过：全图 3/3 交付，3 条独立成果分支全部 KEPT！", en: "T3 Verified Green: 3/3 DAG Complete & 3 Verified Lanes KEPT!" },
+              desc: {
+                zh: "Verifier 在 worker-b-t3 中确认 build_banner() == 'RELEASE_READY:T1+T2_VERIFIED'，提交 sha=7dc7941 并晋级 KEPT，标记 T3 DONE 并向 Lead 汇报 APPROVED。wait_until_all_done() 立刻返回 True！",
+                en: "Verifier confirms build_banner() == 'RELEASE_READY:T1+T2_VERIFIED', commits sha=7dc7941, promotes KEPT, completes T3, and notifies Lead. wait_until_all_done() returns True!"
+              },
+              callout: {
+                tone: "success",
+                zh: "零冲突多成果交付：T1/T2/T3 三份已独立验收的 Git 分支井然有序停在 .worktrees/，而主仓库 main 从头到尾纹丝不动。",
+                en: "Conflict-free multi-branch delivery: 3 independently verified branches sit ready for merge while main stays 100% clean."
+              },
+              lines: "team_runtime.py:L365-L373",
+              code: `done = runtime.wait_until_all_done(timeout_sec=20.0)
+assert done is True
+# T1 (sha=8380414), T2 (sha=7b06838), T3 (sha=7dc7941) -> ALL KEPT & DONE!`,
+              roster: [
+                { id: "verifier", role: "verifier", state: "IDLE", task: "-", done: 3, rej: 1, idle: 3, ack: false },
+                { id: "worker-a", role: "worker", state: "IDLE", task: "-", done: 1, rej: 1, idle: 10, ack: false },
+                { id: "worker-b", role: "worker", state: "IDLE", task: "-", done: 2, rej: 0, idle: 9, ack: false }
+              ],
+              mails: [
+                { seq: 4, from: "verifier", to: "lead", type: "review_verdict", detail: "APPROVED T3 (sha=7dc7941): OK:RELEASE_READY" }
+              ],
+              stateText: `# DAG Task Board (3/3 DONE):
+- [DONE] T1 — APPROVED (sha=8380414): OK:17
+- [DONE] T2 — APPROVED (sha=7b06838): OK:hello-ue5-harness
+- [DONE] T3 — APPROVED (sha=7dc7941): OK:RELEASE_READY:T1+T2_VERIFIED`,
+              logs: [
+                "[verify:PASS] T3 in worker-b-t3 (attempt=1) -> unlocked=[]",
+                "[done]        all 3 DAG tasks completed & independently verified ✓"
+              ]
+            }
+          ]
+        },
+
+        graceful_raii: {
+          focusTab: "roster",
+          steps: [
+            {
+              turn: "STOP 1",
+              color: "warning",
+              edge: "edge-lead_to_mailbox",
+              packet: "kernel.dispose_all() LIFO",
+              activeNodes: ["lead", "mailbox"],
+              statuses: {
+                lead: "LIFO Unwinding...",
+                board: "Waiting LIFO Turn 3",
+                mailbox: "Sending shutdown_req",
+                worktrees: "Waiting LIFO Turn 2",
+                worker_a: "Receiving shutdown",
+                verifier: "Receiving shutdown",
+                worker_b: "Receiving shutdown"
+              },
+              kpis: [
+                { l: { zh: "LIFO 析构序", en: "LIFO Order" }, v: "Team → WT → DAG", c: "primary" },
+                { l: { zh: "停机协议", en: "Protocol" }, v: "Req / ACK FSM", c: "warning" },
+                { l: { zh: "活跃线程", en: "Alive Threads" }, v: "3 -> joining...", c: "warning" }
+              ],
+              title: { zh: "触发 kernel.dispose_all()：严格按 Cordis LIFO 逆序优雅关停", en: "kernel.dispose_all() Unwinds in Strict Cordis LIFO Order" },
+              desc: {
+                zh: "挂载顺序是 TaskGraph → WorktreeLanes → AgentTeam，因此 LIFO 析构必定先停 AgentTeam 全部线程，再由 WorktreeLanes 清理遗弃目录（保 KEPT），最后释放 TaskGraph——绝不会出现线程还在写盘就被拔掉底层的悬垂崩溃！",
+                en: "Mounted as TaskGraph → WorktreeLanes → AgentTeam, LIFO teardown guarantees all team threads stop cleanly BEFORE WorktreeLanes prunes strays and BEFORE TaskGraph closes!"
+              },
+              callout: {
+                tone: "primary",
+                zh: "为什么 C++ 工程师极度看重 LIFO 析构序？如果先卸载 Worktree 再停线程，运行中的 Worker 会立刻撞上 FileNotFoundError 或锁死句柄！",
+                en: "Why C++ engineers insist on LIFO teardown: tearing down storage before worker threads causes crashes and Windows file-handle locks!"
+              },
+              lines: "team_plugin.py:L37-L42 · team_runtime.py:L375-L387",
+              code: `scope.effect("graceful_team_shutdown", _raii_shutdown)
+# LIFO Order on kernel.dispose_all():
+#   1. agent_team     -> graceful_shutdown() + join all threads
+#   2. worktree_lanes -> cleanup_active_lanes() (preserves 3 KEPT lanes!)
+#   3. task_graph     -> unregister tools & service`,
+              roster: [
+                { id: "verifier", role: "verifier", state: "IDLE", task: "-", done: 3, rej: 1, idle: 3, ack: false },
+                { id: "worker-a", role: "worker", state: "IDLE", task: "-", done: 1, rej: 1, idle: 12, ack: false },
+                { id: "worker-b", role: "worker", state: "IDLE", task: "-", done: 2, rej: 0, idle: 11, ack: false }
+              ],
+              mails: [
+                { seq: 5, from: "lead", to: "verifier", type: "shutdown_request", detail: "reason=team_session_complete" },
+                { seq: 5, from: "lead", to: "worker-a", type: "shutdown_request", detail: "reason=team_session_complete" },
+                { seq: 5, from: "lead", to: "worker-b", type: "shutdown_request", detail: "reason=team_session_complete" }
+              ],
+              stateText: `LIFO Disposer Stack:
+  [1st] agent_team:     graceful_team_shutdown()
+  [2nd] worktree_lanes: cleanup_active_worktrees()
+  [3rd] task_graph:     revoke task_graph_store`,
+              logs: [
+                "[raii]  kernel.dispose_all() -> unwinding agent_team first (LIFO)",
+                "[mail]  lead sent shutdown_request to verifier, worker-a, worker-b"
+              ]
+            },
+            {
+              turn: "STOP 2",
+              color: "success",
+              edge: "edge-ver_to_mailbox",
+              packet: "shutdown_response(ACK)",
+              activeNodes: ["verifier", "worker_a", "worker_b", "mailbox"],
+              statuses: {
+                lead: "Collecting ACKs",
+                board: "Intact on Disk",
+                mailbox: "3 ACKs Correlated ✓",
+                worktrees: "3 KEPT Safe",
+                worker_a: "SHUTDOWN (ack=True)",
+                verifier: "SHUTDOWN (ack=True)",
+                worker_b: "SHUTDOWN (ack=True)"
+              },
+              kpis: [
+                { l: { zh: "停机握手 ACK", en: "Shutdown ACKs" }, v: "3 / 3 True ✓", c: "success" },
+                { l: { zh: "僵尸线程数", en: "Zombie Threads" }, v: "0 ✓", c: "success" },
+                { l: { zh: "总 JSONL 审计", en: "Total JSONL Msgs" }, v: "20 durable", c: "primary" }
+              ],
+              title: { zh: "全员优雅握手退出：带 correlation_id 回复 ACK，0 僵尸线程", en: "Graceful Handshake Complete: Correlated ACKs & 0 Zombie Threads" },
+              desc: {
+                zh: "三名成员醒来收到 shutdown_request 后，各自安全结束临界区，往 inbox/lead.jsonl 回写带 correlation_id 的 shutdown_response(approved=True)，置状态为 SHUTDOWN 并退出循环，thread.join() 全部瞬间返回！",
+                en: "Each member drains shutdown_request, writes shutdown_response(approved=True, correlation_id=msg.msg_id) to lead's inbox, transitions to SHUTDOWN, and joins cleanly!"
+              },
+              callout: {
+                tone: "success",
+                zh: "避免硬杀损坏状态：相比直接杀线程，请求-确认握手让每个成员都能优雅落盘后再退出（超时仍有 _stop_fallback 兜底）。",
+                en: "No mid-write corruption: request/ACK handshakes let every agent finish cleanly before exiting, with _stop_fallback as a bounded safety net."
+              },
+              lines: "team_runtime.py:L199-L209, L388-L401",
+              code: `if msg.msg_type == "shutdown_request":
+    self.mailbox.send(sender=agent_id, recipient=msg.sender,
+                      msg_type="shutdown_response",
+                      payload={"approved": True}, correlation_id=msg.msg_id)
+    self._set_status(agent_id, state="SHUTDOWN", shutdown_ack=True)
+    return`,
+              roster: [
+                { id: "verifier", role: "verifier", state: "SHUTDOWN", task: "-", done: 3, rej: 1, idle: 3, ack: true },
+                { id: "worker-a", role: "worker", state: "SHUTDOWN", task: "-", done: 1, rej: 1, idle: 14, ack: true },
+                { id: "worker-b", role: "worker", state: "SHUTDOWN", task: "-", done: 2, rej: 0, idle: 13, ack: true }
+              ],
+              mails: [
+                { seq: 5, from: "verifier", to: "lead", type: "shutdown_response", detail: "approved=True (correlated)" },
+                { seq: 6, from: "worker-a", to: "lead", type: "shutdown_response", detail: "approved=True (correlated)" },
+                { seq: 7, from: "worker-b", to: "lead", type: "shutdown_response", detail: "approved=True (correlated)" }
+              ],
+              stateText: `Shutdown ACKs: {'verifier': True, 'worker-a': True, 'worker-b': True}
+alive_thread_count() == 0  ✓`,
+              logs: [
+                "[shutdown] verifier acked -> joined ✓",
+                "[shutdown] worker-a acked -> joined ✓",
+                "[shutdown] worker-b acked -> joined ✓"
+              ]
+            },
+            {
+              turn: "STOP 3",
+              color: "success",
+              edge: "edge-lead_to_worktrees",
+              packet: "Preserve 3 KEPT Lanes ✓",
+              activeNodes: ["lead", "worktrees", "board"],
+              statuses: {
+                lead: "0 Tools · 0 Services ✓",
+                board: "Disposed · Saved JSON",
+                mailbox: "20 Msgs Audited ✓",
+                worktrees: "3 KEPT · Main CLEAN ✓",
+                worker_a: "SHUTDOWN ✓",
+                verifier: "SHUTDOWN ✓",
+                worker_b: "SHUTDOWN ✓"
+              },
+              kpis: [
+                { l: { zh: "内核注册残留", en: "Kernel Leaks" }, v: "0 Tools / 0 Svc", c: "success" },
+                { l: { zh: "幸存成果分支", en: "Kept Branches" }, v: "3 / 3 Intact ✓", c: "success" },
+                { l: { zh: "主仓库状态", en: "Main git status" }, v: "100% CLEAN ✓", c: "success" }
+              ],
+              title: { zh: "LIFO 级联收官：保留 3 条验收分支，内核工具与服务归零！", en: "LIFO Cascade Complete: 3 Verified Lanes Preserved, 0 Kernel Leaks!" },
+              desc: {
+                zh: "紧接着 Lab 08 清理效应运行：因为 3 条通道均已晋级 KEPT，所以零误删；主仓库 git status 仍为空；AgentKernel 最终回到 0 工具、0 服务、0 活跃线程的完美洁净态。",
+                en: "Next, Lab 08's teardown runs: all 3 lanes are KEPT so all survive untouched, main stays 100% clean, and AgentKernel returns to 0 tools, 0 services, 0 live threads."
+              },
+              callout: {
+                tone: "success",
+                zh: "离线回归全绿：Labs 02–09 累计 24 / 24 条 pytest 用例全部通过，全程零第三方 Agent 框架！",
+                en: "Full regression green: 24 / 24 pytest tests passing across Labs 02–09 with zero third-party agent frameworks!"
+              },
+              lines: "tests/test_lab09_core.py:L131-L137",
+              code: `kernel.dispose_all()
+assert shutdown_acks == {"verifier": True, "worker-a": True, "worker-b": True}
+assert rt.alive_thread_count() == 0
+assert kernel.tool_names == [] and kernel.service_names == []
+assert mgr.main_repo_status_short() == ""  # 100% CLEAN!`,
+              roster: [
+                { id: "verifier", role: "verifier", state: "SHUTDOWN", task: "-", done: 3, rej: 1, idle: 3, ack: true },
+                { id: "worker-a", role: "worker", state: "SHUTDOWN", task: "-", done: 1, rej: 1, idle: 14, ack: true },
+                { id: "worker-b", role: "worker", state: "SHUTDOWN", task: "-", done: 2, rej: 0, idle: 13, ack: true }
+              ],
+              mails: [
+                { seq: 20, from: "team", to: "disk", type: "message", detail: "20 durable JSONL messages archived under .team/inbox/" }
+              ],
+              stateText: `# Final Kept Worktree Branches Ready for PR Merge:
+- [KEPT] worker-a-t1 (branch=lane/worker-a-t1, task=T1 sha=8380414)
+- [KEPT] worker-b-t2 (branch=lane/worker-b-t2, task=T2 sha=7b06838)
+- [KEPT] worker-b-t3 (branch=lane/worker-b-t3, task=T3 sha=7dc7941)`,
+              logs: [
+                "[check] alive_threads=0, kernel_tools=0, kernel_services=0 ✓",
+                "[check] 3 KEPT verified branches ready for merge · main CLEAN ✓"
+              ]
+            },
+            {
+              turn: "2A DONE",
+              color: "purple",
+              edge: "edge-mailbox_to_lead",
+              packet: "Next -> Stage 2B LangGraph!",
+              activeNodes: ["lead", "board", "mailbox", "worktrees"],
+              statuses: {
+                lead: "Own Harness Complete! ✓",
+                board: "Lab 07 DAG Ready",
+                mailbox: "Lab 09 Team Ready",
+                worktrees: "Lab 08 Lanes Ready",
+                worker_a: "SHUTDOWN ✓",
+                verifier: "SHUTDOWN ✓",
+                worker_b: "SHUTDOWN ✓"
+              },
+              kpis: [
+                { l: { zh: "Stage 2A 进度", en: "Stage 2A" }, v: "Labs 01-09 ✅", c: "success" },
+                { l: { zh: "全仓库测试", en: "Full Test Suite" }, v: "24 / 24 PASS ✓", c: "success" },
+                { l: { zh: "下一阶段", en: "Next Stage" }, v: "2B: LangGraph →", c: "purple" }
+              ],
+              title: { zh: "Stage 2A 圆满毕业！迈向 Stage 2B（LangGraph 商业框架与混合架构）", en: "Stage 2A Complete! Ready for Stage 2B (LangGraph & Hybrid Production)" },
+              desc: {
+                zh: "至此你已彻底从零拥有一套完全自主可控、白盒可插拔的现代多 Agent Coding Harness。下一章 Lab 10 将切入商业黄金标准 LangGraph（持久化 StateGraph + SQLite Checkpointer + 跨进程 HITL interrupt/resume），并在 Lab 11 把自研 Harness 与商业编排框架融合落地！",
+                en: "You now own a complete, white-box, pluggable multi-agent Coding Harness built from first principles! Next up: Stage 2B — Lab 10 (Commercial LangGraph Durable StateGraph + SQLite Checkpointer + HITL interrupt/resume) & Lab 11 (Hybrid Production Architecture)."
+              },
+              callout: {
+                tone: "purple",
+                zh: "下一站 · Lab 10：商业级 LangGraph（StateGraph + SQLite Checkpointer + 跨进程人工审批 interrupt/resume），带着 9 章底层内功降维打击商业框架！",
+                en: "Next Up · Lab 10: Commercial LangGraph (StateGraph + SQLite Checkpointer + cross-process HITL interrupt/resume) — mastering commercial frameworks with deep first-principles clarity!"
+              },
+              lines: "Labs 01-09 Complete · 24/24 pytest PASSED",
+              code: `# Your Self-Controlled White-Box Harness Stack (Zero 3rd-Party Agent Frameworks):
+#   L1-02: Raw HTTP + KV Cache + EventStore Replay + Verifiers
+#   L3-04: Poka-Yoke ACI + Recovery Guard + 3-Tier Skills + Safe Compaction
+#   L5-06: Cordis RAII Microkernel + Native stdio MCP + Sub-agent + K=3 Gate
+#   L7-09: Persistent DAG + Async BG + Git Worktree Lanes + Async Agent Teams ✓`,
+              roster: [
+                { id: "verifier", role: "verifier", state: "SHUTDOWN", task: "-", done: 3, rej: 1, idle: 3, ack: true },
+                { id: "worker-a", role: "worker", state: "SHUTDOWN", task: "-", done: 1, rej: 1, idle: 14, ack: true },
+                { id: "worker-b", role: "worker", state: "SHUTDOWN", task: "-", done: 2, rej: 0, idle: 13, ack: true }
+              ],
+              mails: [],
+              stateText: `Stage 2A Complete (Labs 01-09: 24/24 pytest PASSED) ✓
+Upcoming Stage 2B:
+  - Lab 10: Commercial LangGraph (StateGraph + SQLite Checkpointer + HITL)
+  - Lab 11: Hybrid Production Architecture + 2026 Framework Selection Matrix`,
+              logs: [
+                "[milestone] Stage 2A complete — 24/24 pytest PASSED!",
+                "[next]      Ready for Stage 2B: Lab 10 (LangGraph Durable StateGraph)"
+              ]
+            }
+          ]
+        }
+      };
+
+      const ALL_NODES = ["lead", "board", "mailbox", "worktrees", "worker_a", "verifier", "worker_b"];
+      const ALL_EDGES = [
+        "edge-lead_to_board", "edge-lead_to_mailbox", "edge-mailbox_to_lead", "edge-lead_to_worktrees",
+        "edge-board_to_mailbox", "edge-mailbox_to_wt",
+        "edge-board_to_wa", "edge-wa_to_mailbox", "edge-mailbox_to_ver", "edge-ver_to_mailbox",
+        "edge-mailbox_to_wb", "edge-wb_to_worktrees"
+      ];
+
+      let lang = localStorage.getItem("lab09_walkthrough_lang") || "zh";
+      let theme = localStorage.getItem("lab09_walkthrough_theme") || "dark";
+      let currentMode = "cas_parallel";
+      let stepIndex = 0;
+      let activeVTab = "roster";
+      let playTimer = null;
+      let packetRaf = null;
+      let selectedNode = null;
+
+      const $ = (id) => document.getElementById(id);
+
+      function escapeHtml(s) {
+        return String(s)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function applyTheme() {
+        document.documentElement.setAttribute("data-theme", theme);
+        const t = I18N[lang];
+        $("theme-icon").textContent = theme === "dark" ? "☀" : "☾";
+        $("ui-theme-label").textContent = theme === "dark" ? t.themeLight : t.themeDark;
+      }
+
+      function applyLanguage() {
+        document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+        const t = I18N[lang];
+        $("ui-title").textContent = t.title;
+        $("ui-subtitle").textContent = t.subtitle;
+        $("ui-play-label").textContent = playTimer ? t.pause : t.play;
+        $("btn-prev").textContent = t.prev;
+        $("btn-next").textContent = t.next;
+        $("btn-reset").textContent = t.reset;
+        $("ui-kbd-hint").textContent = t.kbdHint;
+        $("ui-speed-label").textContent = t.speedLabel;
+        $("opt-slow").textContent = t.slow;
+        $("opt-med").textContent = t.med;
+        $("opt-fast").textContent = t.fast;
+        $("ui-click-hint").textContent = t.clickHint;
+        $("ni-close").textContent = t.close;
+        $("ui-kpi-title").textContent = t.kpiTitle;
+        $("ui-insp-title").textContent = t.inspTitle;
+        $("ui-console-title").textContent = t.consoleTitle;
+        $("vtab-roster").textContent = t.vtabRoster;
+        $("vtab-mail").textContent = t.vtabMail;
+        $("vtab-state").textContent = t.vtabState;
+        $("svg-zone-lead").textContent = t.zoneLead;
+        $("svg-zone-shared").textContent = t.zoneShared;
+        $("svg-zone-team").textContent = t.zoneTeam;
+        $("svg-sub-lead").textContent = t.subLead;
+
+        Object.keys(t.modes).forEach((m) => {
+          $("tab-" + m).textContent = t.modes[m];
+        });
+
+        $("lang-zh").classList.toggle("active", lang === "zh");
+        $("lang-en").classList.toggle("active", lang === "en");
+
+        applyTheme();
+        if (selectedNode) renderInspector(selectedNode);
+        render();
+      }
+
+      function setVTab(tabName) {
+        activeVTab = tabName;
+        ["roster", "mail", "state"].forEach((k) => {
+          $("vtab-" + k).classList.toggle("active", k === tabName);
+          $("panel-" + k).classList.toggle("hidden", k !== tabName);
+        });
+      }
+
+      function stopPlayback() {
+        if (playTimer) {
+          clearInterval(playTimer);
+          playTimer = null;
+        }
+        $("icon-play").classList.remove("hidden");
+        $("icon-pause").classList.add("hidden");
+        $("ui-play-label").textContent = I18N[lang].play;
+      }
+
+      function togglePlayback() {
+        if (playTimer) {
+          stopPlayback();
+          return;
+        }
+        const steps = SCENARIOS[currentMode].steps;
+        if (stepIndex >= steps.length - 1) stepIndex = 0;
+        render();
+        $("icon-play").classList.add("hidden");
+        $("icon-pause").classList.remove("hidden");
+        $("ui-play-label").textContent = I18N[lang].pause;
+        const speed = Number($("speed-select").value) || 2900;
+        playTimer = setInterval(() => {
+          const total = SCENARIOS[currentMode].steps.length;
+          if (stepIndex < total - 1) {
+            stepIndex += 1;
+            render();
+          } else {
+            stopPlayback();
+          }
+        }, speed);
+      }
+
+      function animatePacket(edgeId, colorKey, label) {
+        if (packetRaf) cancelAnimationFrame(packetRaf);
+        const group = $("packet-group");
+        const path = $(edgeId);
+        if (!path || !label) {
+          group.setAttribute("opacity", "0");
+          return;
+        }
+        const col = COLOR_VAR[colorKey] || COLOR_VAR.primary;
+        $("packet-halo").setAttribute("fill", col);
+        $("packet-dot").setAttribute("fill", col);
+        $("packet-tag-bg").setAttribute("stroke", col);
+        $("packet-tag-text").textContent = label;
+        const w = Math.max(108, Math.min(188, label.length * 7.1 + 18));
+        $("packet-tag-bg").setAttribute("x", String(-w / 2));
+        $("packet-tag-bg").setAttribute("width", String(w));
+
+        const totalLen = path.getTotalLength();
+        const start = performance.now();
+        const duration = 950;
+        group.setAttribute("opacity", "1");
+
+        function tick(now) {
+          const p = Math.min(1, (now - start) / duration);
+          const eased = 1 - Math.pow(1 - p, 3);
+          const pt = path.getPointAtLength(eased * totalLen);
+          group.setAttribute("transform", `translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`);
+          const tagY = pt.y < 52 ? 22 : -22;
+          $("packet-tag").setAttribute("transform", `translate(0, ${tagY})`);
+          if (p < 1) packetRaf = requestAnimationFrame(tick);
+        }
+        packetRaf = requestAnimationFrame(tick);
+      }
+
+      function renderInspector(nodeId) {
+        selectedNode = nodeId;
+        const info = NODE_INFO[nodeId]?.[lang];
+        if (!info) return;
+        $("ni-title").textContent = info.title;
+        $("ni-desc").textContent = info.desc;
+        $("node-inspector").classList.remove("hidden");
+      }
+
+      function toneForAgent(st) {
+        if (st === "WORKING") return "tint-primary";
+        if (st === "IDLE") return "tint-warning";
+        if (st === "SHUTDOWN") return "tint-success";
+        return "tint-muted";
+      }
+
+      function toneForMail(type, detail) {
+        if (detail.includes("REJECTED")) return "tint-error";
+        if (detail.includes("APPROVED") || type === "shutdown_response") return "tint-success";
+        if (type === "task_ready") return "tint-purple";
+        if (type === "shutdown_request") return "tint-warning";
+        return "tint-primary";
+      }
+
+      function renderRoster(items) {
+        const box = $("panel-roster");
+        box.innerHTML = "";
+        items.forEach((m) => {
+          const card = document.createElement("div");
+          card.className = "roster-card anim-in";
+          card.innerHTML = `
+            <div class="row-top">
+              <strong class="mono">${escapeHtml(m.id)} <span style="color:var(--text-muted);font-weight:400;">(${escapeHtml(m.role)})</span></strong>
+              <span class="badge-rect mono ${toneForAgent(m.state)}">[${escapeHtml(m.state)}]</span>
+            </div>
+            <div class="row-meta mono">
+              <span>task=${escapeHtml(m.task)}</span>
+              <span>done=${m.done}</span>
+              <span>rejected=${m.rej}</span>
+              <span>idle=${m.idle}</span>
+              <span>ack=${m.ack}</span>
+            </div>
+          `;
+          box.appendChild(card);
+        });
+      }
+
+      function renderMails(items) {
+        const box = $("panel-mail");
+        box.innerHTML = "";
+        if (!items.length) {
+          const empty = document.createElement("div");
+          empty.className = "mono";
+          empty.style.color = "var(--text-muted)";
+          empty.textContent = lang === "zh" ? "(当前步骤无新投递邮件)" : "(No new mailbox messages in this step)";
+          box.appendChild(empty);
+          return;
+        }
+        items.forEach((m) => {
+          const card = document.createElement("div");
+          card.className = "mail-card anim-in";
+          card.innerHTML = `
+            <div class="row-top">
+              <strong class="mono">#${m.seq} ${escapeHtml(m.from)} → ${escapeHtml(m.to)}</strong>
+              <span class="badge-rect mono ${toneForMail(m.type, m.detail)}">${escapeHtml(m.type)}</span>
+            </div>
+            <div class="mono" style="color:var(--code);font-size:11px;">${escapeHtml(m.detail)}</div>
+          `;
+          box.appendChild(card);
+        });
+      }
+
+      function render() {
+        const scenario = SCENARIOS[currentMode];
+        const steps = scenario.steps;
+        if (stepIndex >= steps.length) stepIndex = steps.length - 1;
+        const st = steps[stepIndex];
+
+        document.querySelectorAll(".mode-pill").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.mode === currentMode);
+        });
+
+        $("step-counter").textContent = `Step ${stepIndex + 1} / ${steps.length}`;
+        $("btn-prev").disabled = stepIndex === 0;
+        $("btn-next").disabled = stepIndex === steps.length - 1;
+
+        const dots = $("timeline-dots");
+        dots.innerHTML = "";
+        steps.forEach((s, i) => {
+          const b = document.createElement("button");
+          b.className = "timeline-dot mono" + (i === stepIndex ? ` tint-${s.color}` : "");
+          b.textContent = `${i + 1}. ${s.turn}`;
+          b.onclick = () => { stopPlayback(); stepIndex = i; render(); };
+          dots.appendChild(b);
+        });
+
+        const tb = $("turn-badge");
+        tb.className = `badge-rect mono tint-${st.color}`;
+        tb.textContent = st.turn;
+        $("stage-title").textContent = st.title[lang];
+        $("step-heading").textContent = st.title[lang];
+        $("step-desc").textContent = st.desc[lang];
+        $("step-lines").textContent = st.lines;
+        $("step-code").textContent = st.code;
+
+        const callout = $("step-callout");
+        if (st.callout) {
+          callout.className = `callout tint-${st.callout.tone}`;
+          callout.style.color = "var(--text)";
+          callout.textContent = st.callout[lang];
+          callout.classList.remove("hidden");
+        } else {
+          callout.classList.add("hidden");
+        }
+
+        const activeSet = new Set(st.activeNodes || []);
+        ALL_NODES.forEach((nid) => {
+          const ring = $("ring-" + nid);
+          if (activeSet.has(nid)) {
+            ring.setAttribute("stroke", COLOR_VAR[st.color] || COLOR_VAR.primary);
+            ring.classList.add("node-pulse");
+          } else {
+            ring.setAttribute("stroke", "transparent");
+            ring.classList.remove("node-pulse");
+          }
+        });
+
+        $("lead-status-text").textContent = st.statuses.lead;
+        $("board-status").textContent = st.statuses.board;
+        $("mailbox-status").textContent = st.statuses.mailbox;
+        $("worktrees-status").textContent = st.statuses.worktrees;
+        $("worker-a-status").textContent = st.statuses.worker_a;
+        $("verifier-status").textContent = st.statuses.verifier;
+        $("worker-b-status").textContent = st.statuses.worker_b;
+
+        ALL_EDGES.forEach((eid) => {
+          const p = $(eid);
+          if (!p) return;
+          if (eid === st.edge) {
+            p.setAttribute("stroke", COLOR_VAR[st.color] || COLOR_VAR.primary);
+            p.setAttribute("marker-end", `url(#arrow-${st.color})`);
+            p.classList.add("active-edge");
+          } else {
+            p.setAttribute("stroke", "var(--border)");
+            p.setAttribute("marker-end", "url(#arrow-idle)");
+            p.classList.remove("active-edge");
+          }
+        });
+        animatePacket(st.edge, st.color, st.packet);
+
+        st.kpis.forEach((k, idx) => {
+          const n = idx + 1;
+          $("kpi-l" + n).textContent = k.l[lang];
+          const valEl = $("kpi-v" + n);
+          valEl.textContent = k.v;
+          valEl.style.color = COLOR_VAR[k.c] || "var(--text)";
+        });
+        const kb = $("kpi-badge");
+        kb.className = `badge-rect mono tint-${st.color}`;
+        kb.textContent = st.turn;
+
+        renderRoster(st.roster);
+        renderMails(st.mails);
+        $("state-pre").textContent = st.stateText;
+
+        const cb = $("console-box");
+        cb.innerHTML = "";
+        st.logs.forEach((line) => {
+          const d = document.createElement("div");
+          d.className = "console-line anim-in";
+          d.textContent = line;
+          cb.appendChild(d);
+        });
+      }
+
+      document.querySelectorAll(".lang-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          lang = btn.dataset.lang;
+          localStorage.setItem("lab09_walkthrough_lang", lang);
+          applyLanguage();
+        });
+      });
+
+      $("btn-theme").addEventListener("click", () => {
+        theme = theme === "dark" ? "light" : "dark";
+        localStorage.setItem("lab09_walkthrough_theme", theme);
+        applyTheme();
+      });
+
+      document.querySelectorAll(".mode-pill").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          stopPlayback();
+          currentMode = btn.dataset.mode;
+          stepIndex = 0;
+          setVTab(SCENARIOS[currentMode].focusTab);
+          render();
+        });
+      });
+
+      document.querySelectorAll(".view-tab").forEach((btn) => {
+        btn.addEventListener("click", () => setVTab(btn.dataset.vtab));
+      });
+
+      $("btn-play").addEventListener("click", togglePlayback);
+      $("btn-prev").addEventListener("click", () => { stopPlayback(); if (stepIndex > 0) { stepIndex -= 1; render(); } });
+      $("btn-next").addEventListener("click", () => { stopPlayback(); if (stepIndex < SCENARIOS[currentMode].steps.length - 1) { stepIndex += 1; render(); } });
+      $("btn-reset").addEventListener("click", () => { stopPlayback(); stepIndex = 0; render(); });
+      $("speed-select").addEventListener("change", () => {
+        if (playTimer) { stopPlayback(); togglePlayback(); }
+      });
+
+      document.querySelectorAll(".node-box").forEach((el) => {
+        el.addEventListener("click", () => renderInspector(el.dataset.node));
+      });
+      $("ni-close").addEventListener("click", () => {
+        selectedNode = null;
+        $("node-inspector").classList.add("hidden");
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+        if (e.key === "ArrowRight") { stopPlayback(); if (stepIndex < SCENARIOS[currentMode].steps.length - 1) { stepIndex += 1; render(); } }
+        else if (e.key === "ArrowLeft") { stopPlayback(); if (stepIndex > 0) { stepIndex -= 1; render(); } }
+        else if (e.key === " ") { e.preventDefault(); togglePlayback(); }
+      });
+
+      setVTab(SCENARIOS[currentMode].focusTab);
+      applyLanguage();
+    })();
+  </script>
+</body>
+</html>
