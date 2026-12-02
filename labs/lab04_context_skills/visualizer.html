@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 04 · Context Engineering: Compaction, 3-Tier Skills &amp; External Notes</title>
+  <style>
+    /* =========================================================================
+       Design Tokens (Consistent with Labs 01–03 · Self-Contained · Zero CDN)
+       ========================================================================= */
+    :root,
+    [data-theme="dark"] {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-subtle: #11161d;
+      --border: #30363d;
+      --border-subtle: #21262d;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --code: #c9d1d9;
+      --primary: #58a6ff;
+      --primary-fg: #0d1117;
+      --success: #3fb950;
+      --warning: #d29922;
+      --error: #f85149;
+      --purple: #bc8cff;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    [data-theme="light"] {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-subtle: #f3f6f9;
+      --border: #d0d7de;
+      --border-subtle: #e5e9ef;
+      --text: #1f2328;
+      --text-muted: #59636e;
+      --code: #24292f;
+      --primary: #0969da;
+      --primary-fg: #ffffff;
+      --success: #1a7f37;
+      --warning: #9a6700;
+      --error: #cf222e;
+      --purple: #8250df;
+      --shadow: 0 1px 3px rgba(31, 35, 40, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; background-color: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .container { max-width: 1360px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+    .card { background-color: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+
+    .tint-primary { background-color: color-mix(in srgb, var(--primary) 12%, transparent); border-color: color-mix(in srgb, var(--primary) 45%, transparent); }
+    .tint-success { background-color: color-mix(in srgb, var(--success) 13%, transparent); border-color: color-mix(in srgb, var(--success) 45%, transparent); }
+    .tint-warning { background-color: color-mix(in srgb, var(--warning) 14%, transparent); border-color: color-mix(in srgb, var(--warning) 48%, transparent); }
+    .tint-error   { background-color: color-mix(in srgb, var(--error) 14%, transparent);   border-color: color-mix(in srgb, var(--error) 50%, transparent); }
+    .tint-purple  { background-color: color-mix(in srgb, var(--purple) 14%, transparent);  border-color: color-mix(in srgb, var(--purple) 48%, transparent); }
+    .tint-muted   { background-color: var(--surface-subtle); border-color: var(--border-subtle); }
+
+    .header-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    h2, h3 { margin: 0; font-size: 14px; font-weight: 600; }
+    .subtitle { margin: 6px 0 0; font-size: 12.5px; color: var(--text-muted); }
+
+    .badge { display: inline-flex; align-items: center; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); background-color: var(--surface-subtle); }
+    .badge-rect { display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border-subtle); }
+
+    .util-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .lang-switch { display: inline-flex; align-items: center; background-color: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px; }
+    .lang-btn { border: none; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; }
+    .lang-btn.active { background-color: var(--primary); color: var(--primary-fg); }
+    .lang-btn:not(.active):hover { color: var(--text); }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text); cursor: pointer; transition: all 0.15s ease; white-space: nowrap; }
+    .btn:hover:not(:disabled) { border-color: var(--primary); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn-primary { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+    .btn-primary:hover:not(:disabled) { opacity: 0.92; }
+    .btn-muted { color: var(--text-muted); }
+    .btn-muted:hover:not(:disabled) { color: var(--text); }
+
+    .mode-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    .mode-pill { font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text-muted); cursor: pointer; transition: all 0.15s ease; }
+    .mode-pill:hover { color: var(--text); border-color: var(--primary); }
+    .mode-pill.active { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+
+    .playback-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    .playback-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    select.speed-select { font-size: 12px; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text); cursor: pointer; }
+    .kbd-hint { font-size: 12px; color: var(--text-muted); }
+
+    .timeline-strip { display: flex; align-items: center; gap: 6px; overflow-x: auto; margin-top: 12px; padding-bottom: 2px; }
+    .timeline-dot { flex-shrink: 0; font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); color: var(--text-muted); cursor: pointer; transition: all 0.15s ease; }
+    .timeline-dot:hover { border-color: var(--primary); color: var(--text); }
+
+    .main-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; align-items: start; }
+    .col-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    @media (max-width: 1060px) { .main-grid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 640px) { .container { padding: 10px; gap: 12px; } .card { padding: 12px; } .kbd-hint { display: none; } }
+
+    .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+
+    /* SVG Diagram */
+    .svg-wrap { width: 100%; overflow-x: auto; border-radius: 10px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); }
+    svg#arch-svg { width: 100%; min-width: 580px; height: auto; display: block; user-select: none; }
+
+    @keyframes pulseRing { 0%, 100% { opacity: 0.92; transform: scale(1); } 50% { opacity: 0.30; transform: scale(1.016); } }
+    @keyframes dashFlow { to { stroke-dashoffset: -28; } }
+    @keyframes fadeSlideIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+    .active-edge { stroke-dasharray: 7 7; animation: dashFlow 0.8s linear infinite; }
+    .node-box { cursor: pointer; }
+    .node-box:hover .node-card-rect { stroke: var(--primary); }
+    .node-pulse { transform-box: fill-box; transform-origin: center; animation: pulseRing 1.6s ease-in-out infinite; }
+    .anim-in { animation: fadeSlideIn 0.24s ease-out both; }
+
+    .inspector-box { margin-top: 10px; padding: 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); font-size: 12.5px; }
+    .inspector-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+    .inspector-desc { margin: 0; color: var(--text-muted); line-height: 1.55; }
+
+    .narration-desc { margin: 6px 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.6; }
+    .callout { margin-top: 12px; padding: 10px 12px; border-radius: 8px; border: 1px solid transparent; font-size: 12.5px; line-height: 1.55; color: var(--text); }
+    .code-box { margin-top: 12px; padding: 12px; border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); overflow-x: auto; }
+    .code-box pre { margin: 0; font-size: 12px; line-height: 1.6; color: var(--code); white-space: pre; }
+
+    /* Context Budget Bar */
+    .budget-track {
+      position: relative; width: 100%; height: 14px; border-radius: 999px; overflow: hidden;
+      background-color: var(--surface-subtle); border: 1px solid var(--border-subtle); display: flex;
+    }
+    .budget-seg { height: 100%; transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+    .threshold-mark {
+      position: absolute; left: 75%; top: 0; bottom: 0; width: 2px; background-color: var(--error); opacity: 0.85;
+    }
+    .stats-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+    .stat-tile { border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); padding: 8px 10px; font-size: 11.5px; }
+    .stat-val { font-size: 15px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+    /* 3-Tab Right Inspector */
+    .view-tabs {
+      display: inline-flex; flex-wrap: wrap; gap: 4px; background-color: var(--surface-subtle);
+      border: 1px solid var(--border); border-radius: 8px; padding: 3px; margin-bottom: 10px;
+    }
+    .view-tab {
+      border: none; background: transparent; color: var(--text-muted); font-size: 11.5px;
+      font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;
+    }
+    .view-tab:hover { color: var(--text); }
+    .view-tab.active { background-color: var(--primary); color: var(--primary-fg); }
+
+    .view-panel {
+      border-radius: 8px; border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle); padding: 10px; max-height: 255px; overflow-y: auto; font-size: 12px;
+    }
+    .view-panel pre { margin: 0; white-space: pre-wrap; word-break: break-word; line-height: 1.55; color: var(--code); }
+
+    .ev-row {
+      border-radius: 7px; border: 1px solid var(--border-subtle); padding: 7px 9px; margin-bottom: 6px; font-size: 11.5px;
+    }
+    .ev-row.compacted { opacity: 0.42; border-style: dashed; }
+    .ev-row-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+
+    .skill-row {
+      border-radius: 7px; border: 1px solid var(--border-subtle); padding: 8px 10px; margin-bottom: 6px;
+      background-color: var(--surface); font-size: 11.5px;
+    }
+    .tier-pills { display: flex; gap: 6px; margin-top: 5px; flex-wrap: wrap; }
+    .tier-pill {
+      padding: 2px 7px; border-radius: 5px; border: 1px solid var(--border-subtle);
+      font-size: 11px; color: var(--text-muted); background-color: var(--surface-subtle);
+    }
+
+    .console-box { border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); padding: 12px; font-size: 12px; line-height: 1.6; max-height: 175px; overflow-y: auto; color: var(--code); }
+    .console-line { white-space: pre-wrap; word-break: break-all; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header -->
+    <header class="card">
+      <div class="header-top">
+        <div style="min-width: 0; flex: 1;">
+          <div class="title-row">
+            <h1 id="ui-title">Lab 04 · 上下文工程：非破坏性 Compaction、三层 Skills 与外部笔记</h1>
+            <span class="badge mono">labs/lab04_context_skills/</span>
+          </div>
+          <p id="ui-subtitle" class="subtitle"></p>
+        </div>
+
+        <div class="util-controls">
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button id="lang-zh" class="lang-btn active" data-lang="zh">中文</button>
+            <button id="lang-en" class="lang-btn" data-lang="en">EN</button>
+          </div>
+          <button id="btn-theme" class="btn btn-muted" title="Toggle Dark/Light Theme">
+            <span id="theme-icon">☀</span>
+            <span id="ui-theme-label">浅色</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 Modes -->
+      <div class="mode-bar" role="tablist" aria-label="Walkthrough Modes">
+        <button class="mode-pill active" data-mode="skills_3tier" id="tab-skills_3tier"></button>
+        <button class="mode-pill" data-mode="compaction_safe" id="tab-compaction_safe"></button>
+        <button class="mode-pill" data-mode="external_notes" id="tab-external_notes"></button>
+        <button class="mode-pill" data-mode="full_pipeline" id="tab-full_pipeline"></button>
+      </div>
+
+      <!-- Playback -->
+      <div class="playback-bar">
+        <div class="playback-group">
+          <button id="btn-play" class="btn btn-primary">
+            <svg id="icon-play" width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.8v10.4L13 8 4 2.8z"/></svg>
+            <svg id="icon-pause" width="13" height="13" viewBox="0 0 16 16" fill="currentColor" class="hidden"><path d="M3.5 2.5h3v11h-3v-11zm6 0h3v11h-3v-11z"/></svg>
+            <span id="ui-play-label">自动播放</span>
+          </button>
+          <button id="btn-prev" class="btn"></button>
+          <button id="btn-next" class="btn"></button>
+          <button id="btn-reset" class="btn btn-muted"></button>
+        </div>
+
+        <div class="playback-group">
+          <span id="ui-kbd-hint" class="kbd-hint"></span>
+          <label class="kbd-hint" for="speed-select" id="ui-speed-label"></label>
+          <select id="speed-select" class="speed-select mono">
+            <option value="4400" id="opt-slow"></option>
+            <option value="2900" id="opt-med" selected></option>
+            <option value="1700" id="opt-fast"></option>
+          </select>
+          <span id="step-counter" class="badge-rect mono tint-muted">Step 1 / 4</span>
+        </div>
+      </div>
+
+      <div id="timeline-dots" class="timeline-strip"></div>
+    </header>
+
+    <!-- Main Grid -->
+    <div class="main-grid">
+
+      <!-- Left Column: SVG Architecture + Narration & Code -->
+      <div class="col-stack">
+        <section class="card">
+          <div class="section-head">
+            <div class="title-row">
+              <span id="turn-badge" class="badge-rect mono tint-primary">STEP</span>
+              <h2 id="stage-title"></h2>
+            </div>
+            <span id="ui-click-hint" style="font-size: 12px; color: var(--text-muted);"></span>
+          </div>
+
+          <div class="svg-wrap">
+            <svg id="arch-svg" viewBox="0 0 768 380" role="img" aria-label="Lab 04 Context Engineering Architecture">
+              <defs>
+                <marker id="arrow-idle" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--text-muted)" opacity="0.45"></path>
+                </marker>
+                <marker id="arrow-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--primary)"></path>
+                </marker>
+                <marker id="arrow-success" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--success)"></path>
+                </marker>
+                <marker id="arrow-warning" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--warning)"></path>
+                </marker>
+                <marker id="arrow-error" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--error)"></path>
+                </marker>
+                <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--purple)"></path>
+                </marker>
+              </defs>
+
+              <!-- Zones -->
+              <rect x="12" y="10" width="468" height="358" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-core" x="24" y="28" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="524" y="10" width="232" height="126" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-api" x="536" y="28" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="524" y="144" width="232" height="108" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-skills" x="536" y="161" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="524" y="260" width="232" height="108" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-notes" x="536" y="277" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <!-- Zero-Crossing Edges -->
+              <g id="edges-layer" fill="none" stroke-width="2" stroke-linecap="round">
+                <path id="edge-runner_to_compactor" d="M 115 144 C 115 80, 185 80, 264 80" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-store_to_compactor"  d="M 345 156 L 345 130" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-compactor_to_store"  d="M 385 126 L 385 154" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-compactor_to_api"    d="M 462 76 L 534 76" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-api_to_store"        d="M 538 106 C 498 106, 498 176, 466 176" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-runner_to_store"     d="M 206 196 L 264 196" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-runner_to_tools"     d="M 115 248 C 115 312, 185 312, 264 312" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-tools_to_store"      d="M 365 270 L 365 246" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-tools_to_skills"     d="M 462 290 C 500 290, 500 202, 534 202" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-skills_to_tools"     d="M 538 220 C 506 220, 506 306, 466 306" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-tools_to_notes"      d="M 462 326 L 534 326" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-notes_to_tools"      d="M 538 344 L 466 344" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+              </g>
+
+              <!-- Node 1: ContextEngineeredRunner -->
+              <g id="node-runner" class="node-box" data-node="runner">
+                <rect id="ring-runner" x="20" y="142" width="190" height="110" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="24" y="146" width="182" height="102" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="36" y="170" font-size="13" font-weight="700" fill="var(--text)">ContextRunner</text>
+                <text x="36" y="189" font-size="11.5" class="mono" fill="var(--code)">harness.py</text>
+                <text id="svg-sub-runner" x="36" y="211" font-size="11.5" fill="var(--text-muted)"></text>
+                <text id="runner-status-text" x="36" y="232" font-size="11" class="mono" fill="var(--text-muted)">L1 Index=3 skills</text>
+              </g>
+
+              <!-- Node 2: ContextCompactor -->
+              <g id="node-compactor" class="node-box" data-node="compactor">
+                <rect id="ring-compactor" x="264" y="38" width="202" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="42" width="194" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="280" y="65" font-size="13" font-weight="700" fill="var(--text)">ContextCompactor</text>
+                <text x="280" y="84" font-size="11.5" class="mono" fill="var(--code)">compactor.py</text>
+                <text id="compactor-status-text" x="280" y="106" font-size="11.5" class="mono" fill="var(--text-muted)">Safe Turn Cut</text>
+              </g>
+
+              <!-- Node 3: EventStore & Projections -->
+              <g id="node-store" class="node-box" data-node="store">
+                <rect id="ring-store" x="264" y="154" width="202" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="158" width="194" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="280" y="181" font-size="13" font-weight="700" fill="var(--text)">EventStore &amp; Proj</text>
+                <text x="280" y="200" font-size="11.5" class="mono" fill="var(--code)">events.jsonl (Lossless)</text>
+                <text id="store-status-text" x="280" y="222" font-size="11.5" class="mono" fill="var(--text-muted)">cutoff=0</text>
+              </g>
+
+              <!-- Node 4: Skills & Notes Tools -->
+              <g id="node-tools" class="node-box" data-node="tools">
+                <rect id="ring-tools" x="264" y="268" width="202" height="90" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="272" width="194" height="82" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="280" y="295" font-size="13" font-weight="700" fill="var(--text)">ToolRegistry</text>
+                <text x="280" y="314" font-size="11.5" class="mono" fill="var(--code)">tools.py</text>
+                <text id="tools-status-text" x="280" y="336" font-size="11.5" class="mono" fill="var(--text-muted)">skill · script · notes</text>
+              </g>
+
+              <!-- Node 5: DeepSeek API (L1 Cache Viewport) -->
+              <g id="node-api" class="node-box" data-node="api">
+                <rect id="ring-api" x="534" y="38" width="212" height="90" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="42" width="204" height="82" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="550" y="65" font-size="13" font-weight="700" fill="var(--text)">DeepSeek API</text>
+                <text x="550" y="84" font-size="11.5" class="mono" fill="var(--code)">Working Set (L1 Cache)</text>
+                <text id="api-status-text" x="550" y="106" font-size="11.5" class="mono" fill="var(--text-muted)">Idle</text>
+              </g>
+
+              <!-- Node 6: 3-Tier SkillRegistry -->
+              <g id="node-skills" class="node-box" data-node="skills">
+                <rect id="ring-skills" x="534" y="168" width="212" height="76" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="172" width="204" height="68" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="550" y="195" font-size="13" font-weight="700" fill="var(--text)">SkillRegistry (3-Tier)</text>
+                <text x="550" y="214" font-size="11.5" class="mono" fill="var(--code)">L1 Meta · L2 MD · L3 Py</text>
+                <text id="skills-status-text" x="550" y="231" font-size="11" class="mono" fill="var(--text-muted)">L1 Active (-82.9%)</text>
+              </g>
+
+              <!-- Node 7: External Work Notes -->
+              <g id="node-notes" class="node-box" data-node="notes">
+                <rect id="ring-notes" x="534" y="284" width="212" height="76" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="288" width="204" height="68" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="550" y="311" font-size="13" font-weight="700" fill="var(--text)">External Notes</text>
+                <text x="550" y="330" font-size="11.5" class="mono" fill="var(--code)">work_notes.json · PLAN.md</text>
+                <text id="notes-status-text" x="550" y="347" font-size="11" class="mono" fill="var(--text-muted)">Outside Window ✓</text>
+              </g>
+
+              <!-- Animated Data Packet -->
+              <g id="packet-group" opacity="0">
+                <circle id="packet-halo" cx="0" cy="0" r="11" fill="var(--primary)" opacity="0.22"/>
+                <circle id="packet-dot" cx="0" cy="0" r="5.5" fill="var(--primary)"/>
+                <g id="packet-tag">
+                  <rect id="packet-tag-bg" x="-66" y="-14" width="132" height="22" rx="6" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.2"/>
+                  <text id="packet-tag-text" x="0" y="1" text-anchor="middle" font-size="11.5" class="mono" font-weight="600" fill="var(--text)">ctx</text>
+                </g>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Module Inspector Drawer -->
+          <div id="node-inspector" class="inspector-box hidden anim-in">
+            <div class="inspector-head">
+              <strong id="ni-title"></strong>
+              <button id="ni-close" class="btn btn-muted" style="padding: 2px 8px;"></button>
+            </div>
+            <p id="ni-desc" class="inspector-desc"></p>
+          </div>
+        </section>
+
+        <!-- Narration & Code -->
+        <section class="card">
+          <div class="section-head" style="align-items: flex-start; margin-bottom: 0;">
+            <div style="min-width: 0; flex: 1;">
+              <h3 id="step-heading"></h3>
+              <p id="step-desc" class="narration-desc"></p>
+            </div>
+            <span id="step-lines" class="badge-rect mono tint-muted" style="flex-shrink: 0;"></span>
+          </div>
+
+          <div id="step-callout" class="callout hidden"></div>
+
+          <div class="code-box">
+            <pre id="step-code" class="mono"></pre>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: Context Budget Meter + 3-Tab Inspector + Console -->
+      <div class="col-stack">
+
+        <!-- Panel 1: L1 Cache / Context Budget Meter -->
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-budget-title"></h2>
+            <span id="budget-badge" class="badge-rect mono tint-muted">0% budget</span>
+          </div>
+
+          <div class="budget-track">
+            <div id="budget-bar-active" class="budget-seg" style="width: 15%; background-color: var(--primary);"></div>
+            <div class="threshold-mark" title="75% Compaction Trigger"></div>
+          </div>
+
+          <div class="stats-grid mono">
+            <div class="stat-tile">
+              <div style="color: var(--text-muted);" id="ui-lbl-active"></div>
+              <div id="stat-active" class="stat-val">0</div>
+            </div>
+            <div class="stat-tile">
+              <div style="color: var(--warning);" id="ui-lbl-raw"></div>
+              <div id="stat-raw" class="stat-val" style="color: var(--warning);">0</div>
+            </div>
+            <div class="stat-tile">
+              <div style="color: var(--success);" id="ui-lbl-saved"></div>
+              <div id="stat-saved" class="stat-val" style="color: var(--success);">0%</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Panel 2: Interactive 3-Tab Inspector (Event Log / 3-Tier Skills / External PLAN.md) -->
+        <section class="card">
+          <div class="section-head" style="margin-bottom: 8px;">
+            <h2 id="ui-inspector-title"></h2>
+          </div>
+
+          <div class="view-tabs" role="tablist">
+            <button class="view-tab active" data-vtab="events" id="vtab-events"></button>
+            <button class="view-tab" data-vtab="skills" id="vtab-skills"></button>
+            <button class="view-tab" data-vtab="notes" id="vtab-notes"></button>
+          </div>
+
+          <div id="panel-events" class="view-panel mono"></div>
+          <div id="panel-skills" class="view-panel mono hidden"></div>
+          <div id="panel-notes" class="view-panel mono hidden">
+            <pre id="notes-pre"></pre>
+          </div>
+        </section>
+
+        <!-- Panel 3: Console -->
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-console-title"></h2>
+            <span id="disk-pill" class="badge-rect mono tint-muted">Lossless Log ✓</span>
+          </div>
+          <div id="console-output" class="console-box mono"></div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const UI_I18N = {
+      zh: {
+        pageTitle: "Lab 04 · 上下文工程：非破坏性 Compaction、三层 Skills 与外部笔记",
+        title: "Lab 04 · 上下文工程：非破坏性 Compaction、三层 Skills 与外部笔记",
+        subtitle: "把上下文当成有限 L1 Cache：用 3 层 Skills 省 82.9% 前缀，用安全 Turn 边界 CompactionEvent 压平长程曲线，用 PLAN.md 穿越记忆清空。",
+        themeLight: "浅色", themeDark: "深色",
+        tabs: {
+          skills_3tier: "支柱 1 · Skills 三层渐进加载",
+          compaction_safe: "支柱 2 · 非破坏性 Compaction & 边界",
+          external_notes: "支柱 3 · 外部笔记穿越压缩失忆",
+          full_pipeline: "全景 · 三大支柱协同长程闭环"
+        },
+        play: "自动播放", pause: "暂停播放", prev: "上一步", next: "下一步", reset: "重置",
+        kbdHint: "快捷键: ← / → 单步 · Space 播放", speedLabel: "速度",
+        speedSlow: "0.75x 慢速", speedMed: "1.0x 标准", speedFast: "1.5x 快速",
+        clickHint: "点击任意模块查看源码职责", close: "关闭",
+        svgZoneCore: "Harness 上下文内核 · labs/lab04_context_skills/",
+        svgZoneApi: "远端大模型工作集（L1 Cache）",
+        svgZoneSkills: "Skills 三层按需资产库",
+        svgZoneNotes: "窗口外持久化工作记忆",
+        svgSubRunner: "预算感知 + 技能调度",
+        budgetTitle: "L1 Cache 上下文水位（红线 = 75% 压缩阈值）",
+        lblActive: "活跃工作集 (est tok)", lblRaw: "未压缩全量 (est tok)", lblSaved: "上下文节省",
+        inspectorTitle: "三合一内部状态透视（随时手点切换）",
+        vtabs: { events: "1. 事件流 vs 压缩锚点", skills: "2. Skills 三层状态", notes: "3. 外部 PLAN.md" },
+        consoleTitle: "运行日志与磁盘无损状态"
+      },
+      en: {
+        pageTitle: "Lab 04 · Context Engineering: Compaction, 3-Tier Skills & External Notes",
+        title: "Lab 04 · Context Engineering: Compaction, 3-Tier Skills & External Notes",
+        subtitle: "Treat context as a scarce L1 Cache: save 82.9% static prefix via 3-tier Skills, flatten long runs via safe turn-boundary CompactionEvents, and survive wipes via external PLAN.md.",
+        themeLight: "Light", themeDark: "Dark",
+        tabs: {
+          skills_3tier: "Pillar 1 · 3-Tier Progressive Skills",
+          compaction_safe: "Pillar 2 · Non-Destructive Compaction",
+          external_notes: "Pillar 3 · External Notes Survival",
+          full_pipeline: "Overview · All 3 Pillars Combined"
+        },
+        play: "Auto Play", pause: "Pause", prev: "Prev", next: "Next", reset: "Reset",
+        kbdHint: "Keys: ← / → step · Space play", speedLabel: "Speed",
+        speedSlow: "0.75x Slow", speedMed: "1.0x Normal", speedFast: "1.5x Fast",
+        clickHint: "Click any module to inspect its role", close: "Close",
+        svgZoneCore: "Harness Context Core · labs/lab04_context_skills/",
+        svgZoneApi: "Remote LLM Working Set (L1 Cache)",
+        svgZoneSkills: "3-Tier Progressive Skills Store",
+        svgZoneNotes: "Out-of-Context Persistent Memory",
+        svgSubRunner: "Budget-aware + Skill dispatch",
+        budgetTitle: "L1 Cache Context Watermark (Red Line = 75% Trigger)",
+        lblActive: "Active Set (est tok)", lblRaw: "Uncompacted (est tok)", lblSaved: "Context Saved",
+        inspectorTitle: "3-in-1 Internal State Inspector (Switch freely)",
+        vtabs: { events: "1. Event Log & Cutoff", skills: "2. 3-Tier Skills State", notes: "3. External PLAN.md" },
+        consoleTitle: "Execution Console & Lossless Disk State"
+      }
+    };
+
+    const NODE_INFO = {
+      runner: {
+        title: { zh: "ContextEngineeredRunner · harness.py [L111–L262]", en: "ContextEngineeredRunner · harness.py [L111–L262]" },
+        desc: {
+          zh: "在每轮推理前先调用 compactor.maybe_compact(store) 检查预算水位，再调用 project_to_messages(store.events) 投影活跃上下文；工具返回时自动追加 SkillLoadedEvent 与 NoteUpdatedEvent。",
+          en: "Checks context budget via compactor.maybe_compact(store) before every LLM call, folds active context via project_to_messages(store.events), and records SkillLoadedEvent & NoteUpdatedEvent."
+        }
+      },
+      compactor: {
+        title: { zh: "ContextCompactor · compactor.py [L31–L185]", en: "ContextCompactor · compactor.py [L31–L185]" },
+        desc: {
+          zh: "通过 find_completed_turn_boundaries() 严格对齐安全 Turn 边界，绝不在 assistant(tool_calls) 与 role='tool' 之间切碎引发 HTTP 400；超过 75% 预算时追加不可变 CompactionEvent。",
+          en: "Aligns cuts strictly to completed turn boundaries via find_completed_turn_boundaries() so tool_call_id pairing never breaks (zero HTTP 400), appending immutable CompactionEvents at 75% budget."
+        }
+      },
+      store: {
+        title: { zh: "EventStore & Compaction-Aware Projections · events.py / projections.py", en: "EventStore & Compaction-Aware Projections · events.py / projections.py" },
+        desc: {
+          zh: "非破坏性压缩的核心：旧事件 seq<=cutoff 永远保留在 events.jsonl 磁盘中不动；project_to_messages() 只跳过它们并注入一条紧凑快照，而 ignore_compaction=True 可随时无损回放全量历史。",
+          en: "Core of non-destructive compaction: old events (seq<=cutoff) remain untouched in events.jsonl forever; project_to_messages() folds from the latest CompactionEvent while ignore_compaction=True replays full history."
+        }
+      },
+      tools: {
+        title: { zh: "ToolRegistry · tools.py [L99–L269]", en: "ToolRegistry · tools.py [L99–L269]" },
+        desc: {
+          zh: "把文件操作、load_skill (L2)、run_skill_script (L3) 与 read/update_work_notes 统一在有序注册表中，并通过 meta 回传触发结构化审计事件。",
+          en: "Unifies workspace FS tools, load_skill (L2), run_skill_script (L3), and read/update_work_notes in an ordered registry, emitting structured audit metadata."
+        }
+      },
+      api: {
+        title: { zh: "DeepSeek API（活跃 L1 工作集）", en: "DeepSeek API (Active Working Set)" },
+        desc: {
+          zh: "仅接收静态 Level-1 前缀 + 最新 Compaction 快照 + 近期完整轮次，避免长程任务中 Context Rot 导致推理质量断崖下跌。",
+          en: "Receives only static Level-1 prefix + latest compaction snapshot + recent complete turns, preventing Context Rot over long trajectories."
+        }
+      },
+      skills: {
+        title: { zh: "SkillRegistry · skills.py [L54–L171]", en: "SkillRegistry · skills.py [L54–L171]" },
+        desc: {
+          zh: "三层渐进式披露引擎：L1 仅解析 YAML Frontmatter 元数据常驻系统提示词（实测省 82.9% Token）；L2 按需读入完整 SKILL.md；L3 沙箱执行确定性 Python 脚本卸载精确算账与 Schema 校验。",
+          en: "3-tier progressive disclosure: L1 injects tiny frontmatter metadata (-82.9% prefix tokens), L2 loads SKILL.md on demand, L3 offloads deterministic arithmetic/validation to bundled Python scripts."
+        }
+      },
+      notes: {
+        title: { zh: "ExternalNotesStore · memory_notes.py [L26–L68]", en: "ExternalNotesStore · memory_notes.py [L26–L68]" },
+        desc: {
+          zh: "上下文窗口之外的结构化持久化工作记忆（work_notes.json + 自动渲染 PLAN.md），即使短期对话历史全部压缩清空也能瞬间接力续跑。",
+          en: "Structured working memory persisted outside the context window (work_notes.json + rendered PLAN.md), enabling exact continuity even after full short-term history compaction."
+        }
+      }
+    };
+
+    function t(v) {
+      return (v && typeof v === "object" && ("zh" in v || "en" in v)) ? (v[currentLang] ?? v.en ?? v.zh) : v;
+    }
+
+    const SCENARIOS = {
+      skills_3tier: [
+        {
+          turn: "LEVEL 1",
+          title: { zh: "Level 1 元数据常驻：162 tok vs 946 tok（省 82.9% 前缀！）", en: "Level 1 Metadata Only: 162 tok vs 946 tok (82.9% Prefix Saved!)" },
+          heading: { zh: "1. 启动绝不把所有 SKILL.md 塞进 System Prompt（软引用索引）", en: "1. Never Stuff All SOPs into System Prompt — Inject Soft-Ref Index" },
+          desc: {
+            zh: "SkillRegistry 启动时只扫描 3 个技能的 YAML Frontmatter（name + 一句话 description + triggers），生成仅 162 估算 Token 的静态目录。全量塞入需 946 Token，且技能越多注意力稀释越严重。",
+            en: "At boot, SkillRegistry parses only each skill's frontmatter (name + one-line description + triggers), producing a tiny 162-token static index instead of 946 bloated tokens."
+          },
+          lines: "skills.py L86–L117 · harness.py L99–L108",
+          code: {
+            zh: `# 实测数据 (--benchmark-skills-prefix):\n#   level1_est_tokens      = 162\n#   bloated_all_est_tokens = 946\n#   prefix_token_savings   = 82.9%  (静态前缀不变 -> KV Cache 友好!)`,
+            en: `# Measured (--benchmark-skills-prefix):\n#   level1_est_tokens      = 162\n#   bloated_all_est_tokens = 946\n#   prefix_token_savings   = 82.9%  (static prefix -> KV Cache friendly!)`
+          },
+          activeNodes: ["runner", "skills", "api"],
+          tone: "primary",
+          routes: [
+            { edge: "tools_to_skills", label: { zh: "scan */SKILL.md meta", en: "scan */SKILL.md meta" }, tone: "primary" },
+            { edge: "compactor_to_api", label: { zh: "L1 Index (162 tok)", en: "L1 Index (162 tok)" }, tone: "success" }
+          ],
+          status: { runner: "L1 Index=3 skills", compactor: "162 / 2200 (7%)", store: "seq=0 start", tools: "ready", api: "Prefix -82.9% ✓", skills: "L1 Metadata Only", notes: "Empty" },
+          budget: { active: 260, raw: 1044, cap: 2200, saved: 75.1 },
+          defaultVTab: "skills",
+          events: [
+            { seq: 0, type: "session_start", state: "active", text: { zh: "system_prompt (含 L1 元数据 162 tok) + goal='Audit ledger.csv'", en: "system_prompt (L1 meta 162 tok) + goal='Audit ledger.csv'" } }
+          ],
+          skillsState: [
+            { name: "csv_audit", l1: true, l2: false, l3: false, note: { zh: "仅常驻一行触发词", en: "1-line trigger only" } },
+            { name: "config_migration", l1: true, l2: false, l3: false, note: { zh: "未命中，零上下文开销", en: "Untriggered, 0 bloat" } },
+            { name: "code_review_checklist", l1: true, l2: false, l3: false, note: { zh: "未命中，零上下文开销", en: "Untriggered, 0 bloat" } }
+          ],
+          notesText: "# PLAN.md\n(not created yet)",
+          logs: [
+            "$ uv run python labs/lab04_context_skills/harness.py --benchmark-skills-prefix",
+            "level1_est_tokens=162 vs bloated_all_est_tokens=946 -> prefix_token_savings_pct=82.9%"
+          ]
+        },
+        {
+          turn: "LEVEL 2",
+          title: { zh: "任务命中 ledger.csv → 按需调用 load_skill('csv_audit')", en: "Task Matches ledger.csv → On-Demand load_skill('csv_audit')" },
+          heading: { zh: "2. Level 2 按需加载 SOP：只把当前要用的规则放进工作集", en: "2. Level 2 Streaming: Load Only the Active Skill's SOP" },
+          desc: {
+            zh: "模型看到用户目标提及 ledger.csv，命中 csv_audit 触发词，主动调用 load_skill('csv_audit')。此时另外两份无关技能（config_migration / code_review）依然留在磁盘上零占用！",
+            en: "Seeing 'ledger.csv', the model triggers load_skill('csv_audit') to pull in the exact audit SOP—while the other 2 skills stay cold on disk consuming zero tokens."
+          },
+          lines: "skills.py L119–L135 · tools.py L134–L143",
+          code: {
+            zh: `-> load_skill({"name": "csv_audit"})\n# 返回 csv_audit/SKILL.md 完整操作规程 + 可用 Level-3 脚本清单: ['audit_ledger.py']\nstore.append(SkillLoadedEvent(tier="level2_instructions", skill_name="csv_audit"))`,
+            en: `-> load_skill({"name": "csv_audit"})\n# Returns csv_audit/SKILL.md SOP + Level-3 script manifest: ['audit_ledger.py']\nstore.append(SkillLoadedEvent(tier="level2_instructions", skill_name="csv_audit"))`
+          },
+          activeNodes: ["runner", "tools", "skills", "store"],
+          tone: "purple",
+          routes: [
+            { edge: "runner_to_tools", label: { zh: "load_skill('csv_audit')", en: "load_skill('csv_audit')" }, tone: "purple" },
+            { edge: "tools_to_skills", label: { zh: "read SKILL.md (L2)", en: "read SKILL.md (L2)" }, tone: "purple" },
+            { edge: "tools_to_store", label: { zh: "SkillLoadedEvent(L2)", en: "SkillLoadedEvent(L2)" }, tone: "purple" }
+          ],
+          status: { runner: "Turn 01", compactor: "540 / 2200 (25%)", store: "seq=0..3", tools: "load_skill OK", api: "SOP Loaded", skills: "csv_audit L2 ON", notes: "Empty" },
+          budget: { active: 540, raw: 540, cap: 2200, saved: 0 },
+          defaultVTab: "skills",
+          events: [
+            { seq: 0, type: "session_start", state: "active", text: { zh: "L1 Index (3 skills)", en: "L1 Index (3 skills)" } },
+            { seq: 1, type: "llm_response", state: "active", text: { zh: "Turn 1: call load_skill('csv_audit')", en: "Turn 1: call load_skill('csv_audit')" } },
+            { seq: 2, type: "tool_result", state: "active", text: { zh: "# SKILL [csv_audit] SOP + scripts=['audit_ledger.py']", en: "# SKILL [csv_audit] SOP + scripts=['audit_ledger.py']" } },
+            { seq: 3, type: "skill_loaded", state: "anchor", text: { zh: "tier=level2_instructions · csv_audit", en: "tier=level2_instructions · csv_audit" } }
+          ],
+          skillsState: [
+            { name: "csv_audit", l1: true, l2: true, l3: false, note: { zh: "已按需载入完整 SOP", en: "SOP loaded on demand" } },
+            { name: "config_migration", l1: true, l2: false, l3: false, note: { zh: "保持休眠 (0 tok)", en: "Dormant (0 tok)" } },
+            { name: "code_review_checklist", l1: true, l2: false, l3: false, note: { zh: "保持休眠 (0 tok)", en: "Dormant (0 tok)" } }
+          ],
+          notesText: "# PLAN.md\n(pending script execution)",
+          logs: [
+            "[Turn 01] -> load_skill({'name': 'csv_audit'})",
+            "[SkillRegistry] Level-2 loaded: csv_audit/SKILL.md (scripts: ['audit_ledger.py'])"
+          ]
+        },
+        {
+          turn: "LEVEL 3",
+          title: { zh: "Level 3 确定性脚本卸载：拒绝 LLM 心算 30 行小数流水！", en: "Level 3 Script Offload: Zero LLM Arithmetic Hallucination!" },
+          heading: { zh: "3. run_skill_script() 执行精确 Decimal 脚本，100% 零误差", en: "3. Offload 30-Row Decimal Reconciliation to Deterministic Python" },
+          desc: {
+            zh: "遵循 SOP，模型不自己读 30 行 CSV 硬算加法，而是调 run_skill_script('csv_audit', 'audit_ledger.py', ['ledger.csv'])。确定性脚本毫秒级返回精确 Decimal 净额 10768.89 与全部 3 条异常流水！",
+            en: "Following the SOP, the model never adds 30 decimals mentally—it calls run_skill_script('csv_audit', 'audit_ledger.py', ['ledger.csv']) and gets exact Decimal net_balance=10768.89 + all 3 anomalies!"
+          },
+          lines: "skills.py L137–L171 · skills/csv_audit/scripts/audit_ledger.py",
+          code: {
+            zh: `-> run_skill_script("csv_audit", "audit_ledger.py", ["ledger.csv"])\n{\n  "total_rows": 30, "valid_rows": 27, "anomaly_count": 3,\n  "total_credits": "13419.04", "total_debits": "2650.15", "net_balance": "10768.89"\n}`,
+            en: `-> run_skill_script("csv_audit", "audit_ledger.py", ["ledger.csv"])\n{\n  "total_rows": 30, "valid_rows": 27, "anomaly_count": 3,\n  "total_credits": "13419.04", "total_debits": "2650.15", "net_balance": "10768.89"\n}`
+          },
+          callout: {
+            tone: "success",
+            text: {
+              zh: "铁律：凡是需要精确算账、正则扫描、Schema 强校验或批处理的步骤，一律作为 Skill Level-3 脚本卸载给确定性代码，LLM 只负责决策编排与解读结果。",
+              en: "Golden Rule: offload exact math, static analysis, schema validation, and batch transforms to Level-3 deterministic scripts; keep the LLM focused on orchestration and reasoning."
+            }
+          },
+          activeNodes: ["tools", "skills", "store"],
+          tone: "success",
+          routes: [
+            { edge: "tools_to_skills", label: { zh: "exec audit_ledger.py", en: "exec audit_ledger.py" }, tone: "success" },
+            { edge: "skills_to_tools", label: { zh: "exact net=10768.89!", en: "exact net=10768.89!" }, tone: "success" }
+          ],
+          status: { runner: "Turn 02", compactor: "760 / 2200 (35%)", store: "seq=0..6", tools: "L3 Script OK", api: "Verified JSON", skills: "csv_audit L3 ✓", notes: "Ready to persist" },
+          budget: { active: 760, raw: 760, cap: 2200, saved: 0 },
+          defaultVTab: "skills",
+          events: [
+            { seq: 0, type: "session_start", state: "active", text: { zh: "L1 Index (3 skills)", en: "L1 Index (3 skills)" } },
+            { seq: 3, type: "skill_loaded", state: "active", text: { zh: "L2 · csv_audit/SKILL.md", en: "L2 · csv_audit/SKILL.md" } },
+            { seq: 5, type: "tool_result", state: "active", text: { zh: "net_balance=10768.89 · 3 anomalies (negative, duplicate, unknown kind)", en: "net_balance=10768.89 · 3 anomalies (negative, duplicate, unknown kind)" } },
+            { seq: 6, type: "skill_loaded", state: "anchor", text: { zh: "tier=level3_script · audit_ledger.py ledger.csv", en: "tier=level3_script · audit_ledger.py ledger.csv" } }
+          ],
+          skillsState: [
+            { name: "csv_audit", l1: true, l2: true, l3: true, note: { zh: "L3 脚本精确算账完成 ✓", en: "L3 script exact audit ✓" } },
+            { name: "config_migration", l1: true, l2: false, l3: false, note: { zh: "保持休眠 (0 tok)", en: "Dormant (0 tok)" } },
+            { name: "code_review_checklist", l1: true, l2: false, l3: false, note: { zh: "保持休眠 (0 tok)", en: "Dormant (0 tok)" } }
+          ],
+          notesText: "# PLAN.md\n(next: persist net_balance=10768.89 to external notes)",
+          logs: [
+            "[Turn 02] -> run_skill_script('csv_audit', 'audit_ledger.py', ['ledger.csv'])",
+            "[Level-3 Script] exact Decimal net_balance=10768.89, anomaly_count=3 (0 hallucinations!)"
+          ]
+        }
+      ],
+
+      compaction_safe: [
+        {
+          turn: "OVERFLOW!",
+          title: { zh: "上下文水位撞破 75% 红线（1,820 / 2,200 tok）", en: "Context Hits 75% Red Line (1,820 / 2,200 tok)" },
+          heading: { zh: "1. 3 轮大文件读取把 L1 Cache 撑满，触发 ContextCompactor", en: "1. 3 Heavy Turns Fill L1 Cache → ContextCompactor Triggered" },
+          desc: {
+            zh: "经过 3 轮读取大文件与工具返回，活跃上下文涨到 1,820 估算 Token（82.7% > 75% 阈值）。如果继续盲塞，不仅 Token 费滚雪球，模型也会开始遗忘早期规则（Context Rot）。",
+            en: "After 3 heavy turns, active context hits 1,820 est tokens (82.7% > 75% trigger). Continuing blindly drives up cost and causes Context Rot."
+          },
+          lines: "compactor.py L134–L147 · harness.py L151–L160",
+          code: {
+            zh: `before_est, ratio = self.compactor.usage_ratio(store.events)\n# before_est=1820, budget=2200 -> ratio=82.7% >= 75% -> 触发压缩！`,
+            en: `before_est, ratio = self.compactor.usage_ratio(store.events)\n# before_est=1820, budget=2200 -> ratio=82.7% >= 75% -> trigger compaction!`
+          },
+          activeNodes: ["runner", "compactor", "store"],
+          tone: "warning",
+          routes: [
+            { edge: "runner_to_compactor", label: { zh: "check budget (82.7%!)", en: "check budget (82.7%!)" }, tone: "warning" },
+            { edge: "store_to_compactor", label: { zh: "events[0..6]", en: "events[0..6]" }, tone: "warning" }
+          ],
+          status: { runner: "Pre-Turn 04", compactor: "82.7% > 75%!", store: "7 events (seq 0..6)", tools: "Idle", api: "Waiting", skills: "L1 Active", notes: "Synced" },
+          budget: { active: 1820, raw: 1820, cap: 2200, saved: 0 },
+          defaultVTab: "events",
+          events: [
+            { seq: 0, type: "session_start", state: "active", text: { zh: "STATIC_SYSTEM + user_goal", en: "STATIC_SYSTEM + user_goal" } },
+            { seq: 1, type: "llm_response", state: "active", text: { zh: "Turn 1: tool_calls=[call_1]", en: "Turn 1: tool_calls=[call_1]" } },
+            { seq: 2, type: "tool_result", state: "active", text: { zh: "Turn 1: big chunk (~520 tok) [Turn 1 完整边界]", en: "Turn 1: big chunk (~520 tok) [Turn 1 boundary]" } },
+            { seq: 3, type: "llm_response", state: "active", text: { zh: "Turn 2: tool_calls=[call_2]", en: "Turn 2: tool_calls=[call_2]" } },
+            { seq: 4, type: "tool_result", state: "active", text: { zh: "Turn 2: big chunk (~520 tok) [Turn 2 完整边界]", en: "Turn 2: big chunk (~520 tok) [Turn 2 boundary]" } },
+            { seq: 5, type: "llm_response", state: "active", text: { zh: "Turn 3: tool_calls=[call_3]", en: "Turn 3: tool_calls=[call_3]" } },
+            { seq: 6, type: "tool_result", state: "active", text: { zh: "Turn 3: big chunk (~520 tok) [Turn 3 完整边界]", en: "Turn 3: big chunk (~520 tok) [Turn 3 boundary]" } }
+          ],
+          skillsState: [
+            { name: "csv_audit", l1: true, l2: true, l3: true, note: { zh: "已执行完", en: "Completed" } }
+          ],
+          notesText: "# PLAN.md\n- [x] Turn 1-2 finished\n- [ ] Continue Turn 4",
+          logs: [
+            "[ContextCompactor] usage=1820/2200 (82.7%) >= 75% threshold -> scanning safe turn boundaries..."
+          ]
+        },
+        {
+          turn: "SAFE CUT",
+          title: { zh: "关键深坑：为什么绝不能简单切 messages[-4:]？安全 Turn 边界对齐！", en: "Critical Invariant: Never Slice messages[-4:] — Align to Turn Boundary!" },
+          heading: { zh: "2. find_completed_turn_boundaries() 精准锁定 seq=4（绝不切碎配对）", en: "2. Snap Cut Strictly to seq=4 (Zero Orphaned tool_call_ids)" },
+          desc: {
+            zh: "如果粗暴截断落在 seq=3 和 seq=4 之间，压缩后就会剩下孤立的 role='tool'(call_2)，DeepSeek API 直接拒收 HTTP 400！select_safe_compaction_cut_seq() 扫描完整边界 [2, 4, 6]，保留最近 1 轮（Turn 3: seq 5..6），严格锁定 covers_through_seq=4。",
+            en: "Cutting naively between seq=3 and seq=4 leaves an orphaned role='tool' message -> HTTP 400! select_safe_compaction_cut_seq() finds complete boundaries [2, 4, 6], keeps Turn 3 (seq 5..6), and locks covers_through_seq=4."
+          },
+          lines: "compactor.py L31–L84",
+          code: {
+            zh: `boundaries = find_completed_turn_boundaries(store.events)  # -> [2, 4, 6]\ncut_seq = select_safe_compaction_cut_seq(store.events, preserve_recent_turns=1)\n# cut_seq == 4 -> 绝不会在 assistant(tool_calls) 与 tool 之间下刀！`,
+            en: `boundaries = find_completed_turn_boundaries(store.events)  # -> [2, 4, 6]\ncut_seq = select_safe_compaction_cut_seq(store.events, preserve_recent_turns=1)\n# cut_seq == 4 -> NEVER splits an assistant(tool_calls) / tool pair!`
+          },
+          callout: {
+            tone: "purple",
+            text: {
+              zh: "生产级排坑经验：无数开源 Agent 在长对话偶发 HTTP 400，根因就是滑窗截断把 assistant(tool_calls) 裁掉了、却把对应的 role='tool' 留在了窗口里。",
+              en: "Production gotcha: countless agents suffer mysterious HTTP 400 errors on long chats because sliding-window truncation drops assistant(tool_calls) while leaving its role='tool' orphan behind."
+            }
+          },
+          activeNodes: ["compactor", "store"],
+          tone: "purple",
+          routes: [
+            { edge: "compactor_to_store", label: { zh: "append CompactionEvent(seq=7)", en: "append CompactionEvent(seq=7)" }, tone: "purple" }
+          ],
+          status: { runner: "Pre-Turn 04", compactor: "cut_seq=4 ✓", store: "seq=7 anchor added", tools: "Idle", api: "Waiting", skills: "L1 Active", notes: "Synced" },
+          budget: { active: 840, raw: 1820, cap: 2200, saved: 53.8 },
+          defaultVTab: "events",
+          events: [
+            { seq: 0, type: "session_start", state: "active", text: { zh: "STATIC_SYSTEM + user_goal (永远保留!)", en: "STATIC_SYSTEM + user_goal (ALWAYS KEPT!)" } },
+            { seq: 1, type: "llm_response", state: "compacted", text: { zh: "Turn 1 (已折叠进 seq=7 快照 · 磁盘仍无损保留)", en: "Turn 1 (folded into seq=7 · lossless on disk)" } },
+            { seq: 2, type: "tool_result", state: "compacted", text: { zh: "Turn 1 big chunk (已跳过 · 磁盘仍无损保留)", en: "Turn 1 big chunk (skipped · lossless on disk)" } },
+            { seq: 3, type: "llm_response", state: "compacted", text: { zh: "Turn 2 (已折叠进 seq=7 快照 · 磁盘仍无损保留)", en: "Turn 2 (folded into seq=7 · lossless on disk)" } },
+            { seq: 4, type: "tool_result", state: "compacted", text: { zh: "Turn 2 big chunk (安全切分边界 covers_through_seq=4)", en: "Turn 2 big chunk (safe boundary covers_through_seq=4)" } },
+            { seq: 5, type: "llm_response", state: "active", text: { zh: "Turn 3: tool_calls=[call_3] (保留完整近期轮)", en: "Turn 3: tool_calls=[call_3] (recent turn kept)" } },
+            { seq: 6, type: "tool_result", state: "active", text: { zh: "Turn 3: call_3 result (1:1 配对完整!)", en: "Turn 3: call_3 result (1:1 pairing intact!)" } },
+            { seq: 7, type: "compaction", state: "anchor", text: { zh: "COMPACTION ANCHOR: covers seq 1..4 · 1820 -> 840 tok (-53.8%)", en: "COMPACTION ANCHOR: covers seq 1..4 · 1820 -> 840 tok (-53.8%)" } }
+          ],
+          skillsState: [
+            { name: "csv_audit", l1: true, l2: true, l3: true, note: { zh: "结论已浓缩进快照", en: "Findings condensed in snapshot" } }
+          ],
+          notesText: "# PLAN.md\n(intact on disk)",
+          logs: [
+            "[COMPACTION] seq=7 covers seq 1..4 | est_tokens: 1820 -> 840 (-53.8%!)",
+            "[EventStore] All 8 events preserved losslessly in events.jsonl (ignore_compaction=True can replay all!)"
+          ]
+        },
+        {
+          turn: "PROJECT",
+          title: { zh: "非破坏性投影生效：活跃上下文立省 53.8%，磁盘零丢失", en: "Non-Destructive Projection Live: -53.8% Active Context, 0 Data Loss" },
+          heading: { zh: "3. project_to_messages() 跳过 seq 1..4，注入高密度快照后继续 Turn 4", en: "3. Fold Forward From Anchor seq=7 & Send Lean Working Set to API" },
+          desc: {
+            zh: "发给 DeepSeek API 的消息从 8 条瘦身为 5 条：[system, user, COMPACTED_SNAPSHOT(1..4), Turn3_assistant, Turn3_tool]。前缀静态不动，配对 100% 合法，而磁盘上 seq=1..4 原封不动随时可时间旅行回查！",
+            en: "Wire messages shrink from 8 to 5: [system, user, COMPACTED_SNAPSHOT(1..4), Turn3_assistant, Turn3_tool]. Static prefix untouched, pairing 100% valid, raw seq=1..4 forever replayable on disk!"
+          },
+          lines: "projections.py L62–L124",
+          code: {
+            zh: `# project_to_messages(events) 实际发往模型 (840 tok):\n#   [0] system (静态)  [1] user  [2] COMPACTED_SNAPSHOT(seq 1..4)\n#   [3] assistant(call_3)  [4] tool(call_3)\n# project_to_messages(events, ignore_compaction=True) -> 仍还原全量 1,820 tok 现场！`,
+            en: `# project_to_messages(events) sent to model (840 tok):\n#   [0] system (static)  [1] user  [2] COMPACTED_SNAPSHOT(seq 1..4)\n#   [3] assistant(call_3)  [4] tool(call_3)\n# project_to_messages(events, ignore_compaction=True) -> still restores full 1,820 tok!`
+          },
+          activeNodes: ["store", "compactor", "api"],
+          tone: "success",
+          routes: [
+            { edge: "store_to_compactor", label: { zh: "fold after seq=4", en: "fold after seq=4" }, tone: "success" },
+            { edge: "compactor_to_api", label: { zh: "Lean Context (840 tok!)", en: "Lean Context (840 tok!)" }, tone: "success" }
+          ],
+          status: { runner: "Turn 04 Ready", compactor: "840 / 2200 (38%)", store: "8 events (lossless)", tools: "Idle", api: "Context Flattened ✓", skills: "L1 Active", notes: "Synced" },
+          budget: { active: 840, raw: 1820, cap: 2200, saved: 53.8 },
+          defaultVTab: "events",
+          events: [
+            { seq: 0, type: "session_start", state: "active", text: { zh: "STATIC_SYSTEM + user_goal", en: "STATIC_SYSTEM + user_goal" } },
+            { seq: 1, type: "llm_response", state: "compacted", text: { zh: "Turn 1 (skipped in wire view)", en: "Turn 1 (skipped in wire view)" } },
+            { seq: 2, type: "tool_result", state: "compacted", text: { zh: "Turn 1 result (skipped in wire view)", en: "Turn 1 result (skipped in wire view)" } },
+            { seq: 3, type: "llm_response", state: "compacted", text: { zh: "Turn 2 (skipped in wire view)", en: "Turn 2 (skipped in wire view)" } },
+            { seq: 4, type: "tool_result", state: "compacted", text: { zh: "Turn 2 result (cutoff=4)", en: "Turn 2 result (cutoff=4)" } },
+            { seq: 5, type: "llm_response", state: "active", text: { zh: "Turn 3: call_3 (ACTIVE)", en: "Turn 3: call_3 (ACTIVE)" } },
+            { seq: 6, type: "tool_result", state: "active", text: { zh: "Turn 3: result (ACTIVE)", en: "Turn 3: result (ACTIVE)" } },
+            { seq: 7, type: "compaction", state: "anchor", text: { zh: "ACTIVE SNAPSHOT -> Turn 4 sees 840 tok instead of 1820!", en: "ACTIVE SNAPSHOT -> Turn 4 sees 840 tok instead of 1820!" } }
+          ],
+          skillsState: [
+            { name: "csv_audit", l1: true, l2: true, l3: true, note: { zh: "已完成", en: "Done" } }
+          ],
+          notesText: "# PLAN.md\n- [x] Turn 1-3 logged\n- [ ] Ready for Turn 4 with 38% context budget",
+          logs: [
+            "[Turn 04] est_ctx=840 (38% budget) -> Context Rot neutralized!",
+            "Lossless guarantee: events.jsonl retains every raw byte of seq 0..7."
+          ]
+        }
+      ],
+
+      external_notes: [
+        {
+          turn: "PERSIST",
+          title: { zh: "把精确发现写入上下文之外：work_notes.json + PLAN.md", en: "Persist Verified State Outside Context: work_notes.json + PLAN.md" },
+          heading: { zh: "1. Turn 1 跑完财务脚本后，立刻落盘外部结构化笔记", en: "1. Persist Verified Audit Figures to External Notes Before Moving On" },
+          desc: {
+            zh: "Agent 调用 update_work_notes() 把刚算出的 net_balance=10768.89、3 条异常和下一步计划写入沙箱磁盘上的 work_notes.json（并自动渲染为人类可读 PLAN.md），摆脱对易失短期对话窗口的依赖。",
+            en: "The agent calls update_work_notes() to persist net_balance=10768.89, 3 anomalies, and next_step into work_notes.json + PLAN.md on disk—decoupling progress from volatile chat history."
+          },
+          lines: "memory_notes.py L26–L68 · tools.py L161–L177",
+          code: {
+            zh: `-> update_work_notes(\n    completed_steps=["Ran audit_ledger.py on ledger.csv"],\n    key_findings=["net_balance=10768.89", "3 anomalies: TX-1012, TX-1010, TX-1024"],\n    next_step="Migrate legacy_config.json using config_migration skill"\n)`,
+            en: `-> update_work_notes(\n    completed_steps=["Ran audit_ledger.py on ledger.csv"],\n    key_findings=["net_balance=10768.89", "3 anomalies: TX-1012, TX-1010, TX-1024"],\n    next_step="Migrate legacy_config.json using config_migration skill"\n)`
+          },
+          activeNodes: ["runner", "tools", "notes", "store"],
+          tone: "primary",
+          routes: [
+            { edge: "runner_to_tools", label: { zh: "update_work_notes()", en: "update_work_notes()" }, tone: "primary" },
+            { edge: "tools_to_notes", label: { zh: "write PLAN.md", en: "write PLAN.md" }, tone: "success" }
+          ],
+          status: { runner: "Turn 01", compactor: "690 / 2200 (31%)", store: "NoteUpdatedEvent", tools: "notes synced", api: "Waiting", skills: "csv_audit ✓", notes: "PLAN.md Saved ✓" },
+          budget: { active: 690, raw: 690, cap: 2200, saved: 0 },
+          defaultVTab: "notes",
+          events: [
+            { seq: 0, type: "session_start", state: "active", text: { zh: "2-step audit + config migration goal", en: "2-step audit + config migration goal" } },
+            { seq: 2, type: "tool_result", state: "active", text: { zh: "audit_ledger.py -> net_balance=10768.89", en: "audit_ledger.py -> net_balance=10768.89" } },
+            { seq: 4, type: "note_updated", state: "anchor", text: { zh: "completed=1 · next='Migrate legacy_config.json'", en: "completed=1 · next='Migrate legacy_config.json'" } }
+          ],
+          skillsState: [
+            { name: "csv_audit", l1: true, l2: true, l3: true, note: { zh: "已完成并落盘笔记", en: "Done & persisted" } },
+            { name: "config_migration", l1: true, l2: false, l3: false, note: { zh: "下一步待触发", en: "Next up" } }
+          ],
+          notesText: "# External Work Plan (`PLAN.md`)\n\n**Goal:** Audit ledger.csv & migrate legacy_config.json\n\n## Completed Steps\n- [x] Ran audit_ledger.py on ledger.csv\n\n## Key Findings\n- net_balance=10768.89\n- 3 anomalies: TX-1012, TX-1010, TX-1024\n\n## Next Step\n- [ ] Migrate legacy_config.json using config_migration skill",
+          logs: [
+            "[Turn 01] -> update_work_notes(...) => OK: Persisted work_notes.json and PLAN.md"
+          ]
+        },
+        {
+          turn: "HARD WIPE",
+          title: { zh: "极限压力测试：全量压缩清空 Turn 1 全部工具原文！", en: "Stress Test: Full Compaction Wipes Turn 1 Raw History!" },
+          heading: { zh: "2. preserve_recent=0 强制全清短期对话，但 PLAN.md 稳如泰山", en: "2. preserve_recent=0 Clears Short-Term History — PLAN.md Survives!" },
+          desc: {
+            zh: "在 Turn 2 前执行强制压缩（preserve_recent=0），把 Turn 1 全部原始工具返回清出活跃上下文。此时模型不再拥有 Turn 1 的原始 CSV/JSON 工具帧，但快照提醒它可以调用 read_work_notes()。",
+            en: "Before Turn 2, hard compaction (preserve_recent=0) clears Turn 1's raw tool frames from active context. The snapshot reminds the model to call read_work_notes()."
+          },
+          lines: "tests/test_lab04_core.py L269–L295",
+          code: {
+            zh: `compactor = ContextCompactor(budget_tokens=99999, preserve_recent_turns=0)\n# Turn 2 前强制清空短期历史 -> 活跃上下文只剩 system + user + snapshot！`,
+            en: `compactor = ContextCompactor(budget_tokens=99999, preserve_recent_turns=0)\n# Forced full wipe before Turn 2 -> active context holds only system + user + snapshot!`
+          },
+          activeNodes: ["compactor", "store", "notes"],
+          tone: "warning",
+          routes: [
+            { edge: "compactor_to_store", label: { zh: "wipe short-term (keep=0)", en: "wipe short-term (keep=0)" }, tone: "warning" }
+          ],
+          status: { runner: "Pre-Turn 02", compactor: "Full Wipe (keep=0)", store: "seq=5 Compaction", tools: "Idle", api: "Short-term Cleared", skills: "L1 Active", notes: "PLAN.md Intact ✓" },
+          budget: { active: 310, raw: 690, cap: 2200, saved: 55.1 },
+          defaultVTab: "notes",
+          events: [
+            { seq: 0, type: "session_start", state: "active", text: { zh: "STATIC_SYSTEM + user_goal", en: "STATIC_SYSTEM + user_goal" } },
+            { seq: 1, type: "llm_response", state: "compacted", text: { zh: "Turn 1 (WIPED from active context)", en: "Turn 1 (WIPED from active context)" } },
+            { seq: 2, type: "tool_result", state: "compacted", text: { zh: "Turn 1 audit result (WIPED from active context)", en: "Turn 1 audit result (WIPED from active context)" } },
+            { seq: 5, type: "compaction", state: "anchor", text: { zh: "covers seq 1..4 · Call read_work_notes() to resume!", en: "covers seq 1..4 · Call read_work_notes() to resume!" } }
+          ],
+          skillsState: [
+            { name: "csv_audit", l1: true, l2: true, l3: true, note: { zh: "结果安全存于 PLAN.md", en: "Results safe in PLAN.md" } }
+          ],
+          notesText: "# External Work Plan (`PLAN.md`) [UNAFFECTED BY WIPE!]\n\n## Completed Steps\n- [x] Ran audit_ledger.py on ledger.csv\n\n## Key Findings\n- net_balance=10768.89\n- 3 anomalies: TX-1012, TX-1010, TX-1024\n\n## Next Step\n- [ ] Migrate legacy_config.json using config_migration skill",
+          logs: [
+            "[COMPACTION] Forced full short-term wipe (preserve_recent=0): 690 -> 310 est tok",
+            "[ExternalNotes] work_notes.json & PLAN.md completely unaffected on disk!"
+          ]
+        },
+        {
+          turn: "RECOVERY",
+          title: { zh: "Turn 2 调用 read_work_notes() → 瞬间接力零返工！", en: "Turn 2 Calls read_work_notes() → Instant Zero-Rework Continuity!" },
+          heading: { zh: "3. 精准找回 10768.89 与下一步，直接切入配置迁移任务", en: "3. Recovers Exact 10768.89 & Moves Straight to Task 2 Without Rework" },
+          desc: {
+            zh: "Turn 2 模型调 read_work_notes() 读回结构化 JSON，立刻确认 Task 1 已完成且拿到精确数字 10768.89，直接跳过返工、继续执行 Task 2（config_migration 技能）并顺利交付！",
+            en: "Turn 2 calls read_work_notes(), instantly sees Task 1 is already complete with exact net_balance=10768.89, avoids re-running Task 1, and finishes Task 2 (config_migration) cleanly!"
+          },
+          lines: "tools.py L157–L160 · tests/test_lab04_core.py L290–L301",
+          code: {
+            zh: `-> read_work_notes()\n# 精准取回外部持久化进度：net_balance=10768.89 + next_step="Migrate legacy_config.json"\n# 零重复劳动，直接进入 config_migration 技能并校验通过！`,
+            en: `-> read_work_notes()\n# Instant external state recovery: net_balance=10768.89 + next_step="Migrate legacy_config.json"\n# Zero rework—jumps straight into config_migration & passes validate_schema.py!`
+          },
+          callout: {
+            tone: "success",
+            text: {
+              zh: "长程 Agent 不崩盘的秘密：Compaction 管“给 L1 Cache 腾空间”，外部笔记（PLAN.md / progress.json）管“跨几十轮不丢主线状态”，两者相辅相成。",
+              en: "Secret to durable long-horizon agents: Compaction keeps L1 Cache lean while external notes (PLAN.md / work_notes.json) anchor durable task progress across dozens of turns."
+            }
+          },
+          activeNodes: ["runner", "tools", "notes", "api"],
+          tone: "success",
+          routes: [
+            { edge: "notes_to_tools", label: { zh: "work_notes.json -> 10768.89", en: "work_notes.json -> 10768.89" }, tone: "success" },
+            { edge: "compactor_to_api", label: { zh: "Recovered State -> Final", en: "Recovered State -> Final" }, tone: "success" }
+          ],
+          status: { runner: "Completed ✓", compactor: "460 / 2200 (21%)", store: "Lossless Complete", tools: "read_work_notes OK", api: "Exact Answer ✓", skills: "2/3 Skills Used", notes: "All Steps [x] ✓" },
+          budget: { active: 460, raw: 1120, cap: 2200, saved: 58.9 },
+          defaultVTab: "notes",
+          events: [
+            { seq: 5, type: "compaction", state: "anchor", text: { zh: "Compaction Anchor (covers seq 1..4)", en: "Compaction Anchor (covers seq 1..4)" } },
+            { seq: 7, type: "tool_result", state: "active", text: { zh: "read_work_notes() -> recovered net_balance=10768.89!", en: "read_work_notes() -> recovered net_balance=10768.89!" } },
+            { seq: 9, type: "session_end", state: "active", text: { zh: "COMPLETED: Verified audit + valid config_v2.json!", en: "COMPLETED: Verified audit + valid config_v2.json!" } }
+          ],
+          skillsState: [
+            { name: "csv_audit", l1: true, l2: true, l3: true, note: { zh: "L1->L2->L3 完成 ✓", en: "L1->L2->L3 Done ✓" } },
+            { name: "config_migration", l1: true, l2: true, l3: true, note: { zh: "validate_schema.py -> valid:true ✓", en: "validate_schema.py -> valid:true ✓" } },
+            { name: "code_review_checklist", l1: true, l2: false, l3: false, note: { zh: "全程零干扰 (0 tok)", en: "Never loaded (0 tok)" } }
+          ],
+          notesText: "# External Work Plan (`PLAN.md`)\n\n## Completed Steps\n- [x] Audited ledger.csv via csv_audit L3 script (net=10768.89, 3 anomalies)\n- [x] Migrated legacy_config.json -> config_v2.json\n- [x] Verified config_v2.json via validate_schema.py (valid=true)\n\n## Next Step\n- [ ] (done)",
+          logs: [
+            "[Turn 02] -> read_work_notes() => recovered exact findings after full wipe!",
+            "[Turn 04] validate_schema.py config_v2.json => {'valid': true}",
+            "[SessionEnd] status=completed | context_savings=58.9% | 0 hallucinations!"
+          ]
+        }
+      ],
+
+      full_pipeline: [
+        {
+          turn: "OVERVIEW",
+          title: { zh: "全景闭环：L1 省前缀 + L2/L3 按需卸载 + 非破坏性压缩 + PLAN.md", en: "Full Loop: L1 Slim Prefix + L2/L3 Offload + Compaction + PLAN.md" },
+          heading: { zh: "三大上下文工程支柱协同工作，彻底驯服长程任务", en: "All Three Context Pillars Operating in Concert" },
+          desc: {
+            zh: "1) Skills Level 1 把静态前缀压低 82.9%；2) 命中任务才加载 Level 2 SOP 并卸载 Level 3 确定性脚本；3) 上下文逼近 75% 时在安全 Turn 边界追加非破坏性 CompactionEvent；4) 外部 PLAN.md 锚定跨阶段主线进度。下一步 Lab 05 将把它们全部解耦为 Cordis 风格的可逆插件！",
+            en: "1) Level-1 Skills cut static prefix by 82.9%; 2) Level-2 SOPs & Level-3 scripts run strictly on demand; 3) Safe turn-boundary CompactionEvents flatten working-set growth; 4) External PLAN.md anchors durable state. Next in Lab 05: turn all of them into Cordis-style revertible plugins!"
+          },
+          lines: "labs/lab04_context_skills/ (All 7 Modules)",
+          code: {
+            zh: `# 上下文工程全景公式:\n#   ActiveContext = Static(L1_Skills) + Latest(CompactionSnapshot) + Recent(CompleteTurns)\n#   ExactCompute  = Offloaded(L3_SkillScripts)\n#   LongMemory    = External(work_notes.json / PLAN.md)\n#   AuditTruth    = Lossless(events.jsonl)`,
+            en: `# Context Engineering Architecture:\n#   ActiveContext = Static(L1_Skills) + Latest(CompactionSnapshot) + Recent(CompleteTurns)\n#   ExactCompute  = Offloaded(L3_SkillScripts)\n#   LongMemory    = External(work_notes.json / PLAN.md)\n#   AuditTruth    = Lossless(events.jsonl)`
+          },
+          activeNodes: ["runner", "compactor", "store", "tools", "api", "skills", "notes"],
+          tone: "success",
+          routes: [
+            { edge: "compactor_to_api", label: { zh: "Flat Working Set", en: "Flat Working Set" }, tone: "success" },
+            { edge: "tools_to_skills", label: { zh: "L2/L3 On-Demand", en: "L2/L3 On-Demand" }, tone: "purple" },
+            { edge: "tools_to_notes", label: { zh: "External PLAN.md", en: "External PLAN.md" }, tone: "primary" }
+          ],
+          status: { runner: "All Pillars Active", compactor: "460 / 2200 (21%)", store: "Lossless JSONL ✓", tools: "7 Tools Ordered", api: "High SNR + KV Hit", skills: "-82.9% Prefix ✓", notes: "PLAN.md Synced ✓" },
+          budget: { active: 460, raw: 1820, cap: 2200, saved: 74.7 },
+          defaultVTab: "skills",
+          events: [
+            { seq: 0, type: "session_start", state: "active", text: { zh: "L1 Metadata Index (-82.9% prefix)", en: "L1 Metadata Index (-82.9% prefix)" } },
+            { seq: 3, type: "skill_loaded", state: "compacted", text: { zh: "csv_audit L2/L3 -> exact Decimal 10768.89", en: "csv_audit L2/L3 -> exact Decimal 10768.89" } },
+            { seq: 4, type: "note_updated", state: "compacted", text: { zh: "Persisted work_notes.json & PLAN.md", en: "Persisted work_notes.json & PLAN.md" } },
+            { seq: 7, type: "compaction", state: "anchor", text: { zh: "Non-destructive Compaction (1820 -> 460 tok, -74.7%)", en: "Non-destructive Compaction (1820 -> 460 tok, -74.7%)" } },
+            { seq: 11, type: "skill_loaded", state: "active", text: { zh: "config_migration L2/L3 -> validate_schema valid:true", en: "config_migration L2/L3 -> validate_schema valid:true" } }
+          ],
+          skillsState: [
+            { name: "csv_audit", l1: true, l2: true, l3: true, note: { zh: "L1 -> L2 -> L3 ✓", en: "L1 -> L2 -> L3 ✓" } },
+            { name: "config_migration", l1: true, l2: true, l3: true, note: { zh: "L1 -> L2 -> L3 ✓", en: "L1 -> L2 -> L3 ✓" } },
+            { name: "code_review_checklist", l1: true, l2: false, l3: false, note: { zh: "未触发，0 污染 ✓", en: "Dormant, 0 bloat ✓" } }
+          ],
+          notesText: "# External Work Plan (`PLAN.md`)\n- [x] csv_audit L3 exact balance = 10768.89 (3 anomalies)\n- [x] config_migration -> config_v2.json (validator PASS)\n- [ ] Next chapter: Lab 05 Cordis-style RAII PluginScope!",
+          logs: [
+            "Lab 04 Complete: 3/3 offline tests PASS | L1 prefix savings = 82.9% | Compaction savings = 74.7%",
+            "Ready for Lab 05: Refactor all capabilities into Cordis-inspired RAII plugins!"
+          ]
+        }
+      ]
+    };
+
+    // =========================================================================
+    // State & DOM
+    // =========================================================================
+    const ALL_NODES = ["runner", "compactor", "store", "tools", "api", "skills", "notes"];
+    const ALL_EDGES = [
+      "runner_to_compactor", "store_to_compactor", "compactor_to_store", "compactor_to_api",
+      "api_to_store", "runner_to_store", "runner_to_tools", "tools_to_store",
+      "tools_to_skills", "skills_to_tools", "tools_to_notes", "notes_to_tools"
+    ];
+
+    let currentLang = "zh";
+    let currentTheme = "dark";
+    let currentMode = "skills_3tier";
+    let currentStep = 0;
+    let currentVTab = "skills";
+    let userPinnedVTab = false;
+    let isPlaying = false;
+    let playTimer = null;
+    let playIntervalMs = 2900;
+    let selectedNodeId = null;
+    let rafId = null;
+
+    try {
+      const sl = localStorage.getItem("lab04_walkthrough_lang");
+      if (sl === "zh" || sl === "en") currentLang = sl;
+      const st = localStorage.getItem("lab04_walkthrough_theme");
+      if (st === "dark" || st === "light") currentTheme = st;
+    } catch (_) {}
+
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      title: $("ui-title"), subtitle: $("ui-subtitle"),
+      langZh: $("lang-zh"), langEn: $("lang-en"),
+      btnTheme: $("btn-theme"), themeIcon: $("theme-icon"), themeLabel: $("ui-theme-label"),
+      modeBtns: Array.from(document.querySelectorAll(".mode-pill")),
+      btnPlay: $("btn-play"), iconPlay: $("icon-play"), iconPause: $("icon-pause"), uiPlayLabel: $("ui-play-label"),
+      btnPrev: $("btn-prev"), btnNext: $("btn-next"), btnReset: $("btn-reset"),
+      kbdHint: $("ui-kbd-hint"), speedLabel: $("ui-speed-label"), speedSelect: $("speed-select"),
+      optSlow: $("opt-slow"), optMed: $("opt-med"), optFast: $("opt-fast"),
+      stepCounter: $("step-counter"), timelineDots: $("timeline-dots"),
+      turnBadge: $("turn-badge"), stageTitle: $("stage-title"), clickHint: $("ui-click-hint"),
+      nodeInspector: $("node-inspector"), niTitle: $("ni-title"), niDesc: $("ni-desc"), niClose: $("ni-close"),
+      stepHeading: $("step-heading"), stepDesc: $("step-desc"), stepLines: $("step-lines"),
+      stepCallout: $("step-callout"), stepCode: $("step-code"),
+      runnerStatus: $("runner-status-text"), compactorStatus: $("compactor-status-text"),
+      storeStatus: $("store-status-text"), toolsStatus: $("tools-status-text"),
+      apiStatus: $("api-status-text"), skillsStatus: $("skills-status-text"), notesStatus: $("notes-status-text"),
+      packetGroup: $("packet-group"), packetHalo: $("packet-halo"), packetDot: $("packet-dot"),
+      packetTag: $("packet-tag"), packetTagBg: $("packet-tag-bg"), packetTagText: $("packet-tag-text"),
+      budgetTitle: $("ui-budget-title"), budgetBadge: $("budget-badge"), budgetBarActive: $("budget-bar-active"),
+      statActive: $("stat-active"), statRaw: $("stat-raw"), statSaved: $("stat-saved"),
+      inspectorTitle: $("ui-inspector-title"), viewTabs: Array.from(document.querySelectorAll(".view-tab")),
+      panelEvents: $("panel-events"), panelSkills: $("panel-skills"), panelNotes: $("panel-notes"), notesPre: $("notes-pre"),
+      consoleTitle: $("ui-console-title"), consoleOutput: $("console-output")
+    };
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    function toneToVar(tone) {
+      if (tone === "success") return "var(--success)";
+      if (tone === "warning") return "var(--warning)";
+      if (tone === "error") return "var(--error)";
+      if (tone === "purple") return "var(--purple)";
+      return "var(--primary)";
+    }
+    function toneToTint(tone) {
+      if (tone === "success") return "tint-success";
+      if (tone === "warning") return "tint-warning";
+      if (tone === "error") return "tint-error";
+      if (tone === "purple") return "tint-purple";
+      return "tint-primary";
+    }
+
+    function applyTheme() {
+      document.documentElement.setAttribute("data-theme", currentTheme);
+      const dict = UI_I18N[currentLang];
+      els.themeIcon.textContent = currentTheme === "dark" ? "☀" : "☾";
+      els.themeLabel.textContent = currentTheme === "dark" ? dict.themeLight : dict.themeDark;
+    }
+
+    function applyStaticChrome() {
+      const dict = UI_I18N[currentLang];
+      document.documentElement.lang = currentLang === "zh" ? "zh-CN" : "en";
+      document.title = dict.pageTitle;
+      els.title.textContent = dict.title;
+      els.subtitle.textContent = dict.subtitle;
+      els.langZh.classList.toggle("active", currentLang === "zh");
+      els.langEn.classList.toggle("active", currentLang === "en");
+
+      $("tab-skills_3tier").textContent = dict.tabs.skills_3tier;
+      $("tab-compaction_safe").textContent = dict.tabs.compaction_safe;
+      $("tab-external_notes").textContent = dict.tabs.external_notes;
+      $("tab-full_pipeline").textContent = dict.tabs.full_pipeline;
+
+      els.btnPrev.textContent = dict.prev;
+      els.btnNext.textContent = dict.next;
+      els.btnReset.textContent = dict.reset;
+      els.kbdHint.textContent = dict.kbdHint;
+      els.speedLabel.textContent = dict.speedLabel;
+      els.optSlow.textContent = dict.speedSlow;
+      els.optMed.textContent = dict.speedMed;
+      els.optFast.textContent = dict.speedFast;
+      els.clickHint.textContent = dict.clickHint;
+      els.niClose.textContent = dict.close;
+
+      $("svg-zone-core").textContent = dict.svgZoneCore;
+      $("svg-zone-api").textContent = dict.svgZoneApi;
+      $("svg-zone-skills").textContent = dict.svgZoneSkills;
+      $("svg-zone-notes").textContent = dict.svgZoneNotes;
+      $("svg-sub-runner").textContent = dict.svgSubRunner;
+
+      els.budgetTitle.textContent = dict.budgetTitle;
+      $("ui-lbl-active").textContent = dict.lblActive;
+      $("ui-lbl-raw").textContent = dict.lblRaw;
+      $("ui-lbl-saved").textContent = dict.lblSaved;
+      els.inspectorTitle.textContent = dict.inspectorTitle;
+      $("vtab-events").textContent = dict.vtabs.events;
+      $("vtab-skills").textContent = dict.vtabs.skills;
+      $("vtab-notes").textContent = dict.vtabs.notes;
+      els.consoleTitle.textContent = dict.consoleTitle;
+
+      applyTheme();
+      updatePlayButton();
+      renderNodeInspector();
+    }
+
+    function renderNodeInspector() {
+      if (!selectedNodeId || !NODE_INFO[selectedNodeId]) { els.nodeInspector.classList.add("hidden"); return; }
+      const info = NODE_INFO[selectedNodeId];
+      els.niTitle.textContent = t(info.title);
+      els.niDesc.textContent = t(info.desc);
+      els.nodeInspector.classList.remove("hidden");
+    }
+
+    function renderTimeline() {
+      const steps = SCENARIOS[currentMode];
+      els.timelineDots.innerHTML = "";
+      steps.forEach((s, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "timeline-dot mono";
+        btn.textContent = `${idx + 1}. ${s.turn}`;
+        if (idx === currentStep) {
+          btn.classList.add(toneToTint(s.tone));
+          btn.style.color = toneToVar(s.tone);
+          btn.style.fontWeight = "700";
+        } else if (idx < currentStep) btn.style.color = "var(--text)";
+        btn.addEventListener("click", () => { stopPlayback(); currentStep = idx; userPinnedVTab = false; render(); });
+        els.timelineDots.appendChild(btn);
+      });
+    }
+
+    function renderDiagram(step) {
+      const color = toneToVar(step.tone);
+      ALL_NODES.forEach(nodeId => {
+        const ring = document.getElementById(`ring-${nodeId}`);
+        const card = document.querySelector(`#node-${nodeId} .node-card-rect`);
+        const active = step.activeNodes.includes(nodeId);
+        ring.setAttribute("stroke", active ? color : "transparent");
+        ring.classList.toggle("node-pulse", active);
+        card.setAttribute("stroke", active ? color : "var(--border)");
+      });
+
+      const routeMap = new Map((step.routes || []).map(r => [r.edge, r]));
+      ALL_EDGES.forEach(edgeId => {
+        const path = document.getElementById(`edge-${edgeId}`);
+        if (!path) return;
+        const route = routeMap.get(edgeId);
+        if (route) {
+          const rTone = route.tone || step.tone;
+          path.setAttribute("stroke", toneToVar(rTone));
+          path.setAttribute("stroke-width", "2.6");
+          path.setAttribute("marker-end", `url(#arrow-${rTone})`);
+          path.classList.add("active-edge");
+        } else {
+          path.setAttribute("stroke", "var(--border)");
+          path.setAttribute("stroke-width", "1.6");
+          path.setAttribute("marker-end", "url(#arrow-idle)");
+          path.classList.remove("active-edge");
+        }
+      });
+
+      const st = step.status;
+      els.runnerStatus.textContent = st.runner;
+      els.compactorStatus.textContent = st.compactor;
+      els.storeStatus.textContent = st.store;
+      els.toolsStatus.textContent = st.tools;
+      els.apiStatus.textContent = st.api;
+      els.skillsStatus.textContent = st.skills;
+      els.notesStatus.textContent = st.notes;
+
+      animateRoutes(step.routes || []);
+    }
+
+    function animateRoutes(routes) {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      if (!routes || routes.length === 0) { els.packetGroup.setAttribute("opacity", "0"); return; }
+      els.packetGroup.setAttribute("opacity", "1");
+      const segDuration = 1150;
+      const startTime = performance.now();
+
+      function tick(now) {
+        const elapsed = now - startTime;
+        const totalDur = segDuration * routes.length;
+        const loopT = elapsed % totalDur;
+        const idx = Math.min(routes.length - 1, Math.floor(loopT / segDuration));
+        const localT = (loopT - idx * segDuration) / segDuration;
+        const eased = localT < 0.5 ? 2 * localT * localT : 1 - Math.pow(-2 * localT + 2, 2) / 2;
+
+        const route = routes[idx];
+        const pathEl = document.getElementById(`edge-${route.edge}`);
+        if (pathEl) {
+          const pt = pathEl.getPointAtLength(pathEl.getTotalLength() * eased);
+          const color = toneToVar(route.tone || "primary");
+          els.packetDot.setAttribute("cx", pt.x); els.packetDot.setAttribute("cy", pt.y); els.packetDot.setAttribute("fill", color);
+          els.packetHalo.setAttribute("cx", pt.x); els.packetHalo.setAttribute("cy", pt.y); els.packetHalo.setAttribute("fill", color);
+
+          const label = t(route.label) || "";
+          let textPx = 0;
+          for (const ch of label) textPx += ch.charCodeAt(0) > 255 ? 12.5 : 7.4;
+          const approxWidth = Math.max(96, Math.min(250, textPx + 20));
+          const halfW = approxWidth / 2;
+          const clampedX = Math.max(halfW + 10, Math.min(758 - halfW, pt.x));
+          const offsetY = pt.y < 52 ? 28 : -18;
+
+          els.packetTag.setAttribute("transform", `translate(${clampedX}, ${pt.y + offsetY})`);
+          els.packetTagBg.setAttribute("x", -halfW);
+          els.packetTagBg.setAttribute("width", approxWidth);
+          els.packetTagBg.setAttribute("stroke", color);
+          els.packetTagText.textContent = label;
+        }
+        rafId = requestAnimationFrame(tick);
+      }
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function applyVTabVisibility() {
+      els.viewTabs.forEach(b => b.classList.toggle("active", b.dataset.vtab === currentVTab));
+      els.panelEvents.classList.toggle("hidden", currentVTab !== "events");
+      els.panelSkills.classList.toggle("hidden", currentVTab !== "skills");
+      els.panelNotes.classList.toggle("hidden", currentVTab !== "notes");
+    }
+
+    function renderRightPanels(step) {
+      const b = step.budget;
+      const pct = Math.min(100, Math.round((b.active / b.cap) * 100));
+      els.statActive.textContent = b.active;
+      els.statRaw.textContent = b.raw;
+      els.statSaved.textContent = `${b.saved}%`;
+      els.budgetBarActive.style.width = `${pct}%`;
+
+      if (pct >= 75) {
+        els.budgetBarActive.style.backgroundColor = "var(--error)";
+        els.budgetBadge.textContent = `${pct}% >= 75% TRIGGER!`;
+        els.budgetBadge.className = "badge-rect mono tint-error";
+        els.budgetBadge.style.color = "var(--error)";
+      } else if (b.saved > 30) {
+        els.budgetBarActive.style.backgroundColor = "var(--success)";
+        els.budgetBadge.textContent = `${pct}% budget (-${b.saved}%)`;
+        els.budgetBadge.className = "badge-rect mono tint-success";
+        els.budgetBadge.style.color = "var(--success)";
+      } else {
+        els.budgetBarActive.style.backgroundColor = "var(--primary)";
+        els.budgetBadge.textContent = `${pct}% budget`;
+        els.budgetBadge.className = "badge-rect mono tint-primary";
+        els.budgetBadge.style.color = "var(--primary)";
+      }
+
+      if (!userPinnedVTab && step.defaultVTab) currentVTab = step.defaultVTab;
+      applyVTabVisibility();
+
+      // Tab 1: Event Log
+      els.panelEvents.innerHTML = "";
+      (step.events || []).forEach(ev => {
+        const div = document.createElement("div");
+        const isComp = ev.state === "compacted";
+        const isAnchor = ev.state === "anchor";
+        const tint = isAnchor ? "tint-purple" : isComp ? "tint-muted" : "tint-primary";
+        const badge = isAnchor ? "ANCHOR" : isComp ? "ON DISK ONLY" : "ACTIVE";
+        const bCol = isAnchor ? "var(--purple)" : isComp ? "var(--text-muted)" : "var(--primary)";
+        div.className = `ev-row ${tint}${isComp ? " compacted" : ""}`;
+        div.innerHTML = `
+          <div class="ev-row-head">
+            <strong>[seq=${ev.seq}] ${escapeHtml(ev.type)}</strong>
+            <span style="font-weight:700;color:${bCol};">${badge}</span>
+          </div>
+          <div style="color:var(--text-muted);">${escapeHtml(t(ev.text))}</div>
+        `;
+        els.panelEvents.appendChild(div);
+      });
+
+      // Tab 2: Skills 3-Tier
+      els.panelSkills.innerHTML = "";
+      (step.skillsState || []).forEach(s => {
+        const pill = (lbl, on, tone) =>
+          `<span class="tier-pill ${on ? toneToTint(tone) : ""}" style="${on ? `color:${toneToVar(tone)};font-weight:700;` : ""}">${lbl}</span>`;
+        const div = document.createElement("div");
+        div.className = "skill-row";
+        div.innerHTML = `
+          <div style="display:flex;justify-content:space-between;gap:8px;">
+            <strong>${escapeHtml(s.name)}</strong>
+            <span style="color:var(--text-muted);">${escapeHtml(t(s.note))}</span>
+          </div>
+          <div class="tier-pills">
+            ${pill("L1 Metadata", s.l1, "primary")}
+            ${pill("L2 SKILL.md", s.l2, "purple")}
+            ${pill("L3 Script", s.l3, "success")}
+          </div>
+        `;
+        els.panelSkills.appendChild(div);
+      });
+
+      // Tab 3: External PLAN.md
+      els.notesPre.textContent = step.notesText || "";
+
+      // Console
+      els.consoleOutput.innerHTML = "";
+      (step.logs || []).forEach(line => {
+        const div = document.createElement("div");
+        div.className = "console-line";
+        if (line.includes("COMPACTION")) { div.style.color = "var(--purple)"; div.style.fontWeight = "700"; }
+        else if (line.includes("82.9%") || line.includes("10768.89") || line.includes("valid': true") || line.includes("PASS")) { div.style.color = "var(--success)"; }
+        else if (line.includes("82.7%")) { div.style.color = "var(--warning)"; }
+        div.textContent = line || "\u00A0";
+        els.consoleOutput.appendChild(div);
+      });
+      els.consoleOutput.scrollTop = els.consoleOutput.scrollHeight;
+    }
+
+    function render() {
+      const steps = SCENARIOS[currentMode];
+      const step = steps[currentStep];
+
+      els.stepCounter.textContent = `Step ${currentStep + 1} / ${steps.length}`;
+      els.btnPrev.disabled = currentStep === 0;
+      els.btnNext.disabled = currentStep === steps.length - 1;
+
+      els.turnBadge.textContent = step.turn;
+      els.turnBadge.className = `badge-rect mono ${toneToTint(step.tone)}`;
+      els.turnBadge.style.color = toneToVar(step.tone);
+      els.stageTitle.textContent = t(step.title);
+
+      els.stepHeading.textContent = t(step.heading);
+      els.stepDesc.textContent = t(step.desc);
+      els.stepLines.textContent = step.lines;
+      els.stepCode.textContent = t(step.code);
+
+      if (step.callout) {
+        els.stepCallout.className = `callout ${toneToTint(step.callout.tone)}`;
+        els.stepCallout.textContent = t(step.callout.text);
+      } else {
+        els.stepCallout.className = "callout hidden";
+      }
+
+      renderTimeline();
+      renderDiagram(step);
+      renderRightPanels(step);
+    }
+
+    function updatePlayButton() {
+      const dict = UI_I18N[currentLang];
+      els.iconPlay.classList.toggle("hidden", isPlaying);
+      els.iconPause.classList.toggle("hidden", !isPlaying);
+      els.uiPlayLabel.textContent = isPlaying ? dict.pause : dict.play;
+    }
+    function stopPlayback() { isPlaying = false; if (playTimer) { clearInterval(playTimer); playTimer = null; } updatePlayButton(); }
+    function startPlayback() {
+      const steps = SCENARIOS[currentMode];
+      if (currentStep >= steps.length - 1) { currentStep = 0; userPinnedVTab = false; render(); }
+      isPlaying = true; updatePlayButton();
+      if (playTimer) clearInterval(playTimer);
+      playTimer = setInterval(() => {
+        const list = SCENARIOS[currentMode];
+        if (currentStep < list.length - 1) { currentStep += 1; userPinnedVTab = false; render(); }
+        else stopPlayback();
+      }, playIntervalMs);
+    }
+    function setLanguage(lang) {
+      if (lang !== "zh" && lang !== "en") return;
+      currentLang = lang;
+      try { localStorage.setItem("lab04_walkthrough_lang", lang); } catch (_) {}
+      applyStaticChrome(); render();
+    }
+
+    els.langZh.addEventListener("click", () => setLanguage("zh"));
+    els.langEn.addEventListener("click", () => setLanguage("en"));
+    els.btnTheme.addEventListener("click", () => {
+      currentTheme = currentTheme === "dark" ? "light" : "dark";
+      try { localStorage.setItem("lab04_walkthrough_theme", currentTheme); } catch (_) {}
+      applyTheme();
+    });
+    els.btnPlay.addEventListener("click", () => isPlaying ? stopPlayback() : startPlayback());
+    els.btnPrev.addEventListener("click", () => { stopPlayback(); if (currentStep > 0) { currentStep -= 1; userPinnedVTab = false; render(); } });
+    els.btnNext.addEventListener("click", () => { stopPlayback(); if (currentStep < SCENARIOS[currentMode].length - 1) { currentStep += 1; userPinnedVTab = false; render(); } });
+    els.btnReset.addEventListener("click", () => { stopPlayback(); currentStep = 0; userPinnedVTab = false; render(); });
+    els.speedSelect.addEventListener("change", (e) => { playIntervalMs = Number(e.target.value) || 2900; if (isPlaying) startPlayback(); });
+    els.modeBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        stopPlayback(); currentMode = btn.dataset.mode; currentStep = 0; userPinnedVTab = false;
+        els.modeBtns.forEach(b => b.classList.toggle("active", b.dataset.mode === currentMode));
+        render();
+      });
+    });
+    els.viewTabs.forEach(btn => {
+      btn.addEventListener("click", () => { currentVTab = btn.dataset.vtab; userPinnedVTab = true; applyVTabVisibility(); });
+    });
+    ALL_NODES.forEach(nodeId => {
+      const el = document.getElementById(`node-${nodeId}`);
+      if (el) el.addEventListener("click", () => { selectedNodeId = selectedNodeId === nodeId ? null : nodeId; renderNodeInspector(); });
+    });
+    els.niClose.addEventListener("click", () => { selectedNodeId = null; renderNodeInspector(); });
+    window.addEventListener("keydown", (e) => {
+      if (e.target && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+      if (e.key === "ArrowRight") { e.preventDefault(); stopPlayback(); if (currentStep < SCENARIOS[currentMode].length - 1) { currentStep += 1; userPinnedVTab = false; render(); } }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); stopPlayback(); if (currentStep > 0) { currentStep -= 1; userPinnedVTab = false; render(); } }
+      else if (e.key === " ") { e.preventDefault(); if (isPlaying) stopPlayback(); else startPlayback(); }
+    });
+
+    applyStaticChrome();
+    render();
+  </script>
+</body>
+</html>

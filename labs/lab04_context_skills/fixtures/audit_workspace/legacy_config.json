@@ -1,0 +1,12 @@
+{
+  "svc_name": "harness-eval-gateway",
+  "env": "staging",
+  "host": "eval.internal.studio",
+  "port": 8443,
+  "use_tls": true,
+  "timeout_sec": 15,
+  "retry_max": 9,
+  "legacy_mode": true,
+  "debug_dump_secrets": true,
+  "features": ["tracing", "compaction", "skills", "tracing", "anti_cheat"]
+}

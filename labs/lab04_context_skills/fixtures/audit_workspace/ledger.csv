@@ -1,0 +1,31 @@
+tx_id,date,kind,amount,memo
+TX-1001,2026-11-01,credit,1250.50,Enterprise subscription
+TX-1002,2026-11-01,debit,310.25,Cloud GPU cluster
+TX-1003,2026-11-02,credit,840.00,Consulting milestone
+TX-1004,2026-11-02,debit,125.40,CI runner quota
+TX-1005,2026-11-03,credit,499.99,Seat expansion
+TX-1006,2026-11-03,debit,89.10,Object storage
+TX-1007,2026-11-04,credit,2100.00,Annual renewal
+TX-1008,2026-11-04,debit,640.75,Database cluster
+TX-1009,2026-11-05,credit,320.15,API overage billing
+TX-1010,2026-11-05,debit,45.00,Domain renewal
+TX-1011,2026-11-06,credit,780.40,Support retainer
+TX-1012,2026-11-06,debit,-50.00,ANOMALY negative debit
+TX-1013,2026-11-07,credit,1500.00,Enterprise add-on
+TX-1014,2026-11-07,debit,215.30,CDN egress
+TX-1015,2026-11-08,credit,615.80,Pro tier batch
+TX-1016,2026-11-08,debit,180.00,Monitoring SaaS
+TX-1017,2026-11-09,credit,925.25,Training workshop
+TX-1018,2026-11-09,debit,74.90,Email gateway
+TX-1019,2026-11-10,credit,430.00,Plugin marketplace
+TX-1010,2026-11-10,debit,99.00,ANOMALY duplicate tx_id
+TX-1021,2026-11-11,credit,1120.60,Team seats
+TX-1022,2026-11-11,debit,305.45,Inference tokens
+TX-1023,2026-11-12,credit,540.00,SDK license
+TX-1024,2026-11-12,refund,120.00,ANOMALY unknown kind
+TX-1025,2026-11-13,credit,890.75,Custom integration
+TX-1026,2026-11-13,debit,195.00,Security audit tool
+TX-1027,2026-11-14,credit,1340.10,Annual upgrade
+TX-1028,2026-11-14,debit,410.80,Dedicated VPC
+TX-1029,2026-11-15,credit,275.50,Micro-tier pack
+TX-1030,2026-11-15,debit,68.20,Backup snapshot
