@@ -16,7 +16,7 @@
   <img alt="Python & TypeScript" src="https://img.shields.io/badge/Python%20%2B%20TypeScript-Node%2022%2B-1D4ED8?style=flat-square" />
   <img alt="零第三方 Agent 框架" src="https://img.shields.io/badge/Labs%2001--09-零第三方%20Agent%20框架-1F2937?style=flat-square" />
   <img alt="离线测试" src="https://img.shields.io/badge/离线测试-34%20项通过%20(24%20Py%20%2B%2010%20TS)-047857?style=flat-square" />
-  <img alt="交互可视化" src="https://img.shields.io/badge/交互演示-12%20个双语网页-374151?style=flat-square" />
+  <a href="https://mazzen-z.github.io/Learn_Harness/"><img alt="交互可视化" src="https://img.shields.io/badge/在线交互演示-12%20个双语网页-374151?style=flat-square" /></a>
 </p>
 
 绝大多数 Agent 教程把运行时藏在厚重的框架封装之后。一旦生产环境出现 Prefix KV Cache 击穿、多任务写坏工作目录、模型陷入重复报错死循环，或会话异常退出留下孤儿进程，黑盒封装让你无从下手。
@@ -108,12 +108,12 @@ npm run lab12:offline
 
 | 章节 | 目录 | 核心实现与验证 | 交互演示 | 状态 |
 | :---: | :--- | :--- | :---: | :---: |
-| **01** | [`lab01_raw_loop`](./labs/lab01_raw_loop/README.md) | 裸 `httpx` 循环、`ToolRegistry`、Wire 抓包、DeepSeek Prefix KV Cache 击穿对照与 `reasoning_content` 保活 | [打开](./labs/lab01_raw_loop/visualizer.html) | 已完成 |
-| **02** | [`lab02_event_eval`](./labs/lab02_event_eval/README.md) | Append-Only `EventStore`、三路确定性投影、崩溃一致续跑 `--resume`、离线时间旅行与防作弊评测器 | [打开](./labs/lab02_event_eval/visualizer.html) | 已完成 |
-| **03** | [`lab03_aci_recovery`](./labs/lab03_aci_recovery/README.md) | 防呆 ACI 工具（`ast.parse` 事务回滚 + 94% 测试日志蒸馏）、三阶错误恢复熔断与受控 A/B 评测 | [打开](./labs/lab03_aci_recovery/visualizer.html) | 已完成 |
-| **04** | [`lab04_context_skills`](./labs/lab04_context_skills/README.md) | 非破坏性安全 Turn 边界压缩、三层渐进 Skills（实测省 82.9% 前缀 Token）与外部笔记 `PLAN.md` 持久化 | [打开](./labs/lab04_context_skills/visualizer.html) | 已完成 |
-| **05** | [`lab05_cordis_plugins`](./labs/lab05_cordis_plugins/README.md) | 150 行 Cordis 风格 RAII 微内核、LIFO 析构栈、服务级联清理、5 大接缝与 20 次热插拔零泄漏验证 | [打开](./labs/lab05_cordis_plugins/visualizer.html) | 已完成 |
-| **06** | [`lab06_mcp_subagent`](./labs/lab06_mcp_subagent/README.md) | 零依赖原生 JSON-RPC 2.0 `stdio` MCP（三原语 + RAII 回收）、只读 Sub-agent 噪声隔离（>90%）与 K=3 去噪门禁 | [打开](./labs/lab06_mcp_subagent/visualizer.html) | 已完成 |
+| **01** | [`lab01_raw_loop`](./labs/lab01_raw_loop/README.md) | 裸 `httpx` 循环、`ToolRegistry`、Wire 抓包、DeepSeek Prefix KV Cache 击穿对照与 `reasoning_content` 保活 | [打开](https://mazzen-z.github.io/Learn_Harness/labs/lab01_raw_loop/visualizer.html) | 已完成 |
+| **02** | [`lab02_event_eval`](./labs/lab02_event_eval/README.md) | Append-Only `EventStore`、三路确定性投影、崩溃一致续跑 `--resume`、离线时间旅行与防作弊评测器 | [打开](https://mazzen-z.github.io/Learn_Harness/labs/lab02_event_eval/visualizer.html) | 已完成 |
+| **03** | [`lab03_aci_recovery`](./labs/lab03_aci_recovery/README.md) | 防呆 ACI 工具（`ast.parse` 事务回滚 + 94% 测试日志蒸馏）、三阶错误恢复熔断与受控 A/B 评测 | [打开](https://mazzen-z.github.io/Learn_Harness/labs/lab03_aci_recovery/visualizer.html) | 已完成 |
+| **04** | [`lab04_context_skills`](./labs/lab04_context_skills/README.md) | 非破坏性安全 Turn 边界压缩、三层渐进 Skills（实测省 82.9% 前缀 Token）与外部笔记 `PLAN.md` 持久化 | [打开](https://mazzen-z.github.io/Learn_Harness/labs/lab04_context_skills/visualizer.html) | 已完成 |
+| **05** | [`lab05_cordis_plugins`](./labs/lab05_cordis_plugins/README.md) | 150 行 Cordis 风格 RAII 微内核、LIFO 析构栈、服务级联清理、5 大接缝与 20 次热插拔零泄漏验证 | [打开](https://mazzen-z.github.io/Learn_Harness/labs/lab05_cordis_plugins/visualizer.html) | 已完成 |
+| **06** | [`lab06_mcp_subagent`](./labs/lab06_mcp_subagent/README.md) | 零依赖原生 JSON-RPC 2.0 `stdio` MCP（三原语 + RAII 回收）、只读 Sub-agent 噪声隔离（>90%）与 K=3 去噪门禁 | [打开](https://mazzen-z.github.io/Learn_Harness/labs/lab06_mcp_subagent/visualizer.html) | 已完成 |
 
 ### Phase 2A：前沿 Coding Harness 插件化进阶（Labs 07–09）
 
@@ -121,9 +121,9 @@ npm run lab12:offline
 
 | 章节 | 目录 | 核心实现与验证 | 交互演示 | 状态 |
 | :---: | :--- | :--- | :---: | :---: |
-| **07** | [`lab07_taskgraph_bg`](./labs/lab07_taskgraph_bg/README.md) | 持久化 DAG `TaskGraphStore`（DFS 防环 + 自动解锁）、3.5ms 非阻塞后台任务、保 KV Cache 双接缝通知回流与 RAII 秒杀孤儿进程 | [打开](./labs/lab07_taskgraph_bg/visualizer.html) | 已完成 |
-| **08** | [`lab08_worktree_lanes`](./labs/lab08_worktree_lanes/README.md) | 真实 `git worktree` 隔离通道（双通道并发改同一文件零冲突、主工作区 100% 干净）、零 `.pyc` 污染 Diff 提炼、DAG 守卫联动与 RAII 选择性回收 | [打开](./labs/lab08_worktree_lanes/visualizer.html) | 已完成 |
-| **09** | [`lab09_agent_teams`](./labs/lab09_agent_teams/README.md) | 异步多 Agent 团队：CAS 原子抢单、游标持久化 JSONL 邮箱、`Condition` 零空转 Idle/Wake、独立 Verifier 打回重修与优雅停机握手 | [打开](./labs/lab09_agent_teams/visualizer.html) | 已完成 |
+| **07** | [`lab07_taskgraph_bg`](./labs/lab07_taskgraph_bg/README.md) | 持久化 DAG `TaskGraphStore`（DFS 防环 + 自动解锁）、3.5ms 非阻塞后台任务、保 KV Cache 双接缝通知回流与 RAII 秒杀孤儿进程 | [打开](https://mazzen-z.github.io/Learn_Harness/labs/lab07_taskgraph_bg/visualizer.html) | 已完成 |
+| **08** | [`lab08_worktree_lanes`](./labs/lab08_worktree_lanes/README.md) | 真实 `git worktree` 隔离通道（双通道并发改同一文件零冲突、主工作区 100% 干净）、零 `.pyc` 污染 Diff 提炼、DAG 守卫联动与 RAII 选择性回收 | [打开](https://mazzen-z.github.io/Learn_Harness/labs/lab08_worktree_lanes/visualizer.html) | 已完成 |
+| **09** | [`lab09_agent_teams`](./labs/lab09_agent_teams/README.md) | 异步多 Agent 团队：CAS 原子抢单、游标持久化 JSONL 邮箱、`Condition` 零空转 Idle/Wake、独立 Verifier 打回重修与优雅停机握手 | [打开](https://mazzen-z.github.io/Learn_Harness/labs/lab09_agent_teams/visualizer.html) | 已完成 |
 
 ### Phase 2B：商业级 TypeScript 运行时与前沿 Harness 拆解（Labs 10–12 · TypeScript）
 
@@ -131,9 +131,9 @@ npm run lab12:offline
 
 | 章节 | 目录 | 核心实现与验证 | 交互演示 | 状态 |
 | :---: | :--- | :--- | :---: | :---: |
-| **10** | [`lab10_ts_langgraph`](./labs/lab10_ts_langgraph/README.md) | 商业级 `@langchain/langgraph`（TS）：零原生编译坑的 `NodeSqliteSaver`（`node:sqlite` WAL + `WRITES_IDX_MAP`）、跨进程 HITL `interrupt()` / `Command({ resume })` 零重算续跑、Zod 契约与 SQLite Time-Travel 分叉 | [打开](./labs/lab10_ts_langgraph/visualizer.html) | 已完成 |
-| **11** | [`lab11_ts_hybrid_arch`](./labs/lab11_ts_hybrid_arch/README.md) | TypeScript 混合生产架构：外层 LangGraph.js × 内层白盒 TS RAII 微内核与真实 `stdio` MCP（96.5% 噪声屏蔽、84ms `AbortSignal` 取消）+ 2026 商业框架选型矩阵 | [打开](./labs/lab11_ts_hybrid_arch/visualizer.html) | 已完成 |
-| **12** | [`lab12_harness_dissection`](./labs/lab12_harness_dissection/README.md) | 源码级双强横向拆解：**Claude Agent SDK**（6 步权限管道陷阱 + Deferred Tool Search 省 90.6% 前缀）vs **DeepSeek `dsh` / Cordis**（响应式 `inject()` LIFO 级联 + 4 层配置锁 + 多模型纯投影）、融合原型与正式 **[`PHASE3_RFC.md`](./labs/lab12_harness_dissection/PHASE3_RFC.md)** | [打开](./labs/lab12_harness_dissection/visualizer.html) | 已完成 |
+| **10** | [`lab10_ts_langgraph`](./labs/lab10_ts_langgraph/README.md) | 商业级 `@langchain/langgraph`（TS）：零原生编译坑的 `NodeSqliteSaver`（`node:sqlite` WAL + `WRITES_IDX_MAP`）、跨进程 HITL `interrupt()` / `Command({ resume })` 零重算续跑、Zod 契约与 SQLite Time-Travel 分叉 | [打开](https://mazzen-z.github.io/Learn_Harness/labs/lab10_ts_langgraph/visualizer.html) | 已完成 |
+| **11** | [`lab11_ts_hybrid_arch`](./labs/lab11_ts_hybrid_arch/README.md) | TypeScript 混合生产架构：外层 LangGraph.js × 内层白盒 TS RAII 微内核与真实 `stdio` MCP（96.5% 噪声屏蔽、84ms `AbortSignal` 取消）+ 2026 商业框架选型矩阵 | [打开](https://mazzen-z.github.io/Learn_Harness/labs/lab11_ts_hybrid_arch/visualizer.html) | 已完成 |
+| **12** | [`lab12_harness_dissection`](./labs/lab12_harness_dissection/README.md) | 源码级双强横向拆解：**Claude Agent SDK**（6 步权限管道陷阱 + Deferred Tool Search 省 90.6% 前缀）vs **DeepSeek `dsh` / Cordis**（响应式 `inject()` LIFO 级联 + 4 层配置锁 + 多模型纯投影）、融合原型与正式 **[`PHASE3_RFC.md`](./labs/lab12_harness_dissection/PHASE3_RFC.md)** | [打开](https://mazzen-z.github.io/Learn_Harness/labs/lab12_harness_dissection/visualizer.html) | 已完成 |
 
 ---
 

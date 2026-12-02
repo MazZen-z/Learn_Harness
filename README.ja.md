@@ -16,7 +16,7 @@
   <img alt="Python & TypeScript" src="https://img.shields.io/badge/Python%20%2B%20TypeScript-Node%2022%2B-1D4ED8?style=flat-square" />
   <img alt="エージェントフレームワーク不使用" src="https://img.shields.io/badge/Labs%2001--09-フレームワーク不使用-1F2937?style=flat-square" />
   <img alt="オフラインテスト" src="https://img.shields.io/badge/オフラインテスト-34%20件成功%20(24%20Py%20%2B%2010%20TS)-047857?style=flat-square" />
-  <img alt="ビジュアライザー" src="https://img.shields.io/badge/ビジュアライザー-12%20本%20(EN%2FZH)-374151?style=flat-square" />
+  <a href="https://mazzen-z.github.io/Learn_Harness/"><img alt="ビジュアライザー" src="https://img.shields.io/badge/ライブデモ-12%20本%20(EN%2FZH)-374151?style=flat-square" /></a>
 </p>
 
 多くの AI エージェント入門は、ランタイムの挙動をフレームワークの裏側に隠してしまいます。しかし本番運用で KV Cache の無効化、作業ツリーの競合破壊、エラーの無限ループ、孤立サブプロセスの残留が起きたとき、ブラックボックスのラッパーでは原因を追えません。
@@ -100,12 +100,12 @@ npm run lab12:offline
 
 | 章 | ディレクトリ | 実装と検証のポイント | 可視化 | 状況 |
 | :---: | :--- | :--- | :---: | :---: |
-| **01** | [`lab01_raw_loop`](./labs/lab01_raw_loop/README.md) | 生 `httpx` ループ、`ToolRegistry`、Wire キャプチャ、DeepSeek Prefix KV Cache 検証と `reasoning_content` 保持 | [開く](./labs/lab01_raw_loop/visualizer.html) | 完了 |
-| **02** | [`lab02_event_eval`](./labs/lab02_event_eval/README.md) | Append-Only `EventStore`、3 系統の決定的射影、クラッシュ復旧 `--resume`、タイムトラベル再生と不正防止評価器 | [開く](./labs/lab02_event_eval/visualizer.html) | 完了 |
-| **03** | [`lab03_aci_recovery`](./labs/lab03_aci_recovery/README.md) | ポカヨケ ACI ツール（`ast.parse` ロールバック + 94% テストノイズ圧縮）、3 段階エラー遮断と A/B ベンチマーク | [開く](./labs/lab03_aci_recovery/visualizer.html) | 完了 |
-| **04** | [`lab04_context_skills`](./labs/lab04_context_skills/README.md) | 安全な Turn 境界での非破壊圧縮、3 層漸進ロード Skills（Prefix トークン 82.9% 削減）と外部ノート `PLAN.md` | [開く](./labs/lab04_context_skills/visualizer.html) | 完了 |
-| **05** | [`lab05_cordis_plugins`](./labs/lab05_cordis_plugins/README.md) | 150 行 Cordis 風 RAII マイクロカーネル、LIFO 破棄スタック、サービス依存カスケード、5 標準シームと 20 回ホットスワップ検証 | [開く](./labs/lab05_cordis_plugins/visualizer.html) | 完了 |
-| **06** | [`lab06_mcp_subagent`](./labs/lab06_mcp_subagent/README.md) | ゼロ依存 JSON-RPC 2.0 `stdio` MCP（3 プリミティブ + RAII 終了）、読み取り専用サブエージェント隔離（90% 超ノイズ遮断）と K=3 ゲート | [開く](./labs/lab06_mcp_subagent/visualizer.html) | 完了 |
+| **01** | [`lab01_raw_loop`](./labs/lab01_raw_loop/README.md) | 生 `httpx` ループ、`ToolRegistry`、Wire キャプチャ、DeepSeek Prefix KV Cache 検証と `reasoning_content` 保持 | [開く](https://mazzen-z.github.io/Learn_Harness/labs/lab01_raw_loop/visualizer.html) | 完了 |
+| **02** | [`lab02_event_eval`](./labs/lab02_event_eval/README.md) | Append-Only `EventStore`、3 系統の決定的射影、クラッシュ復旧 `--resume`、タイムトラベル再生と不正防止評価器 | [開く](https://mazzen-z.github.io/Learn_Harness/labs/lab02_event_eval/visualizer.html) | 完了 |
+| **03** | [`lab03_aci_recovery`](./labs/lab03_aci_recovery/README.md) | ポカヨケ ACI ツール（`ast.parse` ロールバック + 94% テストノイズ圧縮）、3 段階エラー遮断と A/B ベンチマーク | [開く](https://mazzen-z.github.io/Learn_Harness/labs/lab03_aci_recovery/visualizer.html) | 完了 |
+| **04** | [`lab04_context_skills`](./labs/lab04_context_skills/README.md) | 安全な Turn 境界での非破壊圧縮、3 層漸進ロード Skills（Prefix トークン 82.9% 削減）と外部ノート `PLAN.md` | [開く](https://mazzen-z.github.io/Learn_Harness/labs/lab04_context_skills/visualizer.html) | 完了 |
+| **05** | [`lab05_cordis_plugins`](./labs/lab05_cordis_plugins/README.md) | 150 行 Cordis 風 RAII マイクロカーネル、LIFO 破棄スタック、サービス依存カスケード、5 標準シームと 20 回ホットスワップ検証 | [開く](https://mazzen-z.github.io/Learn_Harness/labs/lab05_cordis_plugins/visualizer.html) | 完了 |
+| **06** | [`lab06_mcp_subagent`](./labs/lab06_mcp_subagent/README.md) | ゼロ依存 JSON-RPC 2.0 `stdio` MCP（3 プリミティブ + RAII 終了）、読み取り専用サブエージェント隔離（90% 超ノイズ遮断）と K=3 ゲート | [開く](https://mazzen-z.github.io/Learn_Harness/labs/lab06_mcp_subagent/visualizer.html) | 完了 |
 
 ### Phase 2A：最先端 Coding Harness プラグイン拡張（Labs 07–09）
 
@@ -113,9 +113,9 @@ npm run lab12:offline
 
 | 章 | ディレクトリ | 実装と検証のポイント | 可視化 | 状況 |
 | :---: | :--- | :--- | :---: | :---: |
-| **07** | [`lab07_taskgraph_bg`](./labs/lab07_taskgraph_bg/README.md) | 永続 DAG `TaskGraphStore`（DFS 循環検知 + 自動アンロック）、3.5ms 非同期ワーカー、KV Cache を壊さない二重シーム通知と RAII 孤立プロセス回収 | [開く](./labs/lab07_taskgraph_bg/visualizer.html) | 完了 |
-| **08** | [`lab08_worktree_lanes`](./labs/lab08_worktree_lanes/README.md) | 実 `git worktree` 実行レーン（同一ファイルの並行編集でも main は 100% クリーン）、`.pyc` 汚染防止 Diff 抽出、DAG 連動と RAII 選択的回収 | [開く](./labs/lab08_worktree_lanes/visualizer.html) | 完了 |
-| **09** | [`lab09_agent_teams`](./labs/lab09_agent_teams/README.md) | 非同期マルチエージェントチーム：CAS 排他タスク取得、カーソル永続 JSONL メールボックス、`Condition` Idle/Wake、独立 Verifier 差し戻し修正とグレースフル停止 | [開く](./labs/lab09_agent_teams/visualizer.html) | 完了 |
+| **07** | [`lab07_taskgraph_bg`](./labs/lab07_taskgraph_bg/README.md) | 永続 DAG `TaskGraphStore`（DFS 循環検知 + 自動アンロック）、3.5ms 非同期ワーカー、KV Cache を壊さない二重シーム通知と RAII 孤立プロセス回収 | [開く](https://mazzen-z.github.io/Learn_Harness/labs/lab07_taskgraph_bg/visualizer.html) | 完了 |
+| **08** | [`lab08_worktree_lanes`](./labs/lab08_worktree_lanes/README.md) | 実 `git worktree` 実行レーン（同一ファイルの並行編集でも main は 100% クリーン）、`.pyc` 汚染防止 Diff 抽出、DAG 連動と RAII 選択的回収 | [開く](https://mazzen-z.github.io/Learn_Harness/labs/lab08_worktree_lanes/visualizer.html) | 完了 |
+| **09** | [`lab09_agent_teams`](./labs/lab09_agent_teams/README.md) | 非同期マルチエージェントチーム：CAS 排他タスク取得、カーソル永続 JSONL メールボックス、`Condition` Idle/Wake、独立 Verifier 差し戻し修正とグレースフル停止 | [開く](https://mazzen-z.github.io/Learn_Harness/labs/lab09_agent_teams/visualizer.html) | 完了 |
 
 ### Phase 2B：商用 TypeScript ランタイムと最先端ハーネス解剖（Labs 10–12 · TypeScript）
 
@@ -123,9 +123,9 @@ npm run lab12:offline
 
 | 章 | ディレクトリ | 実装と検証のポイント | 可視化 | 状況 |
 | :---: | :--- | :--- | :---: | :---: |
-| **10** | [`lab10_ts_langgraph`](./labs/lab10_ts_langgraph/README.md) | 商用 `@langchain/langgraph`（TS）：ネイティブコンパイル不要の `NodeSqliteSaver`（`node:sqlite` WAL + `WRITES_IDX_MAP`）、再計算 0 のクロスプロセス HITL `interrupt()` / `Command({ resume })`、Zod 契約検証と Time-Travel 分岐 | [開く](./labs/lab10_ts_langgraph/visualizer.html) | 完了 |
-| **11** | [`lab11_ts_hybrid_arch`](./labs/lab11_ts_hybrid_arch/README.md) | TypeScript ハイブリッド本番構成：外層 LangGraph.js × 内層自作 TS RAII カーネル＆実 `stdio` MCP（96.5% ノイズ遮断・84ms `AbortSignal` キャンセル）＋ 2026 フレームワーク選定マトリクス | [開く](./labs/lab11_ts_hybrid_arch/visualizer.html) | 完了 |
-| **12** | [`lab12_harness_dissection`](./labs/lab12_harness_dissection/README.md) | ソースコード水準の徹底比較：**Claude Agent SDK**（6 段階権限パイプラインの罠 + Deferred Tool Search -90.6% Prefix）vs **DeepSeek `dsh` / Cordis**（反応型 `inject()` LIFO カスケード + 4 層設定ロック + マルチモデル純射影）、融合プロトタイプ & **[`PHASE3_RFC.md`](./labs/lab12_harness_dissection/PHASE3_RFC.md)** | [開く](./labs/lab12_harness_dissection/visualizer.html) | 完了 |
+| **10** | [`lab10_ts_langgraph`](./labs/lab10_ts_langgraph/README.md) | 商用 `@langchain/langgraph`（TS）：ネイティブコンパイル不要の `NodeSqliteSaver`（`node:sqlite` WAL + `WRITES_IDX_MAP`）、再計算 0 のクロスプロセス HITL `interrupt()` / `Command({ resume })`、Zod 契約検証と Time-Travel 分岐 | [開く](https://mazzen-z.github.io/Learn_Harness/labs/lab10_ts_langgraph/visualizer.html) | 完了 |
+| **11** | [`lab11_ts_hybrid_arch`](./labs/lab11_ts_hybrid_arch/README.md) | TypeScript ハイブリッド本番構成：外層 LangGraph.js × 内層自作 TS RAII カーネル＆実 `stdio` MCP（96.5% ノイズ遮断・84ms `AbortSignal` キャンセル）＋ 2026 フレームワーク選定マトリクス | [開く](https://mazzen-z.github.io/Learn_Harness/labs/lab11_ts_hybrid_arch/visualizer.html) | 完了 |
+| **12** | [`lab12_harness_dissection`](./labs/lab12_harness_dissection/README.md) | ソースコード水準の徹底比較：**Claude Agent SDK**（6 段階権限パイプラインの罠 + Deferred Tool Search -90.6% Prefix）vs **DeepSeek `dsh` / Cordis**（反応型 `inject()` LIFO カスケード + 4 層設定ロック + マルチモデル純射影）、融合プロトタイプ & **[`PHASE3_RFC.md`](./labs/lab12_harness_dissection/PHASE3_RFC.md)** | [開く](https://mazzen-z.github.io/Learn_Harness/labs/lab12_harness_dissection/visualizer.html) | 完了 |
 
 ---
 

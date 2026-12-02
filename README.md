@@ -16,7 +16,7 @@
   <img alt="Python & TypeScript" src="https://img.shields.io/badge/Python%20%2B%20TypeScript-Node%2022%2B-1D4ED8?style=flat-square" />
   <img alt="Zero Agent Frameworks" src="https://img.shields.io/badge/Labs%2001--09-Zero%20Agent%20Frameworks-1F2937?style=flat-square" />
   <img alt="Offline Tests" src="https://img.shields.io/badge/Offline%20Tests-34%20Passing%20(24%20Py%20%2B%2010%20TS)-047857?style=flat-square" />
-  <img alt="Visualizers" src="https://img.shields.io/badge/Visualizers-12%20Interactive%20(EN%2FZH)-374151?style=flat-square" />
+  <a href="https://mazzen-z.github.io/Learn_Harness/"><img alt="Visualizers" src="https://img.shields.io/badge/Live%20Visualizers-12%20Interactive%20(EN%2FZH)-374151?style=flat-square" /></a>
 </p>
 
 Most AI agent tutorials hide the runtime behind framework abstractions. When a production agent drops KV cache, corrupts a working tree, loops on the same compiler error, or leaves orphaned subprocesses behind, black-box wrappers give you nowhere to look.
@@ -106,12 +106,12 @@ Zero third-party agent frameworks. Build every core runtime layer from first pri
 
 | Lab | Module | What You Build & Prove | Visualizer | Status |
 | :---: | :--- | :--- | :---: | :---: |
-| **01** | [`lab01_raw_loop`](./labs/lab01_raw_loop/README.md) | Raw `httpx` loop, `ToolRegistry`, wire capture, DeepSeek Prefix KV Cache break test, and `reasoning_content` preservation | [Open](./labs/lab01_raw_loop/visualizer.html) | Done |
-| **02** | [`lab02_event_eval`](./labs/lab02_event_eval/README.md) | Append-only `EventStore`, triple deterministic projections, crash-consistent `--resume`, time-travel replay, and anti-cheat evaluator | [Open](./labs/lab02_event_eval/visualizer.html) | Done |
-| **03** | [`lab03_aci_recovery`](./labs/lab03_aci_recovery/README.md) | Poka-Yoke ACI tools (`ast.parse` rollback + 94% pytest noise distillation), 3-tier `ErrorRecoveryGuard`, and controlled A/B benchmark | [Open](./labs/lab03_aci_recovery/visualizer.html) | Done |
-| **04** | [`lab04_context_skills`](./labs/lab04_context_skills/README.md) | Non-destructive turn-boundary compaction, 3-tier progressive Skills (82.9% prefix token savings), and external `PLAN.md` persistence | [Open](./labs/lab04_context_skills/visualizer.html) | Done |
-| **05** | [`lab05_cordis_plugins`](./labs/lab05_cordis_plugins/README.md) | 150-line Cordis-inspired RAII microkernel, LIFO disposers, spatial service cascade, 5 standard seams, and 20x hot-swap zero-leak proof | [Open](./labs/lab05_cordis_plugins/visualizer.html) | Done |
-| **06** | [`lab06_mcp_subagent`](./labs/lab06_mcp_subagent/README.md) | Zero-dependency JSON-RPC 2.0 `stdio` MCP (Tools / Resources / Prompts), read-only sub-agent isolation (>90% noise shielded), and K=3 denoised gate | [Open](./labs/lab06_mcp_subagent/visualizer.html) | Done |
+| **01** | [`lab01_raw_loop`](./labs/lab01_raw_loop/README.md) | Raw `httpx` loop, `ToolRegistry`, wire capture, DeepSeek Prefix KV Cache break test, and `reasoning_content` preservation | [Open](https://mazzen-z.github.io/Learn_Harness/labs/lab01_raw_loop/visualizer.html) | Done |
+| **02** | [`lab02_event_eval`](./labs/lab02_event_eval/README.md) | Append-only `EventStore`, triple deterministic projections, crash-consistent `--resume`, time-travel replay, and anti-cheat evaluator | [Open](https://mazzen-z.github.io/Learn_Harness/labs/lab02_event_eval/visualizer.html) | Done |
+| **03** | [`lab03_aci_recovery`](./labs/lab03_aci_recovery/README.md) | Poka-Yoke ACI tools (`ast.parse` rollback + 94% pytest noise distillation), 3-tier `ErrorRecoveryGuard`, and controlled A/B benchmark | [Open](https://mazzen-z.github.io/Learn_Harness/labs/lab03_aci_recovery/visualizer.html) | Done |
+| **04** | [`lab04_context_skills`](./labs/lab04_context_skills/README.md) | Non-destructive turn-boundary compaction, 3-tier progressive Skills (82.9% prefix token savings), and external `PLAN.md` persistence | [Open](https://mazzen-z.github.io/Learn_Harness/labs/lab04_context_skills/visualizer.html) | Done |
+| **05** | [`lab05_cordis_plugins`](./labs/lab05_cordis_plugins/README.md) | 150-line Cordis-inspired RAII microkernel, LIFO disposers, spatial service cascade, 5 standard seams, and 20x hot-swap zero-leak proof | [Open](https://mazzen-z.github.io/Learn_Harness/labs/lab05_cordis_plugins/visualizer.html) | Done |
+| **06** | [`lab06_mcp_subagent`](./labs/lab06_mcp_subagent/README.md) | Zero-dependency JSON-RPC 2.0 `stdio` MCP (Tools / Resources / Prompts), read-only sub-agent isolation (>90% noise shielded), and K=3 denoised gate | [Open](https://mazzen-z.github.io/Learn_Harness/labs/lab06_mcp_subagent/visualizer.html) | Done |
 
 ### Phase 2A: Frontier Coding Harness Plugins (Labs 07–09)
 
@@ -119,9 +119,9 @@ Mounted directly onto Lab 05's `AgentKernel` with **zero changes to `kernel/loop
 
 | Lab | Module | What You Build & Prove | Visualizer | Status |
 | :---: | :--- | :--- | :---: | :---: |
-| **07** | [`lab07_taskgraph_bg`](./labs/lab07_taskgraph_bg/README.md) | Persistent DAG `TaskGraphStore` (DFS cycle detection + auto-unlock), 3.5ms non-blocking background workers, KV-safe dual-seam notification drain, and RAII orphan kill | [Open](./labs/lab07_taskgraph_bg/visualizer.html) | Done |
-| **08** | [`lab08_worktree_lanes`](./labs/lab08_worktree_lanes/README.md) | Real `git worktree` execution lanes editing the same file concurrently with a 100% clean main tree, `.pyc`-free diff extraction, DAG guard synergy, and selective RAII cleanup | [Open](./labs/lab08_worktree_lanes/visualizer.html) | Done |
-| **09** | [`lab09_agent_teams`](./labs/lab09_agent_teams/README.md) | Async multi-agent team: CAS atomic task claiming, cursor-tracked JSONL mailbox, `Condition` Idle/Wake bus, independent Verifier reject/retry loop, and graceful shutdown handshake | [Open](./labs/lab09_agent_teams/visualizer.html) | Done |
+| **07** | [`lab07_taskgraph_bg`](./labs/lab07_taskgraph_bg/README.md) | Persistent DAG `TaskGraphStore` (DFS cycle detection + auto-unlock), 3.5ms non-blocking background workers, KV-safe dual-seam notification drain, and RAII orphan kill | [Open](https://mazzen-z.github.io/Learn_Harness/labs/lab07_taskgraph_bg/visualizer.html) | Done |
+| **08** | [`lab08_worktree_lanes`](./labs/lab08_worktree_lanes/README.md) | Real `git worktree` execution lanes editing the same file concurrently with a 100% clean main tree, `.pyc`-free diff extraction, DAG guard synergy, and selective RAII cleanup | [Open](https://mazzen-z.github.io/Learn_Harness/labs/lab08_worktree_lanes/visualizer.html) | Done |
+| **09** | [`lab09_agent_teams`](./labs/lab09_agent_teams/README.md) | Async multi-agent team: CAS atomic task claiming, cursor-tracked JSONL mailbox, `Condition` Idle/Wake bus, independent Verifier reject/retry loop, and graceful shutdown handshake | [Open](https://mazzen-z.github.io/Learn_Harness/labs/lab09_agent_teams/visualizer.html) | Done |
 
 ### Phase 2B: Commercial TypeScript Runtime & Frontier Harness Dissection (Labs 10–12 · TypeScript)
 
@@ -129,9 +129,9 @@ Commercial coding harnesses converge on **TypeScript** (event loop without GIL, 
 
 | Lab | Module | What You Build & Prove | Visualizer | Status |
 | :---: | :--- | :--- | :---: | :---: |
-| **10** | [`lab10_ts_langgraph`](./labs/lab10_ts_langgraph/README.md) | Commercial `@langchain/langgraph` (TS): zero-addon `NodeSqliteSaver` (`node:sqlite` WAL + `WRITES_IDX_MAP`), cross-process HITL `interrupt()` / `Command({ resume })` with 0 recompute, Zod validation, and SQLite Time-Travel forking | [Open](./labs/lab10_ts_langgraph/visualizer.html) | Done |
-| **11** | [`lab11_ts_hybrid_arch`](./labs/lab11_ts_hybrid_arch/README.md) | TypeScript hybrid production architecture: outer LangGraph.js + inner white-box TS RAII kernel & real `stdio` MCP (96.5% log shielding, 84ms `AbortSignal` cancel) + 2026 framework matrix | [Open](./labs/lab11_ts_hybrid_arch/visualizer.html) | Done |
-| **12** | [`lab12_harness_dissection`](./labs/lab12_harness_dissection/README.md) | Side-by-side white-box dissection: **Claude Agent SDK** (6-step permission footgun + Deferred Tool Search -90.6% prefix) vs **DeepSeek `dsh` / Cordis** (reactive `inject()` LIFO cascade + 4-layer config lock + dual-provider pure projection), fused prototype & formal **[`PHASE3_RFC.md`](./labs/lab12_harness_dissection/PHASE3_RFC.md)** | [Open](./labs/lab12_harness_dissection/visualizer.html) | Done |
+| **10** | [`lab10_ts_langgraph`](./labs/lab10_ts_langgraph/README.md) | Commercial `@langchain/langgraph` (TS): zero-addon `NodeSqliteSaver` (`node:sqlite` WAL + `WRITES_IDX_MAP`), cross-process HITL `interrupt()` / `Command({ resume })` with 0 recompute, Zod validation, and SQLite Time-Travel forking | [Open](https://mazzen-z.github.io/Learn_Harness/labs/lab10_ts_langgraph/visualizer.html) | Done |
+| **11** | [`lab11_ts_hybrid_arch`](./labs/lab11_ts_hybrid_arch/README.md) | TypeScript hybrid production architecture: outer LangGraph.js + inner white-box TS RAII kernel & real `stdio` MCP (96.5% log shielding, 84ms `AbortSignal` cancel) + 2026 framework matrix | [Open](https://mazzen-z.github.io/Learn_Harness/labs/lab11_ts_hybrid_arch/visualizer.html) | Done |
+| **12** | [`lab12_harness_dissection`](./labs/lab12_harness_dissection/README.md) | Side-by-side white-box dissection: **Claude Agent SDK** (6-step permission footgun + Deferred Tool Search -90.6% prefix) vs **DeepSeek `dsh` / Cordis** (reactive `inject()` LIFO cascade + 4-layer config lock + dual-provider pure projection), fused prototype & formal **[`PHASE3_RFC.md`](./labs/lab12_harness_dissection/PHASE3_RFC.md)** | [Open](https://mazzen-z.github.io/Learn_Harness/labs/lab12_harness_dissection/visualizer.html) | Done |
 
 ---
 

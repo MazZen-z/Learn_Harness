@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Learn Harness · 12 Interactive Architecture Visualizers</title>
+  <style>
+    :root,
+    [data-theme="dark"] {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-subtle: #11161d;
+      --border: #30363d;
+      --border-subtle: #21262d;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --primary: #58a6ff;
+      --primary-fg: #0d1117;
+      --success: #3fb950;
+      --purple: #bc8cff;
+      --warning: #d29922;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    [data-theme="light"] {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-subtle: #f3f6f9;
+      --border: #d0d7de;
+      --border-subtle: #e5e9ef;
+      --text: #1f2328;
+      --text-muted: #59636e;
+      --primary: #0969da;
+      --primary-fg: #ffffff;
+      --success: #1a7f37;
+      --purple: #8250df;
+      --warning: #9a6700;
+      --shadow: 0 1px 3px rgba(31, 35, 40, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; background-color: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .container { max-width: 1180px; margin: 0 auto; padding: 20px 16px 40px; display: flex; flex-direction: column; gap: 20px; }
+
+    .header-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 20px 22px; box-shadow: var(--shadow);
+      display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px;
+    }
+    h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+    .subtitle { margin: 6px 0 0; color: var(--text-muted); font-size: 13.5px; max-width: 740px; }
+
+    .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .lang-switch { display: inline-flex; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px; }
+    .lang-btn { border: none; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; }
+    .lang-btn.active { background: var(--primary); color: var(--primary-fg); }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;
+      padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface-subtle); color: var(--text); text-decoration: none; cursor: pointer;
+    }
+    .btn:hover { border-color: var(--primary); color: var(--primary); }
+
+    .phase-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 10px; flex-wrap: wrap; }
+    .phase-title { font-size: 15px; font-weight: 700; margin: 0; }
+    .pill {
+      display: inline-flex; align-items: center; font-size: 11.5px; font-weight: 600;
+      padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface-subtle); color: var(--text-muted);
+    }
+    .pill-py { color: var(--primary); border-color: color-mix(in srgb, var(--primary) 45%, transparent); }
+    .pill-ts { color: var(--success); border-color: color-mix(in srgb, var(--success) 45%, transparent); }
+    .pill-plug { color: var(--purple); border-color: color-mix(in srgb, var(--purple) 45%, transparent); }
+
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 920px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 600px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+
+    .lab-card {
+      display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 15px 16px; text-decoration: none; color: inherit; box-shadow: var(--shadow);
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .lab-card:hover { border-color: var(--primary); transform: translateY(-2px); }
+    .lab-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .lab-num { font-size: 11.5px; font-weight: 700; color: var(--primary); }
+    .lab-name { font-size: 14.5px; font-weight: 700; margin: 6px 0 4px; }
+    .lab-desc { font-size: 12.5px; color: var(--text-muted); margin: 0; line-height: 1.5; }
+    .lab-cta { font-size: 12px; font-weight: 600; color: var(--primary); display: flex; align-items: center; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--border-subtle); }
+
+    .footer { text-align: center; font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header-card">
+      <div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <span class="pill pill-ts mono">12 Interactive Visualizers · Zero-CDN</span>
+          <span class="pill mono">EN / 中文</span>
+        </div>
+        <h1 id="title"></h1>
+        <p class="subtitle" id="subtitle"></p>
+      </div>
+      <div class="controls">
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn" id="btn-zh">中文</button>
+          <button type="button" class="lang-btn" id="btn-en">EN</button>
+        </div>
+        <button type="button" class="btn" id="btn-theme"></button>
+        <a class="btn" href="https://github.com/MazZen-z/Learn_Harness" target="_blank" rel="noopener">GitHub Repo ↗</a>
+      </div>
+    </header>
+
+    <main id="phases-root"></main>
+    <footer class="footer mono" id="footer"></footer>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const PHASES = [
+        {
+          id: "p1",
+          pillClass: "pill-py",
+          pill: { zh: "Python · 零框架内核", en: "Python · Zero Agent Frameworks" },
+          title: { zh: "Phase 1 · 核心 Harness 微内核（Labs 01–06）", en: "Phase 1 · Core Harness Microkernel (Labs 01–06)" },
+          labs: [
+            { num: "LAB 01", href: "./labs/lab01_raw_loop/visualizer.html", name: { zh: "裸 HTTP 循环与 KV Cache", en: "Raw HTTP Loop & KV Cache" }, desc: { zh: "Wire 抓包、Prefix KV 缓存击穿对照与 DeepSeek reasoning_content 保活", en: "Wire capture, prefix KV cache break test & DeepSeek reasoning_content preservation" } },
+            { num: "LAB 02", href: "./labs/lab02_event_eval/visualizer.html", name: { zh: "EventStore 重放与防作弊评测", en: "EventStore Replay & Anti-Cheat Eval" }, desc: { zh: "只追加事件流、三路确定性投影、崩溃续跑 --resume 与离线时间旅行", en: "Append-only EventStore, triple deterministic projections & crash-consistent resume" } },
+            { num: "LAB 03", href: "./labs/lab03_aci_recovery/visualizer.html", name: { zh: "防呆 ACI 工具与三阶熔断", en: "Poka-Yoke ACI & Recovery Guard" }, desc: { zh: "ast.parse 事务回滚、94% pytest 日志蒸馏与防死循环熔断器", en: "ast.parse rollback, 94% pytest noise distillation & 3-tier loop breaker" } },
+            { num: "LAB 04", href: "./labs/lab04_context_skills/visualizer.html", name: { zh: "安全上下文压缩与三层 Skills", en: "Safe Compaction & 3-Tier Skills" }, desc: { zh: "Turn 边界无损压缩、渐进披露省 82.9% Prefix 与 PLAN.md 外部记忆", en: "Turn-boundary compaction, 82.9% prefix token savings & PLAN.md persistence" } },
+            { num: "LAB 05", href: "./labs/lab05_cordis_plugins/visualizer.html", name: { zh: "Cordis 风格 RAII 插件微内核", en: "Cordis RAII Plugin Microkernel" }, desc: { zh: "150 行核心内核、LIFO 析构栈、服务级联清理与 20 次热插拔零泄漏", en: "150-line microkernel, LIFO disposers, spatial cascade & 20x hot-swap zero-leak" } },
+            { num: "LAB 06", href: "./labs/lab06_mcp_subagent/visualizer.html", name: { zh: "原生 stdio MCP 与只读 Sub-agent", en: "Native stdio MCP & Sub-agent" }, desc: { zh: "零依赖 JSON-RPC 2.0 MCP 三原语、>90% 噪声屏蔽与 K=3 去噪门禁", en: "Zero-dep JSON-RPC 2.0 MCP, >90% sub-agent noise shielding & K=3 eval gate" } }
+          ]
+        },
+        {
+          id: "p2a",
+          pillClass: "pill-plug",
+          pill: { zh: "Python · kernel/loop.py 0 行改动", en: "Python · 0 Edits to kernel/loop.py" },
+          title: { zh: "Phase 2A · 前沿 Coding Harness 插件化（Labs 07–09）", en: "Phase 2A · Frontier Coding Harness Plugins (Labs 07–09)" },
+          labs: [
+            { num: "LAB 07", href: "./labs/lab07_taskgraph_bg/visualizer.html", name: { zh: "DAG 任务图与非阻塞后台任务", en: "DAG TaskGraph & Async Background" }, desc: { zh: "DFS 环检测 + 自动解锁、3.5ms 后台拉起、双接缝保 KV 回流与孤儿进程秒杀", en: "DFS cycle guard + auto-unlock, 3.5ms background workers & KV-safe dual-seam drain" } },
+            { num: "LAB 08", href: "./labs/lab08_worktree_lanes/visualizer.html", name: { zh: "Git Worktree 并行隔离泳道", en: "Git Worktree Execution Lanes" }, desc: { zh: "双通道并发改同一文件零冲突、主目录 100% 干净、DAG 联动与选择性回收", en: "Concurrent same-file edits with 100% clean main tree & selective RAII cleanup" } },
+            { num: "LAB 09", href: "./labs/lab09_agent_teams/visualizer.html", name: { zh: "异步多 Agent 团队与独立 Verifier", en: "Async Agent Teams & Verifier" }, desc: { zh: "CAS 抢单、JSONL 游标邮箱、Condition Idle/Wake 唤醒与防自判打回重修", en: "CAS claiming, JSONL cursor mailbox, Condition Idle/Wake & anti-self-grading Verifier" } }
+          ]
+        },
+        {
+          id: "p2b",
+          pillClass: "pill-ts",
+          pill: { zh: "TypeScript · Node 22 + Zod + Vitest", en: "TypeScript · Node 22 + Zod + Vitest" },
+          title: { zh: "Phase 2B · 商业级 TypeScript 与前沿拆解（Labs 10–12）", en: "Phase 2B · Commercial TypeScript & SDK Dissection (Labs 10–12)" },
+          labs: [
+            { num: "LAB 10", href: "./labs/lab10_ts_langgraph/visualizer.html", name: { zh: "LangGraph.js + SQLite 跨进程 HITL", en: "LangGraph.js + SQLite Cross-Process HITL" }, desc: { zh: "Node 22 原生 node:sqlite WAL、interrupt()/Command 零重算与 Time-Travel 分叉", en: "Native node:sqlite WAL saver, 0-recompute HITL resume & Time-Travel forking" } },
+            { num: "LAB 11", href: "./labs/lab11_ts_hybrid_arch/visualizer.html", name: { zh: "TS 混合商业架构 × 原生 MCP", en: "TS Hybrid Architecture × Native MCP" }, desc: { zh: "外层 LangGraph.js × 内层白盒 TS RAII 内核（96.5% 降噪、84ms AbortSignal）", en: "Outer LangGraph.js × inner white-box TS RAII kernel (96.5% shielding, 84ms cancel)" } },
+            { num: "LAB 12", href: "./labs/lab12_harness_dissection/visualizer.html", name: { zh: "Claude SDK vs. dsh/Cordis 拆解", en: "Claude SDK vs. dsh/Cordis Dissection" }, desc: { zh: "6 步权限管道盲区、Deferred Search 省 90.6% 前缀、双模型投影与 Phase 3 RFC", en: "6-step permission footgun, -90.6% deferred search prefix, dual projection & Phase 3 RFC" } }
+          ]
+        }
+      ];
+
+      const COPY = {
+        zh: {
+          title: "Learn Harness · 全 12 章架构交互可视化门户",
+          subtitle: "每一章均可直接在浏览器中交互演练（零 CDN、支持中英切换、深浅色主题与键盘 ← / → / Space 逐帧播放）。",
+          themeDark: "☀️ 浅色",
+          themeLight: "🌙 深色",
+          open: "打开交互演示 →",
+          footer: "Learn_Harness · 34 Offline Tests Passing (24 Py + 10 TS) · Hosted on GitHub Pages"
+        },
+        en: {
+          title: "Learn Harness · 12 Interactive Architecture Visualizers",
+          subtitle: "Click any chapter to explore its white-box runtime architecture live in your browser (zero-CDN, EN/ZH toggle, dark/light theme & ← / → / Space playback).",
+          themeDark: "☀️ Light",
+          themeLight: "🌙 Dark",
+          open: "Launch Visualizer →",
+          footer: "Learn_Harness · 34 Offline Tests Passing (24 Py + 10 TS) · Hosted on GitHub Pages"
+        }
+      };
+
+      const state = {
+        lang: localStorage.getItem("lh_portal_lang") === "en" ? "en" : "zh",
+        theme: localStorage.getItem("lh_portal_theme") === "light" ? "light" : "dark"
+      };
+
+      const $ = (id) => document.getElementById(id);
+
+      function render() {
+        document.documentElement.setAttribute("data-theme", state.theme);
+        document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
+        const c = COPY[state.lang];
+        $("title").textContent = c.title;
+        $("subtitle").textContent = c.subtitle;
+        $("btn-theme").textContent = state.theme === "dark" ? c.themeDark : c.themeLight;
+        $("btn-zh").classList.toggle("active", state.lang === "zh");
+        $("btn-en").classList.toggle("active", state.lang === "en");
+        $("footer").textContent = c.footer;
+
+        const root = $("phases-root");
+        root.innerHTML = "";
+        PHASES.forEach((p) => {
+          const sec = document.createElement("section");
+          sec.style.marginBottom = "18px";
+          let html =
+            '<div class="phase-head">' +
+              '<h2 class="phase-title">' + p.title[state.lang] + '</h2>' +
+              '<span class="pill mono ' + p.pillClass + '">' + p.pill[state.lang] + '</span>' +
+            '</div>' +
+            '<div class="grid">';
+          p.labs.forEach((lab) => {
+            html +=
+              '<a class="lab-card" href="' + lab.href + '">' +
+                '<div>' +
+                  '<div class="lab-top"><span class="lab-num mono">' + lab.num + '</span><span class="pill mono">HTML</span></div>' +
+                  '<div class="lab-name">' + lab.name[state.lang] + '</div>' +
+                  '<p class="lab-desc">' + lab.desc[state.lang] + '</p>' +
+                '</div>' +
+                '<div class="lab-cta"><span>' + c.open + '</span><span class="mono">↗</span></div>' +
+              '</a>';
+          });
+          html += '</div>';
+          sec.innerHTML = html;
+          root.appendChild(sec);
+        });
+      }
+
+      $("btn-zh").addEventListener("click", () => { state.lang = "zh"; localStorage.setItem("lh_portal_lang", "zh"); render(); });
+      $("btn-en").addEventListener("click", () => { state.lang = "en"; localStorage.setItem("lh_portal_lang", "en"); render(); });
+      $("btn-theme").addEventListener("click", () => { state.theme = state.theme === "dark" ? "light" : "dark"; localStorage.setItem("lh_portal_theme", state.theme); render(); });
+      render();
+    })();
+  </script>
+</body>
+</html>
