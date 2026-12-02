@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 12 · Claude Agent SDK vs. DeepSeek dsh/Cordis Dissection &amp; Phase 3 RFC</title>
+  <style>
+    :root,
+    [data-theme="dark"] {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-subtle: #11161d;
+      --border: #30363d;
+      --border-subtle: #21262d;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --code: #c9d1d9;
+      --primary: #58a6ff;
+      --primary-fg: #0d1117;
+      --success: #3fb950;
+      --warning: #d29922;
+      --error: #f85149;
+      --purple: #bc8cff;
+      --cyan: #39c5cf;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    [data-theme="light"] {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-subtle: #f3f6f9;
+      --border: #d0d7de;
+      --border-subtle: #e5e9ef;
+      --text: #1f2328;
+      --text-muted: #59636e;
+      --code: #24292f;
+      --primary: #0969da;
+      --primary-fg: #ffffff;
+      --success: #1a7f37;
+      --warning: #9a6700;
+      --error: #cf222e;
+      --purple: #8250df;
+      --cyan: #0b7a8a;
+      --shadow: 0 1px 3px rgba(31, 35, 40, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; background-color: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .container { max-width: 1380px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+    .card { background-color: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+
+    .tint-primary { background-color: color-mix(in srgb, var(--primary) 12%, transparent); border-color: color-mix(in srgb, var(--primary) 45%, transparent); color: var(--primary); }
+    .tint-success { background-color: color-mix(in srgb, var(--success) 13%, transparent); border-color: color-mix(in srgb, var(--success) 45%, transparent); color: var(--success); }
+    .tint-warning { background-color: color-mix(in srgb, var(--warning) 14%, transparent); border-color: color-mix(in srgb, var(--warning) 48%, transparent); color: var(--warning); }
+    .tint-error   { background-color: color-mix(in srgb, var(--error) 14%, transparent);   border-color: color-mix(in srgb, var(--error) 50%, transparent);   color: var(--error); }
+    .tint-purple  { background-color: color-mix(in srgb, var(--purple) 14%, transparent);  border-color: color-mix(in srgb, var(--purple) 48%, transparent);  color: var(--purple); }
+    .tint-cyan    { background-color: color-mix(in srgb, var(--cyan) 14%, transparent);    border-color: color-mix(in srgb, var(--cyan) 48%, transparent);    color: var(--cyan); }
+    .tint-muted   { background-color: var(--surface-subtle); border-color: var(--border-subtle); color: var(--text-muted); }
+
+    .header-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    h2, h3 { margin: 0; font-size: 14px; font-weight: 600; }
+    .subtitle { margin: 6px 0 0; font-size: 12.5px; color: var(--text-muted); }
+
+    .badge { display: inline-flex; align-items: center; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); background-color: var(--surface-subtle); }
+    .badge-rect { display: inline-flex; align-items: center; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border-subtle); }
+
+    .util-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .lang-switch { display: inline-flex; align-items: center; background-color: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px; }
+    .lang-btn { border: none; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; }
+    .lang-btn.active { background-color: var(--primary); color: var(--primary-fg); }
+    .lang-btn:not(.active):hover { color: var(--text); }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text); cursor: pointer; transition: all 0.15s ease; white-space: nowrap; }
+    .btn:hover:not(:disabled) { border-color: var(--primary); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn-primary { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+    .btn-primary:hover:not(:disabled) { opacity: 0.92; }
+
+    .mode-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    .mode-pill { font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text-muted); cursor: pointer; transition: all 0.15s ease; }
+    .mode-pill:hover { color: var(--text); border-color: var(--primary); }
+    .mode-pill.active { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+
+    .playback-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    .playback-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    select.speed-select { font-size: 12px; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text); cursor: pointer; }
+    .kbd-hint { font-size: 12px; color: var(--text-muted); }
+
+    .timeline-strip { display: flex; align-items: center; gap: 6px; overflow-x: auto; margin-top: 12px; padding-bottom: 2px; }
+    .timeline-dot { flex-shrink: 0; font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); color: var(--text-muted); cursor: pointer; transition: all 0.15s ease; }
+    .timeline-dot:hover { border-color: var(--primary); color: var(--text); }
+
+    .main-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; align-items: start; }
+    .col-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    @media (max-width: 1060px) { .main-grid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 640px) { .container { padding: 10px; gap: 12px; } .card { padding: 12px; } .kbd-hint { display: none; } }
+
+    .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+
+    .svg-wrap { width: 100%; overflow-x: auto; border-radius: 10px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); }
+    svg#arch-svg { width: 100%; min-width: 600px; height: auto; display: block; user-select: none; }
+
+    @keyframes pulseRing { 0%, 100% { opacity: 0.92; transform: scale(1); } 50% { opacity: 0.28; transform: scale(1.016); } }
+    @keyframes dashFlow { to { stroke-dashoffset: -28; } }
+    @keyframes fadeSlideIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+    .active-edge { stroke-dasharray: 7 7; animation: dashFlow 0.8s linear infinite; }
+    .node-box { cursor: pointer; }
+    .node-box:hover .node-card-rect { stroke: var(--primary); }
+    .node-pulse { transform-box: fill-box; transform-origin: center; animation: pulseRing 1.6s ease-in-out infinite; }
+    .anim-in { animation: fadeSlideIn 0.22s ease-out both; }
+
+    .inspector-box { margin-top: 10px; padding: 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--surface-subtle); font-size: 12.5px; }
+    .inspector-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-weight: 700; }
+    .inspector-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+    .narration-body { font-size: 13.5px; color: var(--text); margin: 8px 0; line-height: 1.6; }
+    .code-callout { background-color: var(--surface-subtle); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 10px 12px; font-size: 12px; color: var(--code); overflow-x: auto; white-space: pre-wrap; margin: 10px 0 0; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+    @media (max-width: 640px) { .kpi-grid { grid-template-columns: minmax(0, 1fr); } }
+    .kpi-box { border: 1px solid var(--border-subtle); border-radius: 8px; padding: 9px 10px; background-color: var(--surface-subtle); }
+    .kpi-label { font-size: 11px; color: var(--text-muted); }
+    .kpi-val { font-size: 15px; font-weight: 700; margin-top: 2px; }
+
+    .tab-bar { display: flex; gap: 6px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+    .tab-btn { font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 7px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text-muted); cursor: pointer; }
+    .tab-btn.active { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+
+    .trace-list { display: flex; flex-direction: column; gap: 8px; }
+    .trace-row { padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); font-size: 12.5px; }
+    .trace-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; font-weight: 600; }
+
+    .filter-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .filter-chip { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text-muted); cursor: pointer; font-weight: 600; }
+    .filter-chip.active { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+
+    .matrix-card { border: 1px solid var(--border-subtle); border-radius: 9px; padding: 10px 12px; background-color: var(--surface-subtle); margin-bottom: 8px; font-size: 12px; }
+    .matrix-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700; margin-bottom: 6px; font-size: 12.5px; }
+    .matrix-grid { display: grid; grid-template-columns: 1fr; gap: 5px; }
+    .matrix-line { line-height: 1.45; }
+    .matrix-tag { font-weight: 700; margin-right: 4px; }
+
+    .pkg-row { border: 1px solid var(--border-subtle); border-radius: 8px; padding: 9px 11px; background-color: var(--surface-subtle); margin-bottom: 7px; font-size: 12px; }
+    .pkg-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 700; margin-bottom: 3px; }
+
+    .meter-bar-bg { height: 8px; border-radius: 999px; background-color: var(--border-subtle); overflow: hidden; margin-top: 6px; }
+    .meter-bar-fill { height: 100%; border-radius: 999px; transition: width 0.35s ease; }
+
+    .footer-note { text-align: center; font-size: 12px; color: var(--text-muted); padding: 4px 0 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Top Header & Controls -->
+    <section class="card">
+      <div class="header-top">
+        <div>
+          <div class="title-row">
+            <span class="badge tint-purple mono">Lab 12 · Stage 2B Finale</span>
+            <h1 id="page-title"></h1>
+            <span class="badge tint-success mono" id="badge-tests">34 Tests · 0 API Keys</span>
+          </div>
+          <p class="subtitle" id="page-subtitle"></p>
+        </div>
+        <div class="util-controls">
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button type="button" class="lang-btn" id="btn-lang-zh">中文</button>
+            <button type="button" class="lang-btn" id="btn-lang-en">EN</button>
+          </div>
+          <button type="button" class="btn" id="btn-theme"></button>
+        </div>
+      </div>
+
+      <!-- 4 Dissection Modes -->
+      <div class="mode-bar" id="mode-bar"></div>
+
+      <!-- Playback Bar -->
+      <div class="playback-bar">
+        <div class="playback-group">
+          <button type="button" class="btn" id="btn-prev"></button>
+          <button type="button" class="btn btn-primary" id="btn-play"></button>
+          <button type="button" class="btn" id="btn-next"></button>
+          <button type="button" class="btn" id="btn-reset"></button>
+          <select class="speed-select" id="speed-select" aria-label="Playback Speed">
+            <option value="2600">0.75x</option>
+            <option value="1800" selected>1.0x</option>
+            <option value="1100">1.5x</option>
+          </select>
+        </div>
+        <div class="playback-group">
+          <span class="badge mono" id="step-counter">1 / 5</span>
+          <span class="kbd-hint mono" id="kbd-hint"></span>
+        </div>
+      </div>
+
+      <!-- Timeline Step Pills -->
+      <div class="timeline-strip" id="timeline-strip"></div>
+    </section>
+
+    <!-- Main 2-Column Workspace -->
+    <div class="main-grid">
+      <!-- Left Column: SVG Architecture + Narration + KPI -->
+      <div class="col-stack">
+        <section class="card">
+          <div class="section-head">
+            <h2 id="diagram-heading"></h2>
+            <span class="badge mono" id="diagram-hint"></span>
+          </div>
+          <div class="svg-wrap">
+            <svg id="arch-svg" viewBox="0 0 740 420" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <marker id="arrow-muted" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--border)" />
+                </marker>
+                <marker id="arrow-primary" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--primary)" />
+                </marker>
+                <marker id="arrow-success" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--success)" />
+                </marker>
+                <marker id="arrow-warning" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--warning)" />
+                </marker>
+                <marker id="arrow-error" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--error)" />
+                </marker>
+                <marker id="arrow-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--purple)" />
+                </marker>
+              </defs>
+
+              <!-- Subtle Layer Band Labels -->
+              <text x="28" y="22" font-size="10.5" font-weight="700" fill="var(--text-muted)" class="mono" id="svg-layer-1"></text>
+              <text x="28" y="162" font-size="10.5" font-weight="700" fill="var(--text-muted)" class="mono" id="svg-layer-2"></text>
+              <text x="90" y="306" font-size="10.5" font-weight="700" fill="var(--text-muted)" class="mono" id="svg-layer-3"></text>
+
+              <!-- 12 Zero-Crossing Orthogonal Edges -->
+              <g id="edges-layer">
+                <line id="edge-host-config"   x1="234" y1="71"  x2="263" y2="71"  stroke="var(--border)" stroke-width="2" marker-end="url(#arrow-muted)" />
+                <line id="edge-config-cordis" x1="473" y1="71"  x2="502" y2="71"  stroke="var(--border)" stroke-width="2" marker-end="url(#arrow-muted)" />
+                <line id="edge-host-perm"     x1="131" y1="106" x2="131" y2="172" stroke="var(--border)" stroke-width="2" marker-end="url(#arrow-muted)" />
+                <line id="edge-config-search" x1="370" y1="106" x2="370" y2="172" stroke="var(--border)" stroke-width="2" marker-end="url(#arrow-muted)" />
+                <line id="edge-cordis-event"  x1="609" y1="106" x2="609" y2="172" stroke="var(--border)" stroke-width="2" marker-end="url(#arrow-muted)" />
+                <line id="edge-perm-search"   x1="234" y1="213" x2="263" y2="213" stroke="var(--border)" stroke-width="2" marker-end="url(#arrow-muted)" />
+                <line id="edge-search-event"  x1="473" y1="213" x2="502" y2="213" stroke="var(--border)" stroke-width="2" marker-end="url(#arrow-muted)" />
+                <line id="edge-perm-exec"     x1="160" y1="250" x2="160" y2="316" stroke="var(--border)" stroke-width="2" marker-end="url(#arrow-muted)" />
+                <line id="edge-search-exec"   x1="305" y1="250" x2="305" y2="316" stroke="var(--border)" stroke-width="2" marker-end="url(#arrow-muted)" />
+                <line id="edge-search-proj"   x1="435" y1="250" x2="435" y2="316" stroke="var(--border)" stroke-width="2" marker-end="url(#arrow-muted)" />
+                <line id="edge-event-proj"    x1="580" y1="250" x2="580" y2="316" stroke="var(--border)" stroke-width="2" marker-end="url(#arrow-muted)" />
+                <line id="edge-exec-proj"     x1="340" y1="356" x2="396" y2="356" stroke="var(--border)" stroke-width="2" marker-end="url(#arrow-muted)" />
+              </g>
+
+              <!-- 8 Interactive Architecture Nodes -->
+              <g id="nodes-layer">
+                <!-- Row 1 -->
+                <g class="node-box" id="node-host" data-node="host" transform="translate(28,36)">
+                  <rect class="node-pulse-rect" x="-4" y="-4" width="214" height="78" rx="12" fill="none" stroke="none" stroke-width="2" />
+                  <rect class="node-card-rect" x="0" y="0" width="206" height="70" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.6" />
+                  <text x="12" y="21" font-size="10" font-weight="700" fill="var(--primary)" class="mono">CLAUDE SDK · STREAM</text>
+                  <text x="12" y="40" font-size="12.5" font-weight="700" fill="var(--text)" id="lbl-host-title"></text>
+                  <text x="12" y="57" font-size="10.5" fill="var(--text-muted)" class="mono" id="lbl-host-sub"></text>
+                </g>
+
+                <g class="node-box" id="node-config" data-node="config" transform="translate(267,36)">
+                  <rect class="node-pulse-rect" x="-4" y="-4" width="214" height="78" rx="12" fill="none" stroke="none" stroke-width="2" />
+                  <rect class="node-card-rect" x="0" y="0" width="206" height="70" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.6" />
+                  <text x="12" y="21" font-size="10" font-weight="700" fill="var(--warning)" class="mono">FUSED · 4-LAYER STACK</text>
+                  <text x="12" y="40" font-size="12.5" font-weight="700" fill="var(--text)" id="lbl-config-title"></text>
+                  <text x="12" y="57" font-size="10.5" fill="var(--text-muted)" class="mono" id="lbl-config-sub"></text>
+                </g>
+
+                <g class="node-box" id="node-cordis" data-node="cordis" transform="translate(506,36)">
+                  <rect class="node-pulse-rect" x="-4" y="-4" width="214" height="78" rx="12" fill="none" stroke="none" stroke-width="2" />
+                  <rect class="node-card-rect" x="0" y="0" width="206" height="70" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.6" />
+                  <text x="12" y="21" font-size="10" font-weight="700" fill="var(--purple)" class="mono">DSH / CORDIS · KERNEL</text>
+                  <text x="12" y="40" font-size="12.5" font-weight="700" fill="var(--text)" id="lbl-cordis-title"></text>
+                  <text x="12" y="57" font-size="10.5" fill="var(--text-muted)" class="mono" id="lbl-cordis-sub"></text>
+                </g>
+
+                <!-- Row 2 -->
+                <g class="node-box" id="node-perm" data-node="perm" transform="translate(28,176)">
+                  <rect class="node-pulse-rect" x="-4" y="-4" width="214" height="82" rx="12" fill="none" stroke="none" stroke-width="2" />
+                  <rect class="node-card-rect" x="0" y="0" width="206" height="74" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.6" />
+                  <text x="12" y="21" font-size="10" font-weight="700" fill="var(--error)" class="mono">CLAUDE SDK · 6-STEP GATE</text>
+                  <text x="12" y="41" font-size="12.5" font-weight="700" fill="var(--text)" id="lbl-perm-title"></text>
+                  <text x="12" y="59" font-size="10.5" fill="var(--text-muted)" class="mono" id="lbl-perm-sub"></text>
+                </g>
+
+                <g class="node-box" id="node-search" data-node="search" transform="translate(267,176)">
+                  <rect class="node-pulse-rect" x="-4" y="-4" width="214" height="82" rx="12" fill="none" stroke="none" stroke-width="2" />
+                  <rect class="node-card-rect" x="0" y="0" width="206" height="74" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.6" />
+                  <text x="12" y="21" font-size="10" font-weight="700" fill="var(--cyan)" class="mono">FUSED · KV CACHE SHIELD</text>
+                  <text x="12" y="41" font-size="12.5" font-weight="700" fill="var(--text)" id="lbl-search-title"></text>
+                  <text x="12" y="59" font-size="10.5" fill="var(--text-muted)" class="mono" id="lbl-search-sub"></text>
+                </g>
+
+                <g class="node-box" id="node-event" data-node="event" transform="translate(506,176)">
+                  <rect class="node-pulse-rect" x="-4" y="-4" width="214" height="82" rx="12" fill="none" stroke="none" stroke-width="2" />
+                  <rect class="node-card-rect" x="0" y="0" width="206" height="74" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.6" />
+                  <text x="12" y="21" font-size="10" font-weight="700" fill="var(--purple)" class="mono">DSH · APPEND-ONLY LOG</text>
+                  <text x="12" y="41" font-size="12.5" font-weight="700" fill="var(--text)" id="lbl-event-title"></text>
+                  <text x="12" y="59" font-size="10.5" fill="var(--text-muted)" class="mono" id="lbl-event-sub"></text>
+                </g>
+
+                <!-- Row 3 -->
+                <g class="node-box" id="node-exec" data-node="exec" transform="translate(90,320)">
+                  <rect class="node-pulse-rect" x="-4" y="-4" width="258" height="80" rx="12" fill="none" stroke="none" stroke-width="2" />
+                  <rect class="node-card-rect" x="0" y="0" width="250" height="72" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.6" />
+                  <text x="14" y="21" font-size="10" font-weight="700" fill="var(--success)" class="mono">FUSED · SANDBOX &amp; MCP</text>
+                  <text x="14" y="41" font-size="12.5" font-weight="700" fill="var(--text)" id="lbl-exec-title"></text>
+                  <text x="14" y="59" font-size="10.5" fill="var(--text-muted)" class="mono" id="lbl-exec-sub"></text>
+                </g>
+
+                <g class="node-box" id="node-proj" data-node="proj" transform="translate(400,320)">
+                  <rect class="node-pulse-rect" x="-4" y="-4" width="258" height="80" rx="12" fill="none" stroke="none" stroke-width="2" />
+                  <rect class="node-card-rect" x="0" y="0" width="250" height="72" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.6" />
+                  <text x="14" y="21" font-size="10" font-weight="700" fill="var(--primary)" class="mono">DSH · PURE PROJECTION</text>
+                  <text x="14" y="41" font-size="12.5" font-weight="700" fill="var(--text)" id="lbl-proj-title"></text>
+                  <text x="14" y="59" font-size="10.5" fill="var(--text-muted)" class="mono" id="lbl-proj-sub"></text>
+                </g>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Click-to-Inspect Drawer -->
+          <div class="inspector-box" id="node-inspector"></div>
+        </section>
+
+        <!-- Step Narration + Live Metrics -->
+        <section class="card anim-in" id="narration-card">
+          <div class="section-head">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="badge-rect mono" id="step-badge"></span>
+              <h2 id="step-title"></h2>
+            </div>
+            <span class="badge mono" id="step-origin"></span>
+          </div>
+          <p class="narration-body" id="step-body"></p>
+          <pre class="code-callout mono" id="step-code"></pre>
+          <div class="kpi-grid" id="kpi-grid"></div>
+        </section>
+      </div>
+
+      <!-- Right Column: 3-Tab Inspector -->
+      <section class="card">
+        <div class="tab-bar" role="tablist">
+          <button type="button" class="tab-btn active" id="tab-trace" data-tab="trace"></button>
+          <button type="button" class="tab-btn" id="tab-matrix" data-tab="matrix"></button>
+          <button type="button" class="tab-btn" id="tab-rfc" data-tab="rfc"></button>
+        </div>
+        <div id="panel-trace"></div>
+        <div id="panel-matrix" style="display:none;"></div>
+        <div id="panel-rfc" style="display:none;"></div>
+      </section>
+    </div>
+
+    <div class="footer-note mono" id="footer-note"></div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const I18N = {
+        zh: {
+          pageTitle: "前沿 Harness 源码级拆解：Claude Agent SDK vs. DeepSeek dsh/Cordis → Phase 3 RFC",
+          pageSubtitle: "横向拆解两大标杆架构，以可运行 TypeScript 验证 6 步权限陷阱、90.6% Prefix 节省、Cordis 响应式级联回收与多模型纯投影，冻结 Phase 3 商业级自研 Harness 蓝图。",
+          themeDark: "☀️ 浅色",
+          themeLight: "🌙 深色",
+          prev: "← 上一步",
+          next: "下一步 →",
+          play: "▶ 播放",
+          pause: "⏸ 暂停",
+          reset: "↺ 重置",
+          kbdHint: "快捷键: ← / → / Space",
+          diagramHeading: "Phase 3 融合架构拓扑（零交叉数据流）",
+          diagramHint: "点击任意模块查看源码与 Phase 3 归属",
+          layer1: "LAYER 1 · 宿主入口 / 配置边界 / 插件微内核",
+          layer2: "LAYER 2 · 安全评估门 / KV 前缀护盾 / 单一事实源日志",
+          layer3: "LAYER 3 · 隔离执行与 MCP / 多模型无锁死纯投影",
+          tabTrace: "执行追踪 / 级联态",
+          tabMatrix: "10 维度横向拆解",
+          tabRfc: "Phase 3 蓝图 (RFC)",
+          filterAll: "全部 (10)",
+          filterClaude: "采纳 Claude SDK (2)",
+          filterDsh: "采纳 dsh/Cordis (4)",
+          filterFused: "融合两者 (4)",
+          lblClaude: "Claude SDK:",
+          lblDsh: "dsh / Cordis:",
+          lblPhase3: "Phase 3 决策:",
+          inspectorSource: "Lab 12 模块:",
+          inspectorPkg: "Phase 3 目标包:",
+          inspectorLineage: "架构血统:",
+          footer: "Learn_Harness · Lab 12 · Zero-CDN Offline Interactive Dissection · Ready for Phase 3 (@forge/*)",
+          nodes: {
+            host:   { title: "AsyncGenerator 宿主 SDK", sub: "for await (ev of query())", lineage: "Claude SDK", file: "phase3_contracts.ts", pkg: "@forge/core · @forge/cli", desc: "直接吸收 Claude Agent SDK 最舒适的宿主消费体验：原生 async 迭代 + 全链路 AbortSignal 取消，但底层直连自有 EventStore，不再绑定黑盒 CLI 子进程。" },
+            config: { title: "4 层配置栈 + 发现器", sub: "Profile → Lock → Genome → CLI", lineage: "Fused Both", file: "dsh_cordis_patterns.ts", pkg: "@forge/config", desc: "结合 dsh 的 4 层不可变底座锁（防 Genome 篡改审计与安全策略）与 Claude Code 的 CLAUDE.md / AGENTS.md / .forge/skills 自动发现。" },
+            cordis: { title: "Cordis 空间插件微内核", sub: "provide() / inject() / LIFO", lineage: "dsh / Cordis", file: "dsh_cordis_patterns.ts", pkg: "@forge/core", desc: "一切皆插件的强类型 DI 微内核：消费者在全部依赖就绪前保持休眠，上游一旦卸载立即触发异步 LIFO 级联析构，彻底消除孤儿进程。" },
+            perm:   { title: "6 步安全权限管道", sub: "PreToolUse → Deny → Ask → Mode", lineage: "Claude SDK", file: "claude_sdk_patterns.ts", pkg: "@forge/security", desc: "严格复现 6 步评估顺序，根治 acceptEdits 跳过 canUseTool 的经典安全盲区；强制策略一律落在 Step 1 PreToolUse（支持 updatedInput 重写与 ask 提权）。" },
+            search: { title: "延迟工具检索护盾", sub: "tools[] 冻结 · -90.6% Prefix", lineage: "Fused Both", file: "claude_sdk_patterns.ts", pkg: "@forge/tools", desc: "冷热工具分离：Session 初始化后冻结核心 tools[] + tool_search，几十上百个 MCP/领域工具按需返回 tool_reference，保住前缀 KV Cache 命中率。" },
+            event:  { title: "单一事实源 EventStore", sub: "node:sqlite WAL + JSONL", lineage: "dsh / Cordis", file: "dsh_cordis_patterns.ts", pkg: "@forge/core", desc: "遵循 'Model-Visible Means Logged'：所有消息、思考链与工具结果只写入不可变递增 seq 事件流，原生支持 Lab 10 式 Time-Travel 分叉回放。" },
+            exec:   { title: "工具沙箱 / Worktree / MCP", sub: "ubt_compile · git worktree · stdio", lineage: "Fused Both", file: "phase3_contracts.ts", pkg: "@forge/tools · @forge/mcp", desc: "Poka-Yoke 文件编辑、日志截断护盾、git worktree 并行隔离泳道与原生 stdio/HTTP MCP 客户端，全部受 Cordis RAII 托管。" },
+            proj:   { title: "多模型无锁死纯投影", sub: "DeepSeek R1 + Anthropic Cache", lineage: "dsh / Cordis", file: "dsh_cordis_patterns.ts", pkg: "@forge/providers", desc: "同一份 EventLog 零拷贝纯函数投影：发给 DeepSeek 自动保留 reasoning_content；发给 Anthropic 自动注入 cache_control: ephemeral 断点。" }
+          },
+          modes: {
+            claude_6step: { label: "1. Claude 6步权限与延迟检索" },
+            dsh_cordis:   { label: "2. dsh/Cordis 级联与双投影" },
+            matrix_10d:   { label: "3. 10维度横向拆解" },
+            phase3_fused: { label: "4. Phase 3 融合运行时" }
+          }
+        },
+        en: {
+          pageTitle: "Frontier Harness Dissection: Claude Agent SDK vs. DeepSeek dsh/Cordis → Phase 3 RFC",
+          pageSubtitle: "White-box side-by-side dissection proven in strict TypeScript: 6-step permission footgun, 90.6% prefix savings, Cordis reactive cascade & dual-provider pure projection — freezing the Phase 3 production blueprint.",
+          themeDark: "☀️ Light",
+          themeLight: "🌙 Dark",
+          prev: "← Prev",
+          next: "Next →",
+          play: "▶ Play",
+          pause: "⏸ Pause",
+          reset: "↺ Reset",
+          kbdHint: "Keys: ← / → / Space",
+          diagramHeading: "Phase 3 Fused Architecture Topology (Zero-Crossing Flow)",
+          diagramHint: "Click any module to inspect Lab 12 source & Phase 3 package",
+          layer1: "LAYER 1 · HOST ENTRY / CONFIG BOUNDARY / PLUGIN MICROKERNEL",
+          layer2: "LAYER 2 · SECURITY GATE / KV PREFIX SHIELD / SINGLE-SOURCE LOG",
+          layer3: "LAYER 3 · ISOLATED EXECUTION & MCP / MULTI-PROVIDER PROJECTION",
+          tabTrace: "Execution Trace / State",
+          tabMatrix: "10-Dim Matrix",
+          tabRfc: "Phase 3 RFC Blueprint",
+          filterAll: "All (10)",
+          filterClaude: "Claude SDK (2)",
+          filterDsh: "dsh/Cordis (4)",
+          filterFused: "Fused Both (4)",
+          lblClaude: "Claude SDK:",
+          lblDsh: "dsh / Cordis:",
+          lblPhase3: "Phase 3 Decision:",
+          inspectorSource: "Lab 12 Module:",
+          inspectorPkg: "Phase 3 Package:",
+          inspectorLineage: "Lineage:",
+          footer: "Learn_Harness · Lab 12 · Zero-CDN Offline Interactive Dissection · Ready for Phase 3 (@forge/*)",
+          nodes: {
+            host:   { title: "AsyncGenerator Host SDK", sub: "for await (ev of query())", lineage: "Claude SDK", file: "phase3_contracts.ts", pkg: "@forge/core · @forge/cli", desc: "Adopts Claude Agent SDK's ergonomic streaming iterator & end-to-end AbortSignal, backed directly by our own EventStore without a closed native CLI binary." },
+            config: { title: "4-Layer Config & Discovery", sub: "Profile → Lock → Genome → CLI", lineage: "Fused Both", file: "dsh_cordis_patterns.ts", pkg: "@forge/config", desc: "Merges dsh's immutable Locked Base (preventing Genome safety tampering) with Claude Code's workspace CLAUDE.md / AGENTS.md / .forge/skills discovery." },
+            cordis: { title: "Cordis Spatial Microkernel", sub: "provide() / inject() / LIFO", lineage: "dsh / Cordis", file: "dsh_cordis_patterns.ts", pkg: "@forge/core", desc: "Everything-is-a-plugin typed DI kernel: consumers stay dormant until all upstream services exist and immediately run async LIFO teardown when any dependency revokes." },
+            perm:   { title: "6-Step Permission Pipeline", sub: "PreToolUse → Deny → Ask → Mode", lineage: "Claude SDK", file: "claude_sdk_patterns.ts", pkg: "@forge/security", desc: "Exact 6-step evaluation order solving the acceptEdits bypassing canUseTool footgun; mandatory policies live in Step 1 PreToolUse (supporting updatedInput & ask escalation)." },
+            search: { title: "Deferred Tool Search Shield", sub: "tools[] Frozen · -90.6% Prefix", lineage: "Fused Both", file: "claude_sdk_patterns.ts", pkg: "@forge/tools", desc: "Separates hot core tools from deferred domain/MCP tools: wire tools[] stays byte-frozen while tool_search discovers tool_reference blocks inline, protecting prefix KV cache." },
+            event:  { title: "Single-Source EventStore", sub: "node:sqlite WAL + JSONL", lineage: "dsh / Cordis", file: "dsh_cordis_patterns.ts", pkg: "@forge/core", desc: "Enforces 'Model-Visible Means Logged': every message, reasoning chain, and tool result commits to an immutable sequenced EventLog supporting Lab 10 time-travel forks." },
+            exec:   { title: "Tool Sandbox / Worktree / MCP", sub: "ubt_compile · git worktree · stdio", lineage: "Fused Both", file: "phase3_contracts.ts", pkg: "@forge/tools · @forge/mcp", desc: "Poka-Yoke file edits, log truncation shield, git worktree isolation lanes, and native stdio/HTTP MCP client bridges — all bound to Cordis RAII scopes." },
+            proj:   { title: "Pure Multi-Provider Projectors", sub: "DeepSeek R1 + Anthropic Cache", lineage: "dsh / Cordis", file: "dsh_cordis_patterns.ts", pkg: "@forge/providers", desc: "Zero-lock-in pure projection from one EventLog: DeepSeek preserves reasoning_content across turns; Anthropic injects explicit cache_control: ephemeral breakpoints." }
+          },
+          modes: {
+            claude_6step: { label: "1. Claude 6-Step & Deferred Search" },
+            dsh_cordis:   { label: "2. dsh/Cordis Cascade & Projection" },
+            matrix_10d:   { label: "3. 10-Dim Comparison" },
+            phase3_fused: { label: "4. Phase 3 Fused Runtime" }
+          }
+        }
+      };
+
+      const MATRIX_DATA = [
+        { id: "kernel", adopted: "dsh", dim: { zh: "1. 内核与扩展性", en: "1. Kernel & Extensibility" }, claude: "2-process host ↔ bundled native CLI binary; extensible via hooks & MCP", dsh: "Everything-is-a-plugin Cordis microkernel: typed DI, reactive inject(), LIFO async RAII", p3: "Single-process Cordis-style TS microkernel (0 loop edits across plugins)" },
+        { id: "config", adopted: "fused", dim: { zh: "2. 配置与变异边界", en: "2. Config & Mutation Boundary" }, claude: "Hierarchical CLAUDE.md + settings.json + .claude/skills & .claude/agents", dsh: "4-layer patch stack (Profile → Locked Base → Mutable Genome → Runtime CLI)", p3: "4-layer stack WITH CLAUDE.md/AGENTS.md discovery + immutable audit base lock" },
+        { id: "state", adopted: "dsh", dim: { zh: "3. 会话状态与回放", en: "3. Session State & Replay" }, claude: "JSONL transcripts with resume/fork IDs managed inside CLI subprocess", dsh: "'Model-Visible Means Logged': append-only EventLog + pure dsh-session-projection", p3: "node:sqlite WAL + JSONL dual EventStore with pure deterministic projectors" },
+        { id: "streaming", adopted: "claude", dim: { zh: "4. 宿主 SDK 与流式 API", en: "4. Host SDK & Streaming API" }, claude: "Ergonomic `for await (const msg of query(...))` AsyncGenerator + AbortSignal", dsh: "Cordis event-bus subscribers + headless/sdk CLI profiles", p3: "Expose Claude-style `for await` AsyncGenerator backed directly by EventStore" },
+        { id: "permissions", adopted: "claude", dim: { zh: "5. 权限与 Hook 管道", en: "5. Permission & Hook Pipeline" }, claude: "Strict 6-step pipeline (PreToolUse → Deny → Ask → 6 Modes → Allow → canUseTool)", dsh: "Flexible ctx.on() middleware hooks & sandbox policy plugins", p3: "Adopt exact 6-step Permission Pipeline + regex PreToolUse/PostToolUse hooks" },
+        { id: "tools_cache", adopted: "fused", dim: { zh: "6. 工具扩容与 KV 缓存", en: "6. Tool Scaling & KV Cache" }, claude: "Deferred Tool Search freezes tools[]; inline tool_reference preserves Anthropic cache", dsh: "Byte-frozen prompts/schemas + DeepSeek reasoning_content preservation", p3: "Deferred Tool Search by default + provider-specific cache projectors (-90.6%)" },
+        { id: "isolation", adopted: "fused", dim: { zh: "7. 并行与 Worktree 隔离", en: "7. Parallelism & Worktree" }, claude: "Declarative .claude/agents/*.md + `isolation: worktree` checkouts", dsh: "External git worktree sandbox + parallel eval runner + background tasks", p3: "First-class WorktreeLane (Lab 08) + Team/Verifier plugin (Lab 09) + RAII" },
+        { id: "providers", adopted: "dsh", dim: { zh: "8. 模型厂商可移植性", en: "8. Model Portability" }, claude: "Coupled to Anthropic Claude family (API / Bedrock / Vertex)", dsh: "Multi-provider adapters (DeepSeek first-class, OpenAI-compatible, Anthropic)", p3: "Provider-agnostic IModelProvider (DeepSeek, Anthropic, OpenAI, vLLM/Ollama)" },
+        { id: "evals", adopted: "dsh", dim: { zh: "9. 验收门禁与自进化", en: "9. Verification & Self-Evolution" }, claude: "Hooks + user test commands; no built-in statistical regression gate", dsh: "HarnessDev K=3 denoised gate + Meta-Harness raw trace export + SIM memory", p3: "Built-in K=3 multi-bucket regression gate + independent Verifier + lossless traces" },
+        { id: "ue5_cpp", adopted: "fused", dim: { zh: "10. C++/UE5 与商业团队适配", en: "10. C++/UE5 & Studio Fit" }, claude: "Strong UX, but closed CLI binary limits custom UE5 UBT/Editor/P4 kernel plugins", dsh: "Built for white-box studio-genome plugins, headless CI & locked-kernel compliance", p3: "Owned TS monorepo (@forge/core, @forge/cli, @forge/mcp, @forge/eval)" }
+      ];
+
+      const RFC_PACKAGES = [
+        { pkg: "@forge/core", badge: "M0", color: "purple", desc: { zh: "CordisContext DI/RAII、node:sqlite WAL + JSONL EventStore、多模型纯函数投影与 runQuery() AsyncGenerator", en: "CordisContext DI/RAII, node:sqlite WAL + JSONL EventStore, pure projectors & runQuery() AsyncGenerator" } },
+        { pkg: "@forge/security", badge: "M0", color: "error", desc: { zh: "精确 6 步权限评估管道、Glob/Regex 规则引擎、Pre/PostToolUse 钩子与参数安全重写", en: "Exact 6-step permission pipeline, glob/regex rule engine, Pre/PostToolUse hooks & input rewriting" } },
+        { pkg: "@forge/providers", badge: "M0", color: "primary", desc: { zh: "DeepSeek / Anthropic / OpenAI-compatible SSE 流式适配器 + Prefix Cache 命中统计", en: "DeepSeek, Anthropic & OpenAI-compatible SSE streaming adapters + prefix cache hit accounting" } },
+        { pkg: "@forge/config", badge: "M0", color: "warning", desc: { zh: "4 层补丁配置栈（Profile → Locked Base → Genome → CLI）+ CLAUDE.md / AGENTS.md 自动发现", en: "4-layer patch config stack (Profile → Locked Base → Genome → CLI) + CLAUDE.md / AGENTS.md discovery" } },
+        { pkg: "@forge/tools", badge: "M1", color: "cyan", desc: { zh: "DeferredToolSearchIndex、Poka-Yoke 文件编辑、日志截断护盾（96%+ 降噪）与 Git Worktree 泳道", en: "DeferredToolSearchIndex, Poka-Yoke FS/Edit/Grep/Shell, truncation shield & Git Worktree lanes" } },
+        { pkg: "@forge/cli", badge: "M1", color: "success", desc: { zh: "流式终端 TUI/CLI、Slash 命令、HITL 交互确认弹窗与 Headless JSON-Stream 模式", en: "Streaming interactive CLI/TUI, slash commands, HITL approval prompts & headless JSON-stream mode" } },
+        { pkg: "@forge/mcp", badge: "M2", color: "primary", desc: { zh: "原生 stdio / Streamable-HTTP MCP 客户端桥接插件（受 Cordis Scope 托管零孤儿回收）", en: "Native stdio & Streamable-HTTP MCP bridge plugin with Cordis RAII zero-orphan cleanup" } },
+        { pkg: "@forge/teams", badge: "M2", color: "purple", desc: { zh: "持久化 DAG TaskGraphStore、JSONL Mailbox + Cursors、CAS 抢单与独立 Verifier 防自判门禁", en: "Persistent DAG TaskGraphStore, JSONL Mailbox + cursors, CAS claiming & independent Verifier" } },
+        { pkg: "@forge/eval + plugins/ue5-studio", badge: "M3", color: "warning", desc: { zh: "HarnessDev K=3 多桶回归门禁、无损 Trace 导出 + 可选 UE5 UBT / Clang-Tidy / P4 只读工作室插件包", en: "HarnessDev K=3 multi-bucket regression gate, lossless trace export & optional UE5 UBT/P4 studio pack" } }
+      ];
+
+      const SCENARIOS = {
+        claude_6step: [
+          {
+            badge: "STEP 1 · FOOTGUN", tone: "error", origin: "claude_sdk_patterns.ts",
+            activeNodes: ["host", "perm"], activeEdges: ["edge-host-perm"], edgeTone: "error",
+            title: { zh: "经典安全陷阱：acceptEdits 在第 4 步短路跳过 canUseTool", en: "Classic Footgun: acceptEdits Short-Circuits Before canUseTool" },
+            body: { zh: "当 permissionMode='acceptEdits' 且模型请求 EditFile 时，管线走完 Step 1-3 未命中规则，在 Step 4 直接放行，完全不调用宿主的 Step 6 canUseTool 回调！", en: "When permissionMode='acceptEdits' and the model invokes EditFile, Steps 1–3 pass and Step 4 immediately approves — completely skipping the host's Step 6 canUseTool callback!" },
+            code: "evaluateClaudePermissionPipeline({ toolName: 'EditFile', mode: 'acceptEdits' })\n→ allowed = true | decidedAtStep = '4:PermissionMode' | reachedCanUseTool = false // FOOTGUN PROVEN!",
+            kpis: [
+              { label: { zh: "裁决步骤", en: "Decided At" }, val: "4:PermissionMode", tone: "error" },
+              { label: { zh: "触达 canUseTool", en: "Reached Host CB" }, val: "false", tone: "error" },
+              { label: { zh: "安全结论", en: "Invariant" }, val: "Never guard in Step 6", tone: "warning" }
+            ],
+            traces: [
+              { tag: "1:PreToolUse", status: "pass", text: "No hook matched EditFile(src/app.ts)" },
+              { tag: "2:DenyRules", status: "pass", text: "No static deny rule matched" },
+              { tag: "3:AskRules", status: "pass", text: "No static ask rule matched" },
+              { tag: "4:PermissionMode", status: "warn", text: "acceptEdits AUTO-APPROVED edit tool → short-circuit!" },
+              { tag: "6:canUseTool", status: "muted", text: "SKIPPED — host policy callback never ran!" }
+            ]
+          },
+          {
+            badge: "STEP 2 · PRE-HOOK OVERRIDE", tone: "success", origin: "claude_sdk_patterns.ts",
+            activeNodes: ["perm", "exec"], activeEdges: ["edge-perm-exec"], edgeTone: "success",
+            title: { zh: "根治方案：Step 1 PreToolUse 返回 ask 强制拉起宿主审批", en: "The Fix: Step 1 PreToolUse('ask') Overrides acceptEdits" },
+            body: { zh: "将保护 .env 密钥文件的规则注册到 Step 1 PreToolUse 钩子并返回 permissionDecision: 'ask'。即使开启了 acceptEdits，也强制穿透至 Step 6 宿主确认，由宿主拒绝写入！", en: "Registering the .env guard in Step 1 PreToolUse with permissionDecision: 'ask' overrides acceptEdits and forces Step 6 host escalation, where the host safely denies the write." },
+            code: "PreToolUse(/EditFile/ on '.env.production') → { permissionDecision: 'ask' }\n→ allowed = false | decidedAtStep = '3:AskRules->canUseTool' | reachedCanUseTool = true ✓",
+            kpis: [
+              { label: { zh: "钩子提权", en: "Hook Override" }, val: "ask → Step 6", tone: "success" },
+              { label: { zh: "触达 canUseTool", en: "Reached Host CB" }, val: "true ✓", tone: "success" },
+              { label: { zh: "最终结果", en: "Decision" }, val: "DENIED (.env safe)", tone: "primary" }
+            ],
+            traces: [
+              { tag: "1:PreToolUse", status: "ok", text: "Hook matched .env → forced decision='ask'" },
+              { tag: "3:AskRules", status: "warn", text: "Escalated past acceptEdits straight to host" },
+              { tag: "6:canUseTool", status: "ok", text: "Host inspected .env path and returned ALLOW=false ✓" }
+            ]
+          },
+          {
+            badge: "STEP 3 · INPUT REWRITE", tone: "primary", origin: "claude_sdk_patterns.ts",
+            activeNodes: ["perm", "exec"], activeEdges: ["edge-perm-exec"], edgeTone: "primary",
+            title: { zh: "无感安全加固：PreToolUse 通过 updatedInput 自动重写参数", en: "Transparent Hardening: PreToolUse Rewrites updatedInput" },
+            body: { zh: "PreToolUse 不仅能放行或拒绝，还能返回 updatedInput 在执行前注入 --dry-run 或安全边界标志，对模型完全透明，无需浪费一轮报错重试！", en: "PreToolUse can also return updatedInput to inject safety flags like --dry-run before tool execution — zero wasted LLM retry turns." },
+            code: "input: { command: 'rm -rf build/' }\n→ PreToolUse updatedInput: { command: 'rm -rf build/ --dry-run' } ✓",
+            kpis: [
+              { label: { zh: "原始参数", en: "Raw Arg" }, val: "rm -rf build/", tone: "warning" },
+              { label: { zh: "生效参数", en: "Effective Arg" }, val: "+ --dry-run", tone: "success" },
+              { label: { zh: "额外 Turn", en: "Extra Turns" }, val: "0", tone: "primary" }
+            ],
+            traces: [
+              { tag: "1:PreToolUse", status: "ok", text: "Detected destructive rm → injected --dry-run into updatedInput" },
+              { tag: "6:canUseTool", status: "ok", text: "Host verified dry-run command and approved execution" },
+              { tag: "ToolRuntime", status: "ok", text: "Executed safe effectiveInput without touching build/" }
+            ]
+          },
+          {
+            badge: "STEP 4 · KV PREFIX SHIELD", tone: "cyan", origin: "claude_sdk_patterns.ts",
+            activeNodes: ["search", "proj"], activeEdges: ["edge-search-proj"], edgeTone: "primary",
+            title: { zh: "Deferred Tool Search：冻结 tools[] 节省 90.6% Prefix 体积", en: "Deferred Tool Search: Freeze tools[] & Save 90.6% Prefix" },
+            body: { zh: "全量下发 18 个 MCP/领域工具会让每轮 tools[] 膨胀到 5,193 字符且动态增删直接击穿 Prefix KV 缓存。改用核心工具 + tool_search 冻结前缀，体积暴降至 490 字符！", en: "Eagerly sending 18 MCP/domain tool schemas bloats tools[] to 5,193 chars and invalidates prefix KV cache on every tool change. Freezing coreTools + tool_search drops hot prefix to 490 chars (-90.6%)!" },
+            code: "eagerChars = 5,193 chars  vs.  staticFrozenChars = 490 chars (saved 90.6%!)\ntool_search('ubt compile ue5') → inline tool_reference: [ubt_compile]",
+            kpis: [
+              { label: { zh: "全量下发", en: "Eager tools[]" }, val: "5,193 chars", tone: "error" },
+              { label: { zh: "冻结前缀", en: "Frozen Static" }, val: "490 chars", tone: "success" },
+              { label: { zh: "前缀节省", en: "Prefix Saved" }, val: "90.6% ✓", tone: "primary" }
+            ],
+            traces: [
+              { tag: "tools[] Wire", status: "ok", text: "Frozen to 2 schemas: [read_file, tool_search] (490 chars)" },
+              { tag: "tool_search", status: "ok", text: "Matched deferred tool 'ubt_compile' via BM25/keyword score" },
+              { tag: "KV Cache", status: "ok", text: "Prefix bytes unchanged across turns → 100% prompt cache hit ✓" }
+            ],
+            meter: { labelZh: "Prefix 体积对比（490 / 5193 chars · 节省 90.6%）", labelEn: "Prefix Payload (490 / 5193 chars · 90.6% saved)", pct: 9.4, color: "var(--success)" }
+          }
+        ],
+
+        dsh_cordis: [
+          {
+            badge: "STEP 1 · SPATIAL DORMANT", tone: "purple", origin: "dsh_cordis_patterns.ts",
+            activeNodes: ["cordis"], activeEdges: [], edgeTone: "purple",
+            title: { zh: "Cordis 空间响应性：依赖未齐前消费者自动休眠", en: "Cordis Spatial Reactivity: Consumer Stays Dormant Until Ready" },
+            body: { zh: "业务插件通过 ctx.inject(['sessionStore', 'modelProvider'], setup) 声明依赖，无需关心加载顺序。只要任一上游服务缺失，插件保持休眠，绝不报空指针或竞态崩溃。", en: "Plugins declare dependencies via ctx.inject(['sessionStore', 'modelProvider'], setup) without caring about boot order. While any service is missing, consumers stay cleanly dormant." },
+            code: "ctx.inject(['sessionStore', 'modelProvider'], (scope) => { ... })\n// Before providers mounted -> active consumers: []",
+            kpis: [
+              { label: { zh: "已挂载服务", en: "Mounted Svcs" }, val: "0 / 2", tone: "warning" },
+              { label: { zh: "活跃消费者", en: "Active Plugins" }, val: "0 (dormant)", tone: "purple" },
+              { label: { zh: "内核改动", en: "Kernel Edits" }, val: "0 lines", tone: "success" }
+            ],
+            traces: [
+              { tag: "ctx.inject", status: "warn", text: "ue_refactor_plugin registered waiting on [sessionStore, modelProvider]" },
+              { tag: "Registry", status: "muted", text: "Providers ready: [] → consumer remains dormant" }
+            ]
+          },
+          {
+            badge: "STEP 2 · AUTO-ACTIVATE & CASCADE", tone: "success", origin: "dsh_cordis_patterns.ts",
+            activeNodes: ["cordis", "event"], activeEdges: ["edge-cordis-event"], edgeTone: "success",
+            title: { zh: "依赖齐全瞬间激活，上游撤销立刻 LIFO 级联析构", en: "Auto-Activation on Mount & Instant Cascade LIFO Teardown" },
+            body: { zh: "一旦 sessionStore 与 modelProvider 双双挂载，ue_refactor_plugin 自动拉起；当 sessionStore 被卸载（如热插拔或退出），其下游消费者的异步 disposer 按严格 LIFO 顺序自动清理！", en: "The instant both providers mount, ue_refactor_plugin activates. Revoking sessionStore immediately triggers strict async LIFO teardown of every dependent consumer!" },
+            code: "After both mounted  → active: ['ue_refactor_plugin'] ✓\nawait revokeSession() → active: [], cascadeDisposed = true ✓",
+            kpis: [
+              { label: { zh: "激活态", en: "Peak Active" }, val: "ue_refactor_plugin", tone: "success" },
+              { label: { zh: "撤销后残留", en: "After Revoke" }, val: "0 leaks", tone: "success" },
+              { label: { zh: "析构顺序", en: "Teardown" }, val: "Async LIFO ✓", tone: "purple" }
+            ],
+            traces: [
+              { tag: "provide()", status: "ok", text: "Mounted sessionStore + modelProvider → ue_refactor_plugin activated!" },
+              { tag: "revoke()", status: "warn", text: "sessionStore revoked → cascading async disposers..." },
+              { tag: "RAII LIFO", status: "ok", text: "ue_refactor_plugin disposed cleanly before parent handle closed ✓" }
+            ]
+          },
+          {
+            badge: "STEP 3 · 4-LAYER CONFIG LOCK", tone: "warning", origin: "dsh_cordis_patterns.ts",
+            activeNodes: ["config", "cordis"], activeEdges: ["edge-config-cordis"], edgeTone: "warning",
+            title: { zh: "4 层补丁栈：Layer 2 不可变底座彻底锁死安全与审计", en: "4-Layer Config Stack: Layer 2 Locked Base Blocks Tampering" },
+            body: { zh: "dsh 将配置严格分层：Profile → Locked Base → Mutable Genome → CLI。即便 RSI 自进化层或项目 Genome 试图关闭 traceExporter 或放宽 maxTurns，Layer 2 锁定键也会强制覆写拦截！", en: "dsh separates Profile → Locked Base → Mutable Genome → Runtime CLI. Even if an RSI Genome edit tries to disable traceExporter or raise budgets, Layer 2 locked keys override and block it!" },
+            code: "mergeFourLayerConfig({ locked: { traceExporterLocked: true }, genome: { traceExporterLocked: false } })\n→ effective.traceExporterLocked === true (Layer 2 blocked Genome tamper ✓)",
+            kpis: [
+              { label: { zh: "Genome 篡改", en: "Genome Tamper" }, val: "Blocked ✓", tone: "success" },
+              { label: { zh: "审计锁定", en: "Audit Lock" }, val: "Layer 2 Wins", tone: "warning" },
+              { label: { zh: "RSI 安全", en: "RSI Safety" }, val: "Enforced", tone: "primary" }
+            ],
+            traces: [
+              { tag: "L1 Profile", status: "muted", text: "Baseline headless-ci defaults applied" },
+              { tag: "L3 Genome", status: "warn", text: "Attempted traceExporterLocked=false, maxTurns=99" },
+              { tag: "L2 Lock", status: "ok", text: "Immutable security & audit keys re-enforced (traceExporterLocked=true) ✓" }
+            ]
+          },
+          {
+            badge: "STEP 4 · DUAL PURE PROJECTION", tone: "primary", origin: "dsh_cordis_patterns.ts",
+            activeNodes: ["event", "proj"], activeEdges: ["edge-event-proj"], edgeTone: "primary",
+            title: { zh: "单一事实源 EventLog → DeepSeek & Anthropic 双线纯投影", en: "Single EventLog → Dual Pure Projection (DeepSeek + Anthropic)" },
+            body: { zh: "绝不在数据库里存某一家模型的 Wire JSON！同一份只追加 DshSessionEvent[] 经纯函数投影：发往 DeepSeek 自动保住 reasoning_content；发往 Anthropic 自动注入 cache_control: ephemeral！", en: "Never store vendor-specific wire JSON! One append-only DshSessionEvent[] cleanly projects to DeepSeek (preserving reasoning_content) OR Anthropic (injecting cache_control: ephemeral) with zero lock-in!" },
+            code: "projectEventsForDeepSeek(events)  → messages[2].reasoning_content preserved ✓\nprojectEventsForAnthropic(events) → system[0].cache_control = { type: 'ephemeral' } ✓",
+            kpis: [
+              { label: { zh: "事实源数量", en: "Source of Truth" }, val: "1 EventLog", tone: "purple" },
+              { label: { zh: "DeepSeek", en: "DeepSeek" }, val: "reasoning_content ✓", tone: "primary" },
+              { label: { zh: "Anthropic", en: "Anthropic" }, val: "ephemeral cache ✓", tone: "success" }
+            ],
+            traces: [
+              { tag: "EventLog", status: "ok", text: "Immutable seq 1..4 (session.init, user, assistant+CoT, tool.result)" },
+              { tag: "DeepSeek Proj", status: "ok", text: "Preserved reasoning_content on assistant tool-call turn" },
+              { tag: "Anthropic Proj", status: "ok", text: "Emitted system cache_control={type:'ephemeral'} + tool_use/tool_result blocks ✓" }
+            ]
+          }
+        ],
+
+        matrix_10d: [
+          {
+            badge: "DIM 1–3 · KERNEL & STATE", tone: "purple", origin: "dissection_matrix.ts",
+            activeNodes: ["cordis", "config", "event"], activeEdges: ["edge-config-cordis", "edge-cordis-event"], edgeTone: "purple",
+            title: { zh: "内核 / 配置 / 状态：全面采纳 dsh/Cordis 白盒底座", en: "Dims 1–3 (Kernel, Config, State): Adopt dsh/Cordis White-Box Base" },
+            body: { zh: "拒绝 Claude SDK 的双进程黑盒 CLI 绑定！Phase 3 选用单进程 TypeScript Cordis 微内核 + 4 层配置底座（兼容 CLAUDE.md 发现）+ SQLite WAL / JSONL 单一事实源。", en: "Reject two-process closed CLI lock-in! Phase 3 adopts a single-process Cordis TS microkernel + 4-layer config lock (with CLAUDE.md discovery) + SQLite WAL/JSONL EventStore." },
+            code: "1. Kernel      -> dsh / Cordis (typed DI + async LIFO RAII)\n2. Config      -> Fused Both   (4-Layer Lock + CLAUDE.md discovery)\n3. Session Log -> dsh / Cordis (node:sqlite WAL + JSONL EventStore)",
+            kpis: [
+              { label: { zh: "黑盒依赖", en: "Closed Binaries" }, val: "0", tone: "success" },
+              { label: { zh: "回放分叉", en: "Time-Travel" }, val: "SQLite Fork ✓", tone: "purple" },
+              { label: { zh: "源码掌控", en: "Ownership" }, val: "100% White-Box", tone: "primary" }
+            ],
+            traces: [
+              { tag: "Dim 1", status: "ok", text: "Cordis microkernel: zero core loop edits when adding UE5/MCP/Team plugins" },
+              { tag: "Dim 2", status: "ok", text: "4-Layer Config prevents workspace/genome overrides from bypassing audit locks" },
+              { tag: "Dim 3", status: "ok", text: "Pure projections eliminate vendor lock-in at the persistence layer" }
+            ]
+          },
+          {
+            badge: "DIM 4–6 · DX, SECURITY & CACHE", tone: "primary", origin: "dissection_matrix.ts",
+            activeNodes: ["host", "perm", "search"], activeEdges: ["edge-host-perm", "edge-perm-search"], edgeTone: "primary",
+            title: { zh: "流式 DX / 权限 / 工具扩容：全面吸收 Claude SDK 精华", en: "Dims 4–6 (DX, Security, KV Cache): Adopt Claude SDK Strengths" },
+            body: { zh: "Claude Agent SDK 在宿主开发者体验、6 步显式权限管道与 Deferred Tool Search 上堪称业界标杆——Phase 3 原样吸收其全部工程契约并与多模型投影打通。", en: "Claude Agent SDK sets the industry bar for AsyncGenerator DX, 6-step security gating, and Deferred Tool Search — Phase 3 adopts all three directly on top of our open kernel." },
+            code: "4. Streaming   -> Claude SDK  (for await AsyncGenerator + AbortSignal)\n5. Permissions -> Claude SDK  (Exact 6-step gate + regex PreToolUse)\n6. KV & Tools  -> Fused Both  (Deferred Tool Search + Dual Cache Projectors)",
+            kpis: [
+              { label: { zh: "流式消费", en: "Host API" }, val: "for await ()", tone: "primary" },
+              { label: { zh: "权限门禁", en: "Security" }, val: "Exact 6-Step", tone: "error" },
+              { label: { zh: "Prefix 节省", en: "Prefix Cut" }, val: "-90.6%", tone: "success" }
+            ],
+            traces: [
+              { tag: "Dim 4", status: "ok", text: "Typed HarnessStreamEvent union yields cleanly to CLI, TUI, or IDE" },
+              { tag: "Dim 5", status: "ok", text: "PreToolUse runs before PermissionMode — eliminating acceptEdits blind spot" },
+              { tag: "Dim 6", status: "ok", text: "Frozen tools[] protects both DeepSeek prefix cache & Anthropic breakpoints" }
+            ]
+          },
+          {
+            badge: "DIM 7–10 · SCALE, EVALS & UE5", tone: "success", origin: "dissection_matrix.ts",
+            activeNodes: ["exec", "proj"], activeEdges: ["edge-exec-proj"], edgeTone: "success",
+            title: { zh: "并行隔离 / 多模型 / K=3 门禁 / UE5：面向商业落地", en: "Dims 7–10 (Isolation, Providers, K=3 Eval & UE5): Studio Ready" },
+            body: { zh: "工作树泳道（Lab 08）+ 异步团队与独立 Verifier（Lab 09）+ 多模型适配器 + HarnessDev K=3 去噪回归门禁，构成 C++/UE5 与通用研发通吃的商业级底座！", en: "Git worktree lanes (Lab 08) + async teams & independent Verifier (Lab 09) + multi-provider adapters + HarnessDev K=3 denoised eval gate make Forge Harness truly studio-ready." },
+            code: "7. Isolation -> Fused Both   (WorktreeLane + Team/Verifier RAII)\n8. Providers -> dsh / Cordis (DeepSeek / Anthropic / OpenAI / vLLM)\n9. Evals     -> dsh / Cordis (HarnessDev K=3 Gate + SIM Traces)\n10. Studio   -> Fused Both   (Standalone @forge/* TS Monorepo)",
+            kpis: [
+              { label: { zh: "模型切换", en: "Providers" }, val: "4+ Backends", tone: "primary" },
+              { label: { zh: "回归门禁", en: "Eval Gate" }, val: "K=3 Denoised", tone: "warning" },
+              { label: { zh: "总计决策", en: "Scorecard" }, val: "10 / 10 Frozen", tone: "success" }
+            ],
+            traces: [
+              { tag: "Dim 7–8", status: "ok", text: "Worktree isolation + multi-provider adapters with zero vendor lock-in" },
+              { tag: "Dim 9–10", status: "ok", text: "K=3 statistical regression gate + optional plugins/ue5-studio UBT/P4 pack ✓" }
+            ]
+          }
+        ],
+
+        phase3_fused: [
+          {
+            badge: "TURN 0 · INIT & CORDIS MOUNT", tone: "purple", origin: "phase3_contracts.ts",
+            activeNodes: ["host", "config", "cordis", "event"], activeEdges: ["edge-host-config", "edge-config-cordis", "edge-cordis-event"], edgeTone: "purple",
+            title: { zh: "启动融合运行时：挂载 Cordis 服务并发射 session:init", en: "Boot Fused Runtime: Mount Cordis Services & Emit session:init" },
+            body: { zh: "调用 runFusedForgeQuery() AsyncGenerator：校验 Cordis 容器已挂载 eventLog 与 toolMap，按冷热分离生成冻结 staticTools (2 个)，写入 seq=1/2 事件并流式 yield session:init。", en: "runFusedForgeQuery() validates Cordis services (eventLog, toolMap), freezes staticTools (2 schemas), appends seq 1–2 events, and streams session:init." },
+            code: "[stream] { type: 'session:init', sessionId: 'forge_demo_01', provider: 'deepseek', staticToolCount: 2 }",
+            kpis: [
+              { label: { zh: "冻结工具数", en: "Static Tools" }, val: "2 (frozen)", tone: "cyan" },
+              { label: { zh: "活跃 Provider", en: "Provider" }, val: "deepseek", tone: "primary" },
+              { label: { zh: "已落盘事件", en: "Logged Events" }, val: "2", tone: "purple" }
+            ],
+            traces: [
+              { tag: "Cordis DI", status: "ok", text: "Resolved typed services: eventLog + toolMap" },
+              { tag: "EventLog", status: "ok", text: "Appended seq=1 (session.init), seq=2 (user.message)" },
+              { tag: "yield", status: "ok", text: "Emitted session:init to AsyncGenerator consumer" }
+            ]
+          },
+          {
+            badge: "TURN 1 · PURE PROJECTION & TOOL SEARCH", tone: "cyan", origin: "phase3_contracts.ts",
+            activeNodes: ["event", "proj", "search"], activeEdges: ["edge-event-proj", "edge-search-proj", "edge-search-event"], edgeTone: "primary",
+            title: { zh: "Turn 1：单一日志纯投影 → 模型调用 tool_search 发现 ubt_compile", en: "Turn 1: Pure Projection → Model Calls tool_search for ubt_compile" },
+            body: { zh: "EventLog 实时投影为 DeepSeek Wire 格式发给模型；模型在冻结前缀下调用 tool_search('ubt compile')，动态发现延迟注册的 ubt_compile 并在对话内返回 tool_reference。", en: "EventLog projects cleanly to DeepSeek format. Under a frozen tools[] prefix, the model invokes tool_search('ubt compile') and receives ubt_compile inline as a tool_reference." },
+            code: "[stream] { type: 'tool:executed', toolName: 'tool_search', outputPreview: 'Discovered 1 deferred tool(s): [ubt_compile]' }",
+            kpis: [
+              { label: { zh: "Prefix 破坏", en: "Cache Busts" }, val: "0", tone: "success" },
+              { label: { zh: "发现工具", en: "Discovered" }, val: "ubt_compile", tone: "cyan" },
+              { label: { zh: "已落盘事件", en: "Logged Events" }, val: "4", tone: "purple" }
+            ],
+            traces: [
+              { tag: "Projector", status: "ok", text: "projectEventsForDeepSeek(eventLog) produced cache-stable wire payload" },
+              { tag: "tool_search", status: "ok", text: "Returned tool_reference for deferred ubt_compile without mutating tools[]" },
+              { tag: "EventLog", status: "ok", text: "Appended seq=3 (assistant.turn), seq=4 (tool.result)" }
+            ]
+          },
+          {
+            badge: "TURN 2 · 6-STEP GATE & UBT EXEC", tone: "warning", origin: "phase3_contracts.ts",
+            activeNodes: ["perm", "exec", "event"], activeEdges: ["edge-perm-exec", "edge-search-event"], edgeTone: "warning",
+            title: { zh: "Turn 2：所有执行先过 Claude 6 步权限门，再进隔离沙箱", en: "Turn 2: Claude 6-Step Permission Gate Before Execution" },
+            body: { zh: "模型调用 ubt_compile 前强制经过 6 步安全管线，经宿主 canUseTool 批准后执行并返回编译结果，同步流式 yield permission:evaluated 与 tool:executed。", en: "Before invoking ubt_compile, the call passes through the exact 6-step gate, receives Step 6 canUseTool approval, runs with AbortSignal, and streams both permission and execution events." },
+            code: "[stream] { type: 'permission:evaluated', toolName: 'ubt_compile', allowed: true, step: '6:canUseTool' }\n[stream] { type: 'tool:executed', toolName: 'ubt_compile', outputPreview: 'UBT_BUILD_SUCCEEDED (0 warnings)' }",
+            kpis: [
+              { label: { zh: "安全门禁", en: "Gate Step" }, val: "6:canUseTool ✓", tone: "success" },
+              { label: { zh: "构建输出", en: "Tool Result" }, val: "0 warnings", tone: "success" },
+              { label: { zh: "已落盘事件", en: "Logged Events" }, val: "6", tone: "purple" }
+            ],
+            traces: [
+              { tag: "6-Step Gate", status: "ok", text: "Evaluated Steps 1..6 → Approved by canUseTool" },
+              { tag: "ToolRuntime", status: "ok", text: "ubt_compile returned UBT_BUILD_SUCCEEDED (0 warnings)" },
+              { tag: "EventLog", status: "ok", text: "Appended seq=5 (assistant.turn + reasoning_content), seq=6 (tool.result)" }
+            ]
+          },
+          {
+            badge: "TURN 3 · FINAL & PHASE 3 READY", tone: "success", origin: "phase3_contracts.ts",
+            activeNodes: ["host", "event", "proj"], activeEdges: ["edge-event-proj", "edge-cordis-event"], edgeTone: "success",
+            title: { zh: "Turn 3：流式收束 assistant:final，7 条无损事件完整归档", en: "Turn 3: Stream assistant:final — 7 Lossless Events Archived" },
+            body: { zh: "模型输出最终答复，AsyncGenerator 优雅收束并归档全部 7 条不可变事件（可随时重投影到 Anthropic 或用于 K=3 回归评测）。Phase 3 独立仓库契约正式跑通！", en: "The model finishes, AsyncGenerator yields assistant:final, and all 7 immutable events remain cleanly replayable or re-projectable to Anthropic/OpenAI. Phase 3 contracts verified!" },
+            code: "[stream] { type: 'assistant:final', text: 'Compiled MyUEGameEditor cleanly via fused Phase 3 runtime.', totalEventsLogged: 7 }",
+            kpis: [
+              { label: { zh: "总事件数", en: "Total Events" }, val: "7 (lossless)", tone: "purple" },
+              { label: { zh: "TS 类型检查", en: "tsc --noEmit" }, val: "0 errors", tone: "success" },
+              { label: { zh: "下一阶段", en: "Next Phase" }, val: "Phase 3 M0 ✓", tone: "primary" }
+            ],
+            traces: [
+              { tag: "assistant:final", status: "ok", text: "Compiled MyUEGameEditor cleanly via fused Phase 3 runtime." },
+              { tag: "Replay Ready", status: "ok", text: "All 7 events project identically to DeepSeek & Anthropic" },
+              { tag: "Phase 3 RFC", status: "ok", text: "Ready to scaffold standalone @forge/* commercial TS monorepo ✓" }
+            ]
+          }
+        ]
+      };
+
+      const state = {
+        lang: localStorage.getItem("lab12_walkthrough_lang") === "en" ? "en" : "zh",
+        theme: localStorage.getItem("lab12_walkthrough_theme") === "light" ? "light" : "dark",
+        mode: "claude_6step",
+        stepIdx: 0,
+        playing: false,
+        timer: null,
+        selectedNode: "perm",
+        activeTab: "trace",
+        matrixFilter: "all"
+      };
+
+      const $ = (id) => document.getElementById(id);
+
+      function t(key) { return I18N[state.lang][key]; }
+      function tx(obj) { return typeof obj === "string" ? obj : obj[state.lang]; }
+      function getSteps() { return SCENARIOS[state.mode]; }
+
+      function stopPlay() {
+        state.playing = false;
+        if (state.timer) { clearInterval(state.timer); state.timer = null; }
+        renderControls();
+      }
+
+      function togglePlay() {
+        if (state.playing) { stopPlay(); return; }
+        const steps = getSteps();
+        if (state.stepIdx >= steps.length - 1) state.stepIdx = 0;
+        state.playing = true;
+        renderAll();
+        const ms = Number($("speed-select").value) || 1800;
+        state.timer = setInterval(() => {
+          const list = getSteps();
+          if (state.stepIdx < list.length - 1) {
+            state.stepIdx++;
+            renderAll();
+          } else {
+            stopPlay();
+          }
+        }, ms);
+      }
+
+      function applyTheme() {
+        document.documentElement.setAttribute("data-theme", state.theme);
+        localStorage.setItem("lab12_walkthrough_theme", state.theme);
+        $("btn-theme").textContent = state.theme === "dark" ? t("themeDark") : t("themeLight");
+      }
+
+      function renderStaticLabels() {
+        document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
+        $("page-title").textContent = t("pageTitle");
+        $("page-subtitle").textContent = t("pageSubtitle");
+        $("btn-lang-zh").classList.toggle("active", state.lang === "zh");
+        $("btn-lang-en").classList.toggle("active", state.lang === "en");
+        $("btn-theme").textContent = state.theme === "dark" ? t("themeDark") : t("themeLight");
+        $("kbd-hint").textContent = t("kbdHint");
+        $("diagram-heading").textContent = t("diagramHeading");
+        $("diagram-hint").textContent = t("diagramHint");
+        $("svg-layer-1").textContent = t("layer1");
+        $("svg-layer-2").textContent = t("layer2");
+        $("svg-layer-3").textContent = t("layer3");
+        $("tab-trace").textContent = t("tabTrace");
+        $("tab-matrix").textContent = t("tabMatrix");
+        $("tab-rfc").textContent = t("tabRfc");
+        $("footer-note").textContent = t("footer");
+
+        const nodes = I18N[state.lang].nodes;
+        Object.keys(nodes).forEach((id) => {
+          const titleEl = $("lbl-" + id + "-title");
+          const subEl = $("lbl-" + id + "-sub");
+          if (titleEl) titleEl.textContent = nodes[id].title;
+          if (subEl) subEl.textContent = nodes[id].sub;
+        });
+      }
+
+      function renderModeBar() {
+        const bar = $("mode-bar");
+        bar.innerHTML = "";
+        Object.keys(SCENARIOS).forEach((m) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "mode-pill" + (state.mode === m ? " active" : "");
+          btn.textContent = I18N[state.lang].modes[m].label;
+          btn.addEventListener("click", () => {
+            stopPlay();
+            state.mode = m;
+            state.stepIdx = 0;
+            const first = SCENARIOS[m][0];
+            if (first && first.activeNodes.length) state.selectedNode = first.activeNodes[0];
+            if (m === "matrix_10d") setActiveTab("matrix");
+            else if (m === "phase3_fused") setActiveTab("rfc");
+            else setActiveTab("trace");
+            renderAll();
+          });
+          bar.appendChild(btn);
+        });
+      }
+
+      function renderControls() {
+        const steps = getSteps();
+        $("btn-prev").textContent = t("prev");
+        $("btn-next").textContent = t("next");
+        $("btn-play").textContent = state.playing ? t("pause") : t("play");
+        $("btn-reset").textContent = t("reset");
+        $("btn-prev").disabled = state.stepIdx === 0;
+        $("btn-next").disabled = state.stepIdx >= steps.length - 1;
+        $("step-counter").textContent = (state.stepIdx + 1) + " / " + steps.length;
+
+        const strip = $("timeline-strip");
+        strip.innerHTML = "";
+        steps.forEach((st, idx) => {
+          const dot = document.createElement("button");
+          dot.type = "button";
+          dot.className = "timeline-dot mono" + (idx === state.stepIdx ? " tint-" + st.tone : "");
+          if (idx === state.stepIdx) dot.style.fontWeight = "700";
+          dot.textContent = (idx + 1) + ". " + st.badge;
+          dot.addEventListener("click", () => {
+            stopPlay();
+            state.stepIdx = idx;
+            renderAll();
+          });
+          strip.appendChild(dot);
+        });
+      }
+
+      function toneColor(tone) {
+        const map = { primary: "var(--primary)", success: "var(--success)", warning: "var(--warning)", error: "var(--error)", purple: "var(--purple)", cyan: "var(--cyan)" };
+        return map[tone] || "var(--primary)";
+      }
+
+      function renderDiagram() {
+        const step = getSteps()[state.stepIdx];
+        const allNodes = ["host", "config", "cordis", "perm", "search", "event", "exec", "proj"];
+        const allEdges = [
+          "edge-host-config", "edge-config-cordis", "edge-host-perm", "edge-config-search",
+          "edge-cordis-event", "edge-perm-search", "edge-search-event", "edge-perm-exec",
+          "edge-search-exec", "edge-search-proj", "edge-event-proj", "edge-exec-proj"
+        ];
+
+        allEdges.forEach((eid) => {
+          const el = $(eid);
+          if (!el) return;
+          const active = step.activeEdges.includes(eid);
+          const color = active ? toneColor(step.edgeTone) : "var(--border)";
+          const marker = active ? "url(#arrow-" + (step.edgeTone === "cyan" ? "primary" : step.edgeTone) + ")" : "url(#arrow-muted)";
+          el.setAttribute("stroke", color);
+          el.setAttribute("stroke-width", active ? "2.6" : "1.8");
+          el.setAttribute("marker-end", marker);
+          el.classList.toggle("active-edge", active);
+        });
+
+        allNodes.forEach((nid) => {
+          const g = $("node-" + nid);
+          if (!g) return;
+          const isActive = step.activeNodes.includes(nid);
+          const isSelected = state.selectedNode === nid;
+          const card = g.querySelector(".node-card-rect");
+          const pulse = g.querySelector(".node-pulse-rect");
+          const col = toneColor(step.tone);
+
+          card.setAttribute("stroke", isSelected ? "var(--primary)" : isActive ? col : "var(--border)");
+          card.setAttribute("stroke-width", isActive || isSelected ? "2.4" : "1.5");
+          if (isActive) {
+            pulse.setAttribute("stroke", col);
+            pulse.classList.add("node-pulse");
+          } else {
+            pulse.setAttribute("stroke", "none");
+            pulse.classList.remove("node-pulse");
+          }
+        });
+
+        renderNodeInspector();
+      }
+
+      function renderNodeInspector() {
+        const info = I18N[state.lang].nodes[state.selectedNode];
+        const lineageTone = info.lineage === "Claude SDK" ? "primary" : info.lineage === "dsh / Cordis" ? "purple" : "success";
+        $("node-inspector").innerHTML =
+          '<div class="inspector-title">' +
+            '<span>' + info.title + ' <span class="mono" style="font-weight:500;color:var(--text-muted);font-size:11.5px;">(' + info.sub + ')</span></span>' +
+            '<span class="badge-rect mono tint-' + lineageTone + '">' + info.lineage + '</span>' +
+          '</div>' +
+          '<div style="color:var(--text);line-height:1.55;">' + info.desc + '</div>' +
+          '<div class="inspector-meta mono">' +
+            '<span class="badge-rect tint-muted">' + t("inspectorSource") + ' ' + info.file + '</span>' +
+            '<span class="badge-rect tint-primary">' + t("inspectorPkg") + ' ' + info.pkg + '</span>' +
+          '</div>';
+      }
+
+      function renderNarration() {
+        const step = getSteps()[state.stepIdx];
+        const badge = $("step-badge");
+        badge.className = "badge-rect mono tint-" + step.tone;
+        badge.textContent = step.badge;
+        $("step-title").textContent = tx(step.title);
+        $("step-origin").textContent = step.origin;
+        $("step-body").textContent = tx(step.body);
+        $("step-code").textContent = step.code;
+
+        const grid = $("kpi-grid");
+        grid.innerHTML = "";
+        step.kpis.forEach((k) => {
+          const box = document.createElement("div");
+          box.className = "kpi-box";
+          box.innerHTML =
+            '<div class="kpi-label">' + tx(k.label) + '</div>' +
+            '<div class="kpi-val mono" style="color:' + toneColor(k.tone) + ';">' + k.val + '</div>';
+          grid.appendChild(box);
+        });
+      }
+
+      function renderTracePanel() {
+        const step = getSteps()[state.stepIdx];
+        const wrap = $("panel-trace");
+        let html = '<div class="trace-list">';
+        step.traces.forEach((tr) => {
+          const cls = tr.status === "ok" ? "tint-success" : tr.status === "warn" ? "tint-warning" : tr.status === "err" ? "tint-error" : "tint-muted";
+          html +=
+            '<div class="trace-row anim-in">' +
+              '<div class="trace-head">' +
+                '<span class="badge-rect mono ' + cls + '">' + tr.tag + '</span>' +
+                '<span class="mono" style="font-size:11px;color:var(--text-muted);">' + tr.status.toUpperCase() + '</span>' +
+              '</div>' +
+              '<div>' + tr.text + '</div>' +
+            '</div>';
+        });
+        html += '</div>';
+
+        if (step.meter) {
+          html +=
+            '<div class="trace-row" style="margin-top:10px;">' +
+              '<div style="font-size:12px;font-weight:600;">' + (state.lang === "zh" ? step.meter.labelZh : step.meter.labelEn) + '</div>' +
+              '<div class="meter-bar-bg"><div class="meter-bar-fill" style="width:' + step.meter.pct + '%;background:' + step.meter.color + ';"></div></div>' +
+            '</div>';
+        }
+        wrap.innerHTML = html;
+      }
+
+      function renderMatrixPanel() {
+        const wrap = $("panel-matrix");
+        const filters = [
+          { id: "all", label: t("filterAll") },
+          { id: "claude", label: t("filterClaude") },
+          { id: "dsh", label: t("filterDsh") },
+          { id: "fused", label: t("filterFused") }
+        ];
+        let html = '<div class="filter-row">';
+        filters.forEach((f) => {
+          html += '<button type="button" class="filter-chip' + (state.matrixFilter === f.id ? ' active' : '') + '" data-filter="' + f.id + '">' + f.label + '</button>';
+        });
+        html += '</div>';
+
+        const rows = MATRIX_DATA.filter((r) => state.matrixFilter === "all" || r.adopted === state.matrixFilter);
+        rows.forEach((r) => {
+          const tone = r.adopted === "claude" ? "primary" : r.adopted === "dsh" ? "purple" : "success";
+          const label = r.adopted === "claude" ? "Claude SDK" : r.adopted === "dsh" ? "dsh / Cordis" : "Fused Both";
+          html +=
+            '<div class="matrix-card">' +
+              '<div class="matrix-title">' +
+                '<span>' + tx(r.dim) + '</span>' +
+                '<span class="badge-rect mono tint-' + tone + '">' + label + '</span>' +
+              '</div>' +
+              '<div class="matrix-grid">' +
+                '<div class="matrix-line"><span class="matrix-tag" style="color:var(--primary);">' + t("lblClaude") + '</span>' + r.claude + '</div>' +
+                '<div class="matrix-line"><span class="matrix-tag" style="color:var(--purple);">' + t("lblDsh") + '</span>' + r.dsh + '</div>' +
+                '<div class="matrix-line"><span class="matrix-tag" style="color:var(--success);">' + t("lblPhase3") + '</span><strong>' + r.p3 + '</strong></div>' +
+              '</div>' +
+            '</div>';
+        });
+        wrap.innerHTML = html;
+
+        wrap.querySelectorAll(".filter-chip").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.matrixFilter = btn.getAttribute("data-filter");
+            renderMatrixPanel();
+          });
+        });
+      }
+
+      function renderRfcPanel() {
+        const wrap = $("panel-rfc");
+        let html = '';
+        RFC_PACKAGES.forEach((p) => {
+          html +=
+            '<div class="pkg-row">' +
+              '<div class="pkg-head">' +
+                '<span class="mono" style="color:' + toneColor(p.color) + ';">' + p.pkg + '</span>' +
+                '<span class="badge-rect mono tint-' + p.color + '">' + p.badge + '</span>' +
+              '</div>' +
+              '<div style="color:var(--text-muted);line-height:1.45;">' + tx(p.desc) + '</div>' +
+            '</div>';
+        });
+        wrap.innerHTML = html;
+      }
+
+      function setActiveTab(tab) {
+        state.activeTab = tab;
+        ["trace", "matrix", "rfc"].forEach((k) => {
+          $("tab-" + k).classList.toggle("active", k === tab);
+          $("panel-" + k).style.display = k === tab ? "block" : "none";
+        });
+      }
+
+      function renderAll() {
+        renderStaticLabels();
+        renderModeBar();
+        renderControls();
+        renderDiagram();
+        renderNarration();
+        renderTracePanel();
+        renderMatrixPanel();
+        renderRfcPanel();
+        setActiveTab(state.activeTab);
+      }
+
+      // Bindings
+      $("btn-lang-zh").addEventListener("click", () => {
+        state.lang = "zh";
+        localStorage.setItem("lab12_walkthrough_lang", "zh");
+        renderAll();
+      });
+      $("btn-lang-en").addEventListener("click", () => {
+        state.lang = "en";
+        localStorage.setItem("lab12_walkthrough_lang", "en");
+        renderAll();
+      });
+      $("btn-theme").addEventListener("click", () => {
+        state.theme = state.theme === "dark" ? "light" : "dark";
+        applyTheme();
+      });
+      $("btn-prev").addEventListener("click", () => {
+        stopPlay();
+        if (state.stepIdx > 0) { state.stepIdx--; renderAll(); }
+      });
+      $("btn-next").addEventListener("click", () => {
+        stopPlay();
+        if (state.stepIdx < getSteps().length - 1) { state.stepIdx++; renderAll(); }
+      });
+      $("btn-play").addEventListener("click", togglePlay);
+      $("btn-reset").addEventListener("click", () => {
+        stopPlay();
+        state.stepIdx = 0;
+        renderAll();
+      });
+      $("speed-select").addEventListener("change", () => {
+        if (state.playing) { stopPlay(); togglePlay(); }
+      });
+
+      ["trace", "matrix", "rfc"].forEach((k) => {
+        $("tab-" + k).addEventListener("click", () => setActiveTab(k));
+      });
+
+      document.querySelectorAll(".node-box").forEach((el) => {
+        el.addEventListener("click", () => {
+          state.selectedNode = el.getAttribute("data-node");
+          renderDiagram();
+        });
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.target.tagName === "TEXTAREA")) return;
+        if (e.key === "ArrowLeft") {
+          e.preventDefault(); stopPlay();
+          if (state.stepIdx > 0) { state.stepIdx--; renderAll(); }
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault(); stopPlay();
+          if (state.stepIdx < getSteps().length - 1) { state.stepIdx++; renderAll(); }
+        } else if (e.key === " ") {
+          e.preventDefault(); togglePlay();
+        }
+      });
+
+      applyTheme();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

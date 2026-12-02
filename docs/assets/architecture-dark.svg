@@ -106,7 +106,7 @@
   <text x="816" y="188" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#34D399">L11  Hybrid Arch ✓</text>
   <text x="816" y="206" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#8B9BB0">Outer graph + inner MCP</text>
 
-  <rect x="806" y="230" width="154" height="54" rx="6" fill="#151D28" stroke="#E5A93B" stroke-width="1" stroke-dasharray="4 3"/>
-  <text x="816" y="250" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#FCD34D">L12  SDK Dissection</text>
+  <rect x="806" y="230" width="154" height="54" rx="6" fill="#151D28" stroke="#10B981" stroke-width="1.2"/>
+  <text x="816" y="250" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#34D399">L12  SDK Dissection ✓</text>
   <text x="816" y="268" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#8B9BB0">Claude vs dsh -> Phase 3</text>
 </svg>

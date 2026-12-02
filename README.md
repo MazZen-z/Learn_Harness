@@ -15,8 +15,8 @@
 <p align="center">
   <img alt="Python & TypeScript" src="https://img.shields.io/badge/Python%20%2B%20TypeScript-Node%2022%2B-1D4ED8?style=flat-square" />
   <img alt="Zero Agent Frameworks" src="https://img.shields.io/badge/Labs%2001--09-Zero%20Agent%20Frameworks-1F2937?style=flat-square" />
-  <img alt="Offline Tests" src="https://img.shields.io/badge/Offline%20Tests-30%20Passing%20(24%20Py%20%2B%206%20TS)-047857?style=flat-square" />
-  <img alt="Visualizers" src="https://img.shields.io/badge/Visualizers-11%20Interactive%20(EN%2FZH)-374151?style=flat-square" />
+  <img alt="Offline Tests" src="https://img.shields.io/badge/Offline%20Tests-34%20Passing%20(24%20Py%20%2B%2010%20TS)-047857?style=flat-square" />
+  <img alt="Visualizers" src="https://img.shields.io/badge/Visualizers-12%20Interactive%20(EN%2FZH)-374151?style=flat-square" />
 </p>
 
 Most AI agent tutorials hide the runtime behind framework abstractions. When a production agent drops KV cache, corrupts a working tree, loops on the same compiler error, or leaves orphaned subprocesses behind, black-box wrappers give you nowhere to look.
@@ -28,7 +28,7 @@ Most AI agent tutorials hide the runtime behind framework abstractions. When a p
 ## What Makes This Repository Different
 
 - **Zero edits to `kernel/loop.py` after Lab 05**: Native `stdio` MCP, read-only sub-agents, persistent DAG task graphs, non-blocking background workers, `git worktree` lanes, and async multi-agent teams all mount and tear down as reversible RAII plugins.
-- **Run and verify everything at \$0 API cost**: All 24 `pytest` suites and every `--demo-offline` runner spawn real `stdio` MCP servers, real `git worktree` repositories, and real multi-threaded agent teams locally with no API key.
+- **Run and verify everything at \$0 API cost**: All 34 offline tests (24 `pytest` + 10 `Vitest`) and every `--demo-offline` runner spawn real `stdio` MCP servers, real `git worktree` repositories, real SQLite checkpoints, and real multi-threaded agent teams locally with no API key.
 - **Interactive walkthrough for every chapter**: Each completed lab ships with a self-contained, zero-CDN `visualizer.html` supporting Chinese and English, keyboard playback (`←` / `→` / `Space`), animated architecture diagrams, and source-line citations.
 - **Grounded in systems engineering**: Every agent pattern maps directly to deterministic runtime primitives — append-only replay logs, C++ RAII scope guards, condition variables, and workspace isolation.
 
@@ -59,14 +59,17 @@ uv sync
 uv run pytest -v
 uv run python labs/lab09_agent_teams/demo_runner.py --demo-offline
 
-# Run Stage 2B TypeScript tests & Lab 10 cross-process SQLite HITL demo (Node 22+)
+# Run Stage 2B TypeScript checks, tests & offline demos (Labs 10-12, Node 22+)
 npm install
+npm run typecheck
 npm run test:ts
 npm run lab10:offline
+npm run lab11:offline
+npm run lab12:offline
 ```
 
 <details>
-<summary><strong>Optional: Run live labs with DeepSeek API or open visualizers in browser</strong></summary>
+<summary><strong>Optional: Run live labs with DeepSeek API or open 12 visualizers in browser</strong></summary>
 
 1. **Configure DeepSeek API key** (`.env` is gitignored):
 
@@ -76,13 +79,13 @@ npm run lab10:offline
    uv run python labs/lab01_raw_loop/main.py
    ```
 
-2. **Explore the 9 interactive HTML visualizers**:
+2. **Explore all 12 interactive HTML visualizers**:
 
    Open any `labs/lab*/visualizer.html` directly in a browser (zero CDN, works offline), or serve the repo locally:
 
    ```bash
    uv run python -m http.server 8000
-   # Open http://localhost:8000/labs/lab09_agent_teams/visualizer.html
+   # Open http://localhost:8000/labs/lab12_harness_dissection/visualizer.html
    ```
 
 3. **Windows PowerShell `uv` install**:
@@ -128,7 +131,7 @@ Commercial coding harnesses converge on **TypeScript** (event loop without GIL, 
 | :---: | :--- | :--- | :---: | :---: |
 | **10** | [`lab10_ts_langgraph`](./labs/lab10_ts_langgraph/README.md) | Commercial `@langchain/langgraph` (TS): zero-addon `NodeSqliteSaver` (`node:sqlite` WAL + `WRITES_IDX_MAP`), cross-process HITL `interrupt()` / `Command({ resume })` with 0 recompute, Zod validation, and SQLite Time-Travel forking | [Open](./labs/lab10_ts_langgraph/visualizer.html) | Done |
 | **11** | [`lab11_ts_hybrid_arch`](./labs/lab11_ts_hybrid_arch/README.md) | TypeScript hybrid production architecture: outer LangGraph.js + inner white-box TS RAII kernel & real `stdio` MCP (96.5% log shielding, 84ms `AbortSignal` cancel) + 2026 framework matrix | [Open](./labs/lab11_ts_hybrid_arch/visualizer.html) | Done |
-| **12** | `lab12_harness_dissection` | White-box side-by-side dissection: **Claude Code / Agent SDK** vs **DeepSeek Harness (`dsh` / Cordis)**, producing the **Phase 3 Production Harness RFC & TS Interface Contracts** | — | Planned |
+| **12** | [`lab12_harness_dissection`](./labs/lab12_harness_dissection/README.md) | Side-by-side white-box dissection: **Claude Agent SDK** (6-step permission footgun + Deferred Tool Search -90.6% prefix) vs **DeepSeek `dsh` / Cordis** (reactive `inject()` LIFO cascade + 4-layer config lock + dual-provider pure projection), fused prototype & formal **[`PHASE3_RFC.md`](./labs/lab12_harness_dissection/PHASE3_RFC.md)** | [Open](./labs/lab12_harness_dissection/visualizer.html) | Done |
 
 ---
 
@@ -159,7 +162,9 @@ Learn_Harness/
 ├── README.zh-CN.md               # Simplified Chinese homepage
 ├── README.ja.md                  # Japanese homepage
 ├── docs/assets/                  # Adaptive dark/light Hero & Architecture SVGs
-├── pyproject.toml                # Minimal dependencies (httpx, pydantic, pytest)
+├── pyproject.toml                # Minimal Python dependencies (httpx, pydantic, pytest)
+├── package.json                  # Stage 2B TypeScript toolchain (LangGraph.js, Zod, Vitest)
+├── tsconfig.json                 # Strict ESM TypeScript configuration
 └── labs/
     ├── lab01_raw_loop/           # Raw HTTP loop + visualizer.html
     ├── lab02_event_eval/         # EventStore + crash resume + verifier + tests
@@ -169,11 +174,14 @@ Learn_Harness/
     ├── lab06_mcp_subagent/       # Native stdio MCP + sub-agent + K=3 gate
     ├── lab07_taskgraph_bg/       # Persistent DAG + async background workers
     ├── lab08_worktree_lanes/     # Production git worktree execution lanes
-    └── lab09_agent_teams/        # Async multi-agent teams + JSONL mailbox + verifier
+    ├── lab09_agent_teams/        # Async multi-agent teams + JSONL mailbox + verifier
+    ├── lab10_ts_langgraph/       # TS LangGraph.js + node:sqlite WAL + cross-process HITL
+    ├── lab11_ts_hybrid_arch/     # Hybrid outer graph + inner TS RAII kernel + stdio MCP
+    └── lab12_harness_dissection/ # Claude SDK vs dsh/Cordis dissection + PHASE3_RFC.md
 ```
 
 </details>
 
 ---
 
-If this white-box approach helps you reason about agent runtimes with more clarity, consider starring the repository to follow Stage 2B (Labs 10–11).
+All 12 labs (Phases 1, 2A & 2B) are complete and verified offline. If this white-box approach helps you reason about agent runtimes with clarity, consider starring the repository — next up is **Phase 3**, building a standalone commercial TypeScript Harness from [`PHASE3_RFC.md`](./labs/lab12_harness_dissection/PHASE3_RFC.md).

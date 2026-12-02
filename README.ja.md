@@ -15,8 +15,8 @@
 <p align="center">
   <img alt="Python & TypeScript" src="https://img.shields.io/badge/Python%20%2B%20TypeScript-Node%2022%2B-1D4ED8?style=flat-square" />
   <img alt="エージェントフレームワーク不使用" src="https://img.shields.io/badge/Labs%2001--09-フレームワーク不使用-1F2937?style=flat-square" />
-  <img alt="オフラインテスト" src="https://img.shields.io/badge/オフラインテスト-30%20件成功%20(24%20Py%20%2B%206%20TS)-047857?style=flat-square" />
-  <img alt="ビジュアライザー" src="https://img.shields.io/badge/ビジュアライザー-11%20本%20(EN%2FZH)-374151?style=flat-square" />
+  <img alt="オフラインテスト" src="https://img.shields.io/badge/オフラインテスト-34%20件成功%20(24%20Py%20%2B%2010%20TS)-047857?style=flat-square" />
+  <img alt="ビジュアライザー" src="https://img.shields.io/badge/ビジュアライザー-12%20本%20(EN%2FZH)-374151?style=flat-square" />
 </p>
 
 多くの AI エージェント入門は、ランタイムの挙動をフレームワークの裏側に隠してしまいます。しかし本番運用で KV Cache の無効化、作業ツリーの競合破壊、エラーの無限ループ、孤立サブプロセスの残留が起きたとき、ブラックボックスのラッパーでは原因を追えません。
@@ -28,8 +28,8 @@
 ## このリポジトリの特徴
 
 - **Lab 05 以降、`kernel/loop.py` の変更は 0 行**：ネイティブ `stdio` MCP、読み取り専用サブエージェント、永続 DAG タスクグラフ、非同期バックグラウンド実行、`git worktree` 実行レーン、非同期マルチエージェントチームをすべて可逆な RAII プラグインとして着脱できます。
-- **API キー不要で全テストとデモを実行可能**：全 24 本の `pytest` と各章の `--demo-offline` は、実際の `stdio` MCP サブプロセス、実際の `git worktree` リポジトリ、実際のマルチスレッドチームをローカルで完全動作させます（API 課金 \$0）。
-- **全章にインタラクティブ HTML ビジュアライザーを付属**：完了済みの全 9 章に CDN 依存なしの `visualizer.html` を同梱（中・英切替、キーボード操作 `←` / `→` / `Space`、アニメーション構成図、ソース行番号対応）。
+- **API キー不要で全テストとデモを実行可能**：全 34 本のオフラインテスト（`pytest` 24 本 + `Vitest` 10 本）と各章の `--demo-offline` は、実際の `stdio` MCP サブプロセス、実際の `git worktree`、SQLite チェックポイント、マルチスレッドチームをローカルで完全動作させます（API 課金 \$0）。
+- **全章にインタラクティブ HTML ビジュアライザーを付属**：全 12 章に CDN 依存なしの `visualizer.html` を同梱（中・英切替、キーボード操作 `←` / `→` / `Space`、アニメーション構成図、ソース行番号対応）。
 - **システム工学からの明快な対応付け**：Append-Only リプレイログ、C++ RAII スコープガード、条件変数による Idle/Wake、ワークスペース隔離といった決定的な基盤概念でエージェント内部を整理しています。
 
 ---
@@ -59,14 +59,17 @@ uv sync
 uv run pytest -v
 uv run python labs/lab09_agent_teams/demo_runner.py --demo-offline
 
-# Stage 2B TypeScript テストと Lab 10 クロスプロセス SQLite HITL デモ（Node 22+）
+# Stage 2B TypeScript 型チェック・テスト・オフラインデモ（Labs 10-12, Node 22+）
 npm install
+npm run typecheck
 npm run test:ts
 npm run lab10:offline
+npm run lab11:offline
+npm run lab12:offline
 ```
 
 <details>
-<summary><strong>オプション：DeepSeek API を使ったライブ実行 / ビジュアライザーの閲覧</strong></summary>
+<summary><strong>オプション：DeepSeek API を使ったライブ実行 / 全 12 本のビジュアライザー閲覧</strong></summary>
 
 1. **DeepSeek API キーの設定**（`.env` は `.gitignore` 対象です）：
 
@@ -76,13 +79,13 @@ npm run lab10:offline
    uv run python labs/lab01_raw_loop/main.py
    ```
 
-2. **9 本のインタラクティブ HTML ビジュアライザーを開く**：
+2. **全 12 本のインタラクティブ HTML ビジュアライザーを開く**：
 
    任意の `labs/lab*/visualizer.html` をブラウザで直接開くか、ローカルサーバーで配信します。
 
    ```bash
    uv run python -m http.server 8000
-   # ブラウザで http://localhost:8000/labs/lab09_agent_teams/visualizer.html を開く
+   # ブラウザで http://localhost:8000/labs/lab12_harness_dissection/visualizer.html を開く
    ```
 
 </details>
@@ -122,7 +125,7 @@ npm run lab10:offline
 | :---: | :--- | :--- | :---: | :---: |
 | **10** | [`lab10_ts_langgraph`](./labs/lab10_ts_langgraph/README.md) | 商用 `@langchain/langgraph`（TS）：ネイティブコンパイル不要の `NodeSqliteSaver`（`node:sqlite` WAL + `WRITES_IDX_MAP`）、再計算 0 のクロスプロセス HITL `interrupt()` / `Command({ resume })`、Zod 契約検証と Time-Travel 分岐 | [開く](./labs/lab10_ts_langgraph/visualizer.html) | 完了 |
 | **11** | [`lab11_ts_hybrid_arch`](./labs/lab11_ts_hybrid_arch/README.md) | TypeScript ハイブリッド本番構成：外層 LangGraph.js × 内層自作 TS RAII カーネル＆実 `stdio` MCP（96.5% ノイズ遮断・84ms `AbortSignal` キャンセル）＋ 2026 フレームワーク選定マトリクス | [開く](./labs/lab11_ts_hybrid_arch/visualizer.html) | 完了 |
-| **12** | `lab12_harness_dissection` | ソースコード水準の徹底比較：**Claude Code / Agent SDK** vs **DeepSeek Harness（`dsh` / Cordis）** と **Phase 3 実用ハーネス RFC・TS インターフェース設計** | — | 計画中 |
+| **12** | [`lab12_harness_dissection`](./labs/lab12_harness_dissection/README.md) | ソースコード水準の徹底比較：**Claude Agent SDK**（6 段階権限パイプラインの罠 + Deferred Tool Search -90.6% Prefix）vs **DeepSeek `dsh` / Cordis**（反応型 `inject()` LIFO カスケード + 4 層設定ロック + マルチモデル純射影）、融合プロトタイプ & **[`PHASE3_RFC.md`](./labs/lab12_harness_dissection/PHASE3_RFC.md)** | [開く](./labs/lab12_harness_dissection/visualizer.html) | 完了 |
 
 ---
 
@@ -151,7 +154,9 @@ Learn_Harness/
 ├── README.zh-CN.md               # 簡体字中国語トップページ
 ├── README.ja.md                  # 日本語トップページ
 ├── docs/assets/                  # ダーク／ライト対応 Hero・構成図 SVG
-├── pyproject.toml                # 最小依存（httpx, pydantic, pytest）
+├── pyproject.toml                # 最小 Python 依存（httpx, pydantic, pytest）
+├── package.json                  # Stage 2B TypeScript 構成（LangGraph.js, Zod, Vitest）
+├── tsconfig.json                 # 厳格 ESM TypeScript 設定
 └── labs/
     ├── lab01_raw_loop/           # 生 HTTP ループ + visualizer.html
     ├── lab02_event_eval/         # EventStore + クラッシュ復旧 + 評価器 + テスト
@@ -161,11 +166,14 @@ Learn_Harness/
     ├── lab06_mcp_subagent/       # ネイティブ stdio MCP + サブエージェント + K=3 ゲート
     ├── lab07_taskgraph_bg/       # 永続 DAG + 非同期バックグラウンド実行
     ├── lab08_worktree_lanes/     # 本番 git worktree 実行レーン
-    └── lab09_agent_teams/        # 非同期マルチエージェントチーム + JSONL メールボックス
+    ├── lab09_agent_teams/        # 非同期マルチエージェントチーム + JSONL メールボックス
+    ├── lab10_ts_langgraph/       # TS LangGraph.js + node:sqlite WAL + クロスプロセス HITL
+    ├── lab11_ts_hybrid_arch/     # 外層グラフ × 内層自作 TS RAII カーネル + stdio MCP
+    └── lab12_harness_dissection/ # Claude SDK vs dsh/Cordis 徹底比較 + PHASE3_RFC.md
 ```
 
 </details>
 
 ---
 
-ブラックボックスに頼らずエージェント基盤を深く理解したい方に役立てば幸いです。Stage 2B（Labs 10–11）の更新もぜひ Star で追ってみてください。
+全 12 章（Phase 1・2A・2B）が完了し、オフライン検証を通過しました。ブラックボックスに頼らずエージェント基盤を深く理解したい方に役立てば幸いです。次の **Phase 3** では [`PHASE3_RFC.md`](./labs/lab12_harness_dissection/PHASE3_RFC.md) をベースに独立した商用 TypeScript ハーネスを開発します。

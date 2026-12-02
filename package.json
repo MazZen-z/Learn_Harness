@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit",
     "test:ts": "vitest run",
     "lab10:offline": "tsx labs/lab10_ts_langgraph/demo_runner.ts --demo-offline",
-    "lab11:offline": "tsx labs/lab11_ts_hybrid_arch/demo_runner.ts --demo-offline"
+    "lab11:offline": "tsx labs/lab11_ts_hybrid_arch/demo_runner.ts --demo-offline",
+    "lab12:offline": "tsx labs/lab12_harness_dissection/demo_runner.ts --demo-offline"
   },
   "dependencies": {
     "@langchain/langgraph": "^1.0.0",
