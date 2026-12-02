@@ -1,0 +1,167 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/hero-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/hero-light.svg" />
+    <img alt="Learn Harness" src="./docs/assets/hero-light.svg" width="100%" />
+  </picture>
+</p>
+
+<p align="center">
+  <a href="./README.md">English</a> |
+  <a href="./README.zh-CN.md">简体中文</a> |
+  <strong>日本語</strong>
+</p>
+
+<p align="center">
+  <img alt="Python 3.12+" src="https://img.shields.io/badge/Python-3.12%2B-1D4ED8?style=flat-square" />
+  <img alt="エージェントフレームワーク不使用" src="https://img.shields.io/badge/Labs%2001--09-フレームワーク不使用-1F2937?style=flat-square" />
+  <img alt="オフラインテスト" src="https://img.shields.io/badge/オフラインテスト-24%20件成功-047857?style=flat-square" />
+  <img alt="ビジュアライザー" src="https://img.shields.io/badge/ビジュアライザー-9%20本%20(EN%2FZH)-374151?style=flat-square" />
+</p>
+
+多くの AI エージェント入門は、ランタイムの挙動をフレームワークの裏側に隠してしまいます。しかし本番運用で KV Cache の無効化、作業ツリーの競合破壊、エラーの無限ループ、孤立サブプロセスの残留が起きたとき、ブラックボックスのラッパーでは原因を追えません。
+
+**Learn Harness** は、生の HTTP リクエストから `git worktree` で物理隔離された非同期マルチエージェントチームまで、プラガブルなコーディングエージェント・ハーネスをゼロから段階的に実装する実践リポジトリです。システム・バックエンド・ゲームエンジン開発者の視点で、確率的な振る舞いを決定的な不変条件で制御する設計を学びます。
+
+---
+
+## このリポジトリの特徴
+
+- **Lab 05 以降、`kernel/loop.py` の変更は 0 行**：ネイティブ `stdio` MCP、読み取り専用サブエージェント、永続 DAG タスクグラフ、非同期バックグラウンド実行、`git worktree` 実行レーン、非同期マルチエージェントチームをすべて可逆な RAII プラグインとして着脱できます。
+- **API キー不要で全テストとデモを実行可能**：全 24 本の `pytest` と各章の `--demo-offline` は、実際の `stdio` MCP サブプロセス、実際の `git worktree` リポジトリ、実際のマルチスレッドチームをローカルで完全動作させます（API 課金 \$0）。
+- **全章にインタラクティブ HTML ビジュアライザーを付属**：完了済みの全 9 章に CDN 依存なしの `visualizer.html` を同梱（中・英切替、キーボード操作 `←` / `→` / `Space`、アニメーション構成図、ソース行番号対応）。
+- **システム工学からの明快な対応付け**：Append-Only リプレイログ、C++ RAII スコープガード、条件変数による Idle/Wake、ワークスペース隔離といった決定的な基盤概念でエージェント内部を整理しています。
+
+---
+
+## 全体アーキテクチャ
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/architecture-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/architecture-light.svg" />
+    <img alt="Learn Harness 4層アーキテクチャ" src="./docs/assets/architecture-light.svg" width="100%" />
+  </picture>
+</p>
+
+---
+
+## クイックスタート（60 秒・API キー不要）
+
+[`uv`](https://docs.astral.sh/uv/) を導入し、環境同期のあとオフラインテストと Lab 09 マルチエージェントデモを実行します。
+
+```bash
+git clone https://github.com/MazZen-z/Learn_Harness.git
+cd Learn_Harness
+uv sync
+
+# Labs 02-09 の全 24 本のオフライン E2E テストを実行（API コスト $0）
+uv run pytest -v
+
+# Lab 09 非同期マルチエージェントチームのデモを実行（実スレッド + git worktree + 独立 Verifier）
+uv run python labs/lab09_agent_teams/demo_runner.py --demo-offline
+```
+
+<details>
+<summary><strong>オプション：DeepSeek API を使ったライブ実行 / ビジュアライザーの閲覧</strong></summary>
+
+1. **DeepSeek API キーの設定**（`.env` は `.gitignore` 対象です）：
+
+   ```bash
+   cp .env.example .env
+   # .env に DEEPSEEK_API_KEY を記入
+   uv run python labs/lab01_raw_loop/main.py
+   ```
+
+2. **9 本のインタラクティブ HTML ビジュアライザーを開く**：
+
+   任意の `labs/lab*/visualizer.html` をブラウザで直接開くか、ローカルサーバーで配信します。
+
+   ```bash
+   uv run python -m http.server 8000
+   # ブラウザで http://localhost:8000/labs/lab09_agent_teams/visualizer.html を開く
+   ```
+
+</details>
+
+---
+
+## カリキュラム構成
+
+### Phase 1：コア・ハーネス・マイクロカーネル（Labs 01–06）
+
+サードパーティのエージェントフレームワークを使わず、基礎レイヤーを 1 層ずつ手書きします。
+
+| 章 | ディレクトリ | 実装と検証のポイント | 可視化 | 状況 |
+| :---: | :--- | :--- | :---: | :---: |
+| **01** | [`lab01_raw_loop`](./labs/lab01_raw_loop/README.md) | 生 `httpx` ループ、`ToolRegistry`、Wire キャプチャ、DeepSeek Prefix KV Cache 検証と `reasoning_content` 保持 | [開く](./labs/lab01_raw_loop/visualizer.html) | 完了 |
+| **02** | [`lab02_event_eval`](./labs/lab02_event_eval/README.md) | Append-Only `EventStore`、3 系統の決定的射影、クラッシュ復旧 `--resume`、タイムトラベル再生と不正防止評価器 | [開く](./labs/lab02_event_eval/visualizer.html) | 完了 |
+| **03** | [`lab03_aci_recovery`](./labs/lab03_aci_recovery/README.md) | ポカヨケ ACI ツール（`ast.parse` ロールバック + 94% テストノイズ圧縮）、3 段階エラー遮断と A/B ベンチマーク | [開く](./labs/lab03_aci_recovery/visualizer.html) | 完了 |
+| **04** | [`lab04_context_skills`](./labs/lab04_context_skills/README.md) | 安全な Turn 境界での非破壊圧縮、3 層漸進ロード Skills（Prefix トークン 82.9% 削減）と外部ノート `PLAN.md` | [開く](./labs/lab04_context_skills/visualizer.html) | 完了 |
+| **05** | [`lab05_cordis_plugins`](./labs/lab05_cordis_plugins/README.md) | 150 行 Cordis 風 RAII マイクロカーネル、LIFO 破棄スタック、サービス依存カスケード、5 標準シームと 20 回ホットスワップ検証 | [開く](./labs/lab05_cordis_plugins/visualizer.html) | 完了 |
+| **06** | [`lab06_mcp_subagent`](./labs/lab06_mcp_subagent/README.md) | ゼロ依存 JSON-RPC 2.0 `stdio` MCP（3 プリミティブ + RAII 終了）、読み取り専用サブエージェント隔離（90% 超ノイズ遮断）と K=3 ゲート | [開く](./labs/lab06_mcp_subagent/visualizer.html) | 完了 |
+
+### Phase 2A：最先端 Coding Harness プラグイン拡張（Labs 07–09）
+
+すべて Lab 05 の `AgentKernel` にそのままマウントし、**`kernel/loop.py` は 0 行変更を維持**します。
+
+| 章 | ディレクトリ | 実装と検証のポイント | 可視化 | 状況 |
+| :---: | :--- | :--- | :---: | :---: |
+| **07** | [`lab07_taskgraph_bg`](./labs/lab07_taskgraph_bg/README.md) | 永続 DAG `TaskGraphStore`（DFS 循環検知 + 自動アンロック）、3.5ms 非同期ワーカー、KV Cache を壊さない二重シーム通知と RAII 孤立プロセス回収 | [開く](./labs/lab07_taskgraph_bg/visualizer.html) | 完了 |
+| **08** | [`lab08_worktree_lanes`](./labs/lab08_worktree_lanes/README.md) | 実 `git worktree` 実行レーン（同一ファイルの並行編集でも main は 100% クリーン）、`.pyc` 汚染防止 Diff 抽出、DAG 連動と RAII 選択的回収 | [開く](./labs/lab08_worktree_lanes/visualizer.html) | 完了 |
+| **09** | [`lab09_agent_teams`](./labs/lab09_agent_teams/README.md) | 非同期マルチエージェントチーム：CAS 排他タスク取得、カーソル永続 JSONL メールボックス、`Condition` Idle/Wake、独立 Verifier 差し戻し修正とグレースフル停止 | [開く](./labs/lab09_agent_teams/visualizer.html) | 完了 |
+
+### Phase 2B：商用オーケストレーションとハイブリッド構成（Labs 10–11）
+
+第 1〜9 章で培った内部理解をベースに商用グラフフレームワークへ橋渡しします。
+
+| 章 | ディレクトリ | テーマ | 可視化 | 状況 |
+| :---: | :--- | :--- | :---: | :---: |
+| **10** | `lab10_langgraph_durable` | 商用 `LangGraph`：永続 `StateGraph`、SQLite Checkpointer、プロセス跨ぎ HITL `interrupt()` / `resume` | — | 計画中 |
+| **11** | `lab11_hybrid_arch` | ハイブリッド本番構成（外層 LangGraph 状態機械 + 内層自作 Harness/MCP）と 2026 年商用フレームワーク選定マトリクス | — | 計画中 |
+
+---
+
+## システム工学・C++ からのメンタルモデル
+
+| Agent / Harness 概念 | システム・C++・エンジン工学での本質 |
+| :--- | :--- |
+| **LLM 推論** | ステートレスな確率純関数 `NextTokens = f(Context)` |
+| **Agent Loop (Harness)** | エンジンのメインループ `Tick()`（状態取得・推論・ツール実行・フィードバック） |
+| **Context Window** | 容量が小さく劣化しやすい L1 キャッシュ（Context Rot はキャッシュスラッシング） |
+| **EventStore + 射影** | Append-Only コマンド／リプレイログと決定的派生ビュー |
+| **Cordis 可逆副作用** | C++ RAII スコープガード（登録で積まれ、解放時は厳密に LIFO で巻き戻す） |
+| **3 層 Skills** | Soft Reference メタデータ常駐 + オンデマンド Lazy Load とスクリプト委譲 |
+| **TaskGraph + Worktree** | 永続化された `FGraphEventRef` 依存グラフ + Perforce 風ワークスペース隔離 |
+| **JSONL メールボックス + Idle/Wake** | 追記専用ディスクキュー + 読み取りカーソル + `std::condition_variable` 通知 |
+| **独立 Verifier + K=3 ゲート** | 自己採点を禁じる独立 CI 検証器と統計的リグレッションゲート |
+
+---
+
+<details>
+<summary><strong>リポジトリ構成</strong></summary>
+
+```text
+Learn_Harness/
+├── README.md                     # 英語トップページ（デフォルト）
+├── README.zh-CN.md               # 簡体字中国語トップページ
+├── README.ja.md                  # 日本語トップページ
+├── docs/assets/                  # ダーク／ライト対応 Hero・構成図 SVG
+├── pyproject.toml                # 最小依存（httpx, pydantic, pytest）
+└── labs/
+    ├── lab01_raw_loop/           # 生 HTTP ループ + visualizer.html
+    ├── lab02_event_eval/         # EventStore + クラッシュ復旧 + 評価器 + テスト
+    ├── lab03_aci_recovery/       # ポカヨケ ACI + 復旧ガード + A/B 評価
+    ├── lab04_context_skills/     # 安全圧縮 + 3 層 Skills + PLAN.md
+    ├── lab05_cordis_plugins/     # 150 行 RAII マイクロカーネル + 6 プラグイン
+    ├── lab06_mcp_subagent/       # ネイティブ stdio MCP + サブエージェント + K=3 ゲート
+    ├── lab07_taskgraph_bg/       # 永続 DAG + 非同期バックグラウンド実行
+    ├── lab08_worktree_lanes/     # 本番 git worktree 実行レーン
+    └── lab09_agent_teams/        # 非同期マルチエージェントチーム + JSONL メールボックス
+```
+
+</details>
+
+---
+
+ブラックボックスに頼らずエージェント基盤を深く理解したい方に役立てば幸いです。Stage 2B（Labs 10–11）の更新もぜひ Star で追ってみてください。

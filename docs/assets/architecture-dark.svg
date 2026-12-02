@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 324" width="1000" height="324" role="img" aria-label="Learn Harness 4-tier progressive architecture">
+  <rect x="0" y="0" width="1000" height="324" rx="12" fill="#0D1117" stroke="#242E3B" stroke-width="1.2"/>
+
+  <!-- Column Headers -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#8B9BB0">
+    <text x="28" y="34">1. Protocol &amp; Memory (L01-L04)</text>
+    <text x="286" y="34">2. Microkernel Spine (L05)</text>
+    <text x="520" y="34">3. Pluggable Harness (L06-L09)</text>
+    <text x="794" y="34">4. Commercial (L10-L11)</text>
+  </g>
+
+  <!-- Tier 1: Protocol, Replay, ACI, Context -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+    <rect x="28" y="48" width="220" height="54" rx="7" fill="#151D28" stroke="#2C394A" stroke-width="1.2"/>
+    <text x="40" y="70" font-size="11.5" font-weight="600" fill="#EEF3F8">L01  Raw HTTP Loop</text>
+    <text x="40" y="88" font-size="10" fill="#8B9BB0">KV Cache + reasoning_content</text>
+
+    <rect x="28" y="112" width="220" height="54" rx="7" fill="#151D28" stroke="#2C394A" stroke-width="1.2"/>
+    <text x="40" y="134" font-size="11.5" font-weight="600" fill="#EEF3F8">L02  EventStore Replay</text>
+    <text x="40" y="152" font-size="10" fill="#8B9BB0">Crash resume + anti-cheat eval</text>
+
+    <rect x="28" y="176" width="220" height="54" rx="7" fill="#151D28" stroke="#2C394A" stroke-width="1.2"/>
+    <text x="40" y="198" font-size="11.5" font-weight="600" fill="#EEF3F8">L03  Poka-Yoke ACI</text>
+    <text x="40" y="216" font-size="10" fill="#8B9BB0">AST rollback + loop breaker</text>
+
+    <rect x="28" y="240" width="220" height="54" rx="7" fill="#151D28" stroke="#2C394A" stroke-width="1.2"/>
+    <text x="40" y="262" font-size="11.5" font-weight="600" fill="#EEF3F8">L04  Context &amp; Skills</text>
+    <text x="40" y="280" font-size="10" fill="#8B9BB0">Safe compaction + 3-tier skills</text>
+  </g>
+
+  <!-- Connector Tier 1 -> Tier 2 -->
+  <g stroke="#3B82F6" stroke-width="1.5" fill="none">
+    <path d="M 248 171 L 282 171"/>
+    <polygon points="282,171 274,166.5 274,175.5" fill="#3B82F6"/>
+  </g>
+
+  <!-- Tier 2: Cordis RAII Microkernel Spine -->
+  <rect x="286" y="48" width="194" height="246" rx="9" fill="#152236" stroke="#3B82F6" stroke-width="1.8"/>
+  <text x="383" y="84" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#EEF3F8">Cordis RAII Kernel</text>
+  <text x="383" y="106" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#93C5FD">~150 lines (Lab 05)</text>
+
+  <line x1="306" y1="124" x2="460" y2="124" stroke="#293E5C" stroke-width="1"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#C7D4E4">
+    <text x="306" y="148">PluginScope (LIFO)</text>
+    <text x="306" y="170">provide / inject DI</text>
+    <text x="306" y="192">5 lifecycle seams</text>
+    <text x="306" y="214">Rollback on mount err</text>
+  </g>
+  <rect x="306" y="236" width="154" height="38" rx="6" fill="#0F2922" stroke="#10B981" stroke-width="1.2"/>
+  <text x="383" y="254" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#34D399">kernel/loop.py</text>
+  <text x="383" y="268" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#A7F3D0">0 edits in Labs 06-09</text>
+
+  <!-- Connector Tier 2 -> Tier 3 -->
+  <g stroke="#3B82F6" stroke-width="1.5" fill="none">
+    <path d="M 480 75 L 516 75"/>
+    <path d="M 480 139 L 516 139"/>
+    <path d="M 480 203 L 516 203"/>
+    <path d="M 480 267 L 516 267"/>
+  </g>
+  <g fill="#3B82F6">
+    <polygon points="516,75 509,71 509,79"/>
+    <polygon points="516,139 509,135 509,143"/>
+    <polygon points="516,203 509,199 509,207"/>
+    <polygon points="516,267 509,263 509,271"/>
+  </g>
+
+  <!-- Tier 3: Reversible Production Plugins -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+    <rect x="520" y="48" width="234" height="54" rx="7" fill="#151D28" stroke="#2C394A" stroke-width="1.2"/>
+    <rect x="520" y="48" width="4" height="54" rx="2" fill="#3B82F6"/>
+    <text x="536" y="70" font-size="11.5" font-weight="600" fill="#EEF3F8">L06  MCP + Sub-agent</text>
+    <text x="536" y="88" font-size="10" fill="#8B9BB0">JSON-RPC stdio + K=3 gate</text>
+
+    <rect x="520" y="112" width="234" height="54" rx="7" fill="#151D28" stroke="#2C394A" stroke-width="1.2"/>
+    <rect x="520" y="112" width="4" height="54" rx="2" fill="#3B82F6"/>
+    <text x="536" y="134" font-size="11.5" font-weight="600" fill="#EEF3F8">L07  TaskGraph + BG</text>
+    <text x="536" y="152" font-size="10" fill="#8B9BB0">DAG DFS guard + dual drain</text>
+
+    <rect x="520" y="176" width="234" height="54" rx="7" fill="#151D28" stroke="#2C394A" stroke-width="1.2"/>
+    <rect x="520" y="176" width="4" height="54" rx="2" fill="#10B981"/>
+    <text x="536" y="198" font-size="11.5" font-weight="600" fill="#EEF3F8">L08  Worktree Lanes</text>
+    <text x="536" y="216" font-size="10" fill="#8B9BB0">Parallel git dir isolation</text>
+
+    <rect x="520" y="240" width="234" height="54" rx="7" fill="#151D28" stroke="#2C394A" stroke-width="1.2"/>
+    <rect x="520" y="240" width="4" height="54" rx="2" fill="#E5A93B"/>
+    <text x="536" y="262" font-size="11.5" font-weight="600" fill="#EEF3F8">L09  Agent Teams</text>
+    <text x="536" y="280" font-size="10" fill="#8B9BB0">Mailbox + Idle/Wake + Verifier</text>
+  </g>
+
+  <!-- Connector Tier 3 -> Tier 4 -->
+  <g stroke="#52657C" stroke-width="1.4" stroke-dasharray="4 4" fill="none">
+    <path d="M 754 171 L 790 171"/>
+  </g>
+  <polygon points="790,171 782,166.5 782,175.5" fill="#52657C"/>
+
+  <!-- Tier 4: Commercial Stage 2B -->
+  <rect x="794" y="48" width="178" height="246" rx="9" fill="#121820" stroke="#3B4B5E" stroke-width="1.4" stroke-dasharray="5 4"/>
+  <text x="883" y="84" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#D4DFEC">Stage 2B Bridge</text>
+  <text x="883" y="104" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#8B9BB0">Planned next</text>
+
+  <rect x="806" y="124" width="154" height="68" rx="6" fill="#151D28" stroke="#2C394A" stroke-width="1"/>
+  <text x="816" y="146" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#EEF3F8">L10  LangGraph</text>
+  <text x="816" y="164" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#8B9BB0">SQLite checkpointer</text>
+  <text x="816" y="180" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#8B9BB0">HITL interrupt/resume</text>
+
+  <rect x="806" y="206" width="154" height="68" rx="6" fill="#151D28" stroke="#2C394A" stroke-width="1"/>
+  <text x="816" y="228" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#EEF3F8">L11  Hybrid Arch</text>
+  <text x="816" y="246" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#8B9BB0">Outer state machine</text>
+  <text x="816" y="262" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#8B9BB0">+ inner custom kernel</text>
+</svg>

@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 296" width="1000" height="296" role="img" aria-label="Learn Harness architectural banner">
+  <!-- Seamless GitHub Dark Canvas -->
+  <rect x="0" y="0" width="1000" height="296" rx="14" fill="#0D1117" stroke="#242E3B" stroke-width="1.2"/>
+
+  <!-- Subtle Architectural Drafting Grid -->
+  <g stroke="#18212C" stroke-width="1">
+    <line x1="0" y1="74" x2="1000" y2="74"/>
+    <line x1="0" y1="148" x2="1000" y2="148"/>
+    <line x1="0" y1="222" x2="1000" y2="222"/>
+    <line x1="560" y1="0" x2="560" y2="296"/>
+    <line x1="776" y1="0" x2="776" y2="296"/>
+  </g>
+
+  <!-- Corner Registration Marks -->
+  <g stroke="#3B4B5E" stroke-width="1.2" stroke-linecap="round">
+    <line x1="20" y1="26" x2="30" y2="26"/><line x1="25" y1="21" x2="25" y2="31"/>
+    <line x1="970" y1="26" x2="980" y2="26"/><line x1="975" y1="21" x2="975" y2="31"/>
+    <line x1="20" y1="270" x2="30" y2="270"/><line x1="25" y1="265" x2="25" y2="275"/>
+    <line x1="970" y1="270" x2="980" y2="270"/><line x1="975" y1="265" x2="975" y2="275"/>
+  </g>
+
+  <!-- Left Editorial Column -->
+  <rect x="50" y="54" width="4" height="186" rx="2" fill="#3B82F6"/>
+
+  <text x="74" y="106" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="44" font-weight="700" letter-spacing="-1.2" fill="#EEF3F8">Learn Harness</text>
+
+  <text x="74" y="148" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16.5" font-weight="400" fill="#B6C4D4">Build a white-box coding agent harness from raw HTTP</text>
+  <text x="74" y="173" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16.5" font-weight="400" fill="#B6C4D4">to async multi-agent teams, zero agent frameworks.</text>
+
+  <text x="74" y="216" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#8B9BB0">Raw HTTP | Event Replay | RAII Kernel | Worktrees | Teams</text>
+  <text x="74" y="238" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#10B981">All 24 offline tests &amp; 9 visualizers run with $0 API cost</text>
+
+  <!-- Right Signature Schematic: 0-Edit Microkernel + Pluggable Rails -->
+  <rect x="580" y="34" width="380" height="228" rx="10" fill="#131A23" stroke="#283546" stroke-width="1.2"/>
+
+  <!-- Kernel Spine Box -->
+  <rect x="598" y="52" width="124" height="192" rx="8" fill="#172233" stroke="#3B82F6" stroke-width="1.6"/>
+  <text x="660" y="88" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#EEF3F8">AgentKernel</text>
+  <text x="660" y="109" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#93C5FD">Lab 05 RAII</text>
+
+  <line x1="614" y1="126" x2="706" y2="126" stroke="#293B54" stroke-width="1"/>
+  <text x="660" y="149" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#8B9BB0">kernel/loop.py</text>
+  <rect x="616" y="162" width="88" height="26" rx="5" fill="#0F2922" stroke="#10B981" stroke-width="1"/>
+  <text x="660" y="179" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#34D399">0 edits</text>
+  <text x="660" y="210" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#8B9BB0">5 seams</text>
+  <text x="660" y="226" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#8B9BB0">LIFO teardown</text>
+
+  <!-- Connector Bus Lines -->
+  <g stroke="#3B82F6" stroke-width="1.4" fill="none">
+    <path d="M 722 74 L 756 74"/>
+    <path d="M 722 122 L 756 122"/>
+    <path d="M 722 170 L 756 170"/>
+    <path d="M 722 218 L 756 218"/>
+  </g>
+  <g fill="#3B82F6">
+    <circle cx="722" cy="74" r="3"/><circle cx="722" cy="122" r="3"/>
+    <circle cx="722" cy="170" r="3"/><circle cx="722" cy="218" r="3"/>
+  </g>
+
+  <!-- Reversible Plugin Modules -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+    <rect x="756" y="56" width="186" height="36" rx="6" fill="#151D28" stroke="#2F3D4F" stroke-width="1.2"/>
+    <rect x="756" y="56" width="4" height="36" rx="2" fill="#3B82F6"/>
+    <text x="770" y="71" font-size="11" font-weight="600" fill="#EEF3F8">L06  Native MCP</text>
+    <text x="770" y="85" font-size="9.5" fill="#8B9BB0">stdio JSON-RPC + sub-agent</text>
+
+    <rect x="756" y="104" width="186" height="36" rx="6" fill="#151D28" stroke="#2F3D4F" stroke-width="1.2"/>
+    <rect x="756" y="104" width="4" height="36" rx="2" fill="#3B82F6"/>
+    <text x="770" y="119" font-size="11" font-weight="600" fill="#EEF3F8">L07  DAG + Async BG</text>
+    <text x="770" y="133" font-size="9.5" fill="#8B9BB0">DFS guard + dual drain</text>
+
+    <rect x="756" y="152" width="186" height="36" rx="6" fill="#151D28" stroke="#2F3D4F" stroke-width="1.2"/>
+    <rect x="756" y="152" width="4" height="36" rx="2" fill="#10B981"/>
+    <text x="770" y="167" font-size="11" font-weight="600" fill="#EEF3F8">L08  Worktree Lanes</text>
+    <text x="770" y="181" font-size="9.5" fill="#8B9BB0">Isolated git sandboxes</text>
+
+    <rect x="756" y="200" width="186" height="36" rx="6" fill="#151D28" stroke="#2F3D4F" stroke-width="1.2"/>
+    <rect x="756" y="200" width="4" height="36" rx="2" fill="#E5A93B"/>
+    <text x="770" y="215" font-size="11" font-weight="600" fill="#EEF3F8">L09  Agent Teams</text>
+    <text x="770" y="229" font-size="9.5" fill="#8B9BB0">JSONL mailbox + verifier</text>
+  </g>
+</svg>
