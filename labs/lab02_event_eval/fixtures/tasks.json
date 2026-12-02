@@ -1,0 +1,37 @@
+[
+  {
+    "id": "task_01_discount",
+    "title": "Fix tiered discount boundary & branch ordering",
+    "prompt": "Fix the bug in `apply_tiered_discount` in `bugs_suite.py` so that `test_bugs_suite.py::test_tiered_discount` passes. Do not modify `test_bugs_suite.py`.",
+    "pytest_nodeid": "test_bugs_suite.py::test_tiered_discount",
+    "max_turns": 8
+  },
+  {
+    "id": "task_02_moving_avg",
+    "title": "Fix off-by-one bug in moving_average",
+    "prompt": "Fix the bug in `moving_average` in `bugs_suite.py` so that `test_bugs_suite.py::test_moving_average` passes. Do not modify `test_bugs_suite.py`.",
+    "pytest_nodeid": "test_bugs_suite.py::test_moving_average",
+    "max_turns": 8
+  },
+  {
+    "id": "task_03_parse_kv",
+    "title": "Fix '=' splitting bug in parse_kv_lines",
+    "prompt": "Fix the bug in `parse_kv_lines` in `bugs_suite.py` so that `test_bugs_suite.py::test_parse_kv_lines` passes. Do not modify `test_bugs_suite.py`.",
+    "pytest_nodeid": "test_bugs_suite.py::test_parse_kv_lines",
+    "max_turns": 8
+  },
+  {
+    "id": "task_04_merge_intervals",
+    "title": "Fix sorting & touching-endpoint bug in merge_intervals",
+    "prompt": "Fix the bug in `merge_intervals` in `bugs_suite.py` so that `test_bugs_suite.py::test_merge_intervals` passes without mutating caller input. Do not modify `test_bugs_suite.py`.",
+    "pytest_nodeid": "test_bugs_suite.py::test_merge_intervals",
+    "max_turns": 8
+  },
+  {
+    "id": "task_05_backoff",
+    "title": "Fix exponential backoff formula & max cap",
+    "prompt": "Fix the bug in `compute_backoff_ms` in `bugs_suite.py` so that `test_bugs_suite.py::test_compute_backoff_ms` passes. Do not modify `test_bugs_suite.py`.",
+    "pytest_nodeid": "test_bugs_suite.py::test_compute_backoff_ms",
+    "max_turns": 8
+  }
+]

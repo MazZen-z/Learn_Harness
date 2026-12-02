@@ -1,0 +1,2376 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 02 · Event-Sourced Session, Projections &amp; Eval Interactive Walkthrough</title>
+  <style>
+    /* =========================================================================
+       Design Tokens (Matches Lab 01 · Self-Contained Dark/Light · Zero CDN)
+       ========================================================================= */
+    :root,
+    [data-theme="dark"] {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-subtle: #11161d;
+      --border: #30363d;
+      --border-subtle: #21262d;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --code: #c9d1d9;
+      --primary: #58a6ff;
+      --primary-fg: #0d1117;
+      --success: #3fb950;
+      --warning: #d29922;
+      --error: #f85149;
+      --purple: #bc8cff;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    [data-theme="light"] {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-subtle: #f3f6f9;
+      --border: #d0d7de;
+      --border-subtle: #e5e9ef;
+      --text: #1f2328;
+      --text-muted: #59636e;
+      --code: #24292f;
+      --primary: #0969da;
+      --primary-fg: #ffffff;
+      --success: #1a7f37;
+      --warning: #9a6700;
+      --error: #cf222e;
+      --purple: #8250df;
+      --shadow: 0 1px 3px rgba(31, 35, 40, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono {
+      font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace,
+        SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .container {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+      min-width: 0;
+    }
+
+    .tint-primary {
+      background-color: color-mix(in srgb, var(--primary) 12%, transparent);
+      border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+    }
+    .tint-success {
+      background-color: color-mix(in srgb, var(--success) 13%, transparent);
+      border-color: color-mix(in srgb, var(--success) 45%, transparent);
+    }
+    .tint-warning {
+      background-color: color-mix(in srgb, var(--warning) 14%, transparent);
+      border-color: color-mix(in srgb, var(--warning) 48%, transparent);
+    }
+    .tint-error {
+      background-color: color-mix(in srgb, var(--error) 14%, transparent);
+      border-color: color-mix(in srgb, var(--error) 50%, transparent);
+    }
+    .tint-purple {
+      background-color: color-mix(in srgb, var(--purple) 14%, transparent);
+      border-color: color-mix(in srgb, var(--purple) 48%, transparent);
+    }
+    .tint-muted {
+      background-color: var(--surface-subtle);
+      border-color: var(--border-subtle);
+    }
+
+    /* Header */
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .title-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    h2, h3 { margin: 0; font-size: 14px; font-weight: 600; }
+    .subtitle { margin: 6px 0 0; font-size: 12.5px; color: var(--text-muted); }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      background-color: var(--surface-subtle);
+    }
+    .badge-rect {
+      display: inline-flex;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .util-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* Segmented Language Switcher */
+    .lang-switch {
+      display: inline-flex;
+      align-items: center;
+      background-color: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .lang-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .lang-btn.active {
+      background-color: var(--primary);
+      color: var(--primary-fg);
+    }
+    .lang-btn:not(.active):hover { color: var(--text); }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background-color: var(--surface-subtle);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--primary); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn-primary {
+      background-color: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-fg);
+    }
+    .btn-primary:hover:not(:disabled) { opacity: 0.92; }
+    .btn-muted { color: var(--text-muted); }
+    .btn-muted:hover:not(:disabled) { color: var(--text); }
+
+    /* Mode Selector */
+    .mode-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-subtle);
+    }
+    .mode-pill {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background-color: var(--surface-subtle);
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .mode-pill:hover { color: var(--text); border-color: var(--primary); }
+    .mode-pill.active {
+      background-color: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-fg);
+    }
+
+    /* Playback Controls */
+    .playback-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-subtle);
+    }
+    .playback-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    select.speed-select {
+      font-size: 12px;
+      padding: 5px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background-color: var(--surface-subtle);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .kbd-hint { font-size: 12px; color: var(--text-muted); }
+
+    /* Timeline */
+    .timeline-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      margin-top: 12px;
+      padding-bottom: 2px;
+    }
+    .timeline-dot {
+      flex-shrink: 0;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle);
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .timeline-dot:hover { border-color: var(--primary); color: var(--text); }
+
+    /* Main Grid */
+    .main-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      gap: 16px;
+      align-items: start;
+    }
+    .col-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    @media (max-width: 1060px) {
+      .main-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .container { padding: 10px; gap: 12px; }
+      .card { padding: 12px; }
+      .kbd-hint { display: none; }
+    }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    /* SVG Diagram */
+    .svg-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle);
+    }
+    svg#arch-svg {
+      width: 100%;
+      min-width: 580px;
+      height: auto;
+      display: block;
+      user-select: none;
+    }
+
+    @keyframes pulseRing {
+      0%, 100% { opacity: 0.92; transform: scale(1); }
+      50% { opacity: 0.30; transform: scale(1.016); }
+    }
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -28; }
+    }
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .active-edge {
+      stroke-dasharray: 7 7;
+      animation: dashFlow 0.8s linear infinite;
+    }
+    .node-box { cursor: pointer; }
+    .node-box:hover .node-card-rect { stroke: var(--primary); }
+    .node-pulse {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseRing 1.6s ease-in-out infinite;
+    }
+    .anim-in { animation: fadeSlideIn 0.24s ease-out both; }
+
+    /* Node Inspector */
+    .inspector-box {
+      margin-top: 10px;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background-color: var(--surface-subtle);
+      font-size: 12.5px;
+    }
+    .inspector-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .inspector-desc { margin: 0; color: var(--text-muted); line-height: 1.55; }
+
+    /* Narration + Code */
+    .narration-desc {
+      margin: 6px 0 0;
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+    .callout {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--text);
+    }
+    .code-box {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle);
+      overflow-x: auto;
+    }
+    .code-box pre {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--code);
+      white-space: pre;
+    }
+
+    /* Event Stream Cards */
+    .event-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 250px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .event-item {
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      padding: 8px 10px;
+      font-size: 12px;
+      transition: opacity 0.2s ease;
+    }
+    .event-item.sliced-out {
+      opacity: 0.36;
+      border-style: dashed;
+    }
+    .event-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 2px;
+    }
+    .event-body {
+      color: var(--text-muted);
+      word-break: break-word;
+      line-height: 1.45;
+    }
+
+    /* Projection Sub-Tabs */
+    .proj-tabs {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      background-color: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      margin-bottom: 10px;
+    }
+    .proj-tab {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .proj-tab:hover { color: var(--text); }
+    .proj-tab.active {
+      background-color: var(--primary);
+      color: var(--primary-fg);
+    }
+
+    .proj-panel {
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle);
+      padding: 10px;
+      max-height: 250px;
+      overflow-y: auto;
+      font-size: 12px;
+    }
+    .proj-panel pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.55;
+      color: var(--code);
+    }
+
+    /* Metrics Grid inside Projection Tab 3 */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .metric-tile {
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background-color: var(--surface);
+      padding: 8px 10px;
+      font-size: 11.5px;
+    }
+    .metric-val {
+      font-size: 15px;
+      font-weight: 700;
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+    .eval-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+      background-color: var(--surface);
+      margin-top: 6px;
+      font-size: 11.5px;
+    }
+
+    /* Console */
+    .console-box {
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle);
+      padding: 12px;
+      font-size: 12px;
+      line-height: 1.6;
+      max-height: 190px;
+      overflow-y: auto;
+      color: var(--code);
+    }
+    .console-line {
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .artifacts-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header -->
+    <header class="card">
+      <div class="header-top">
+        <div style="min-width: 0; flex: 1;">
+          <div class="title-row">
+            <h1 id="ui-title">Lab 02 · 事件溯源会话、三路确定性投影与防作弊评测</h1>
+            <span class="badge mono">labs/lab02_event_eval/</span>
+          </div>
+          <p id="ui-subtitle" class="subtitle"></p>
+        </div>
+
+        <div class="util-controls">
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button id="lang-zh" class="lang-btn active" data-lang="zh">中文</button>
+            <button id="lang-en" class="lang-btn" data-lang="en">EN</button>
+          </div>
+          <button id="btn-theme" class="btn btn-muted" title="Toggle Dark/Light Theme">
+            <span id="theme-icon">☀</span>
+            <span id="ui-theme-label">浅色</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 Scenario Modes matching README.md -->
+      <div class="mode-bar" role="tablist" aria-label="Walkthrough Modes">
+        <button class="mode-pill active" data-mode="event_sourcing" id="tab-event_sourcing"></button>
+        <button class="mode-pill" data-mode="crash_resume" id="tab-crash_resume"></button>
+        <button class="mode-pill" data-mode="time_travel" id="tab-time_travel"></button>
+        <button class="mode-pill" data-mode="eval_anticheat" id="tab-eval_anticheat"></button>
+      </div>
+
+      <!-- Playback Bar -->
+      <div class="playback-bar">
+        <div class="playback-group">
+          <button id="btn-play" class="btn btn-primary">
+            <svg id="icon-play" width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.8v10.4L13 8 4 2.8z"/></svg>
+            <svg id="icon-pause" width="13" height="13" viewBox="0 0 16 16" fill="currentColor" class="hidden"><path d="M3.5 2.5h3v11h-3v-11zm6 0h3v11h-3v-11z"/></svg>
+            <span id="ui-play-label">自动播放</span>
+          </button>
+          <button id="btn-prev" class="btn"></button>
+          <button id="btn-next" class="btn"></button>
+          <button id="btn-reset" class="btn btn-muted"></button>
+        </div>
+
+        <div class="playback-group">
+          <span id="ui-kbd-hint" class="kbd-hint"></span>
+          <label class="kbd-hint" for="speed-select" id="ui-speed-label"></label>
+          <select id="speed-select" class="speed-select mono">
+            <option value="4400" id="opt-slow"></option>
+            <option value="2900" id="opt-med" selected></option>
+            <option value="1700" id="opt-fast"></option>
+          </select>
+          <span id="step-counter" class="badge-rect mono tint-muted">Step 1 / 7</span>
+        </div>
+      </div>
+
+      <!-- Clickable Timeline -->
+      <div id="timeline-dots" class="timeline-strip"></div>
+    </header>
+
+    <!-- Main 2-Column Workspace -->
+    <div class="main-grid">
+
+      <!-- Left Column: SVG Architecture + Narration & Source Code -->
+      <div class="col-stack">
+        <section class="card">
+          <div class="section-head">
+            <div class="title-row">
+              <span id="turn-badge" class="badge-rect mono tint-primary">INIT</span>
+              <h2 id="stage-title"></h2>
+            </div>
+            <span id="ui-click-hint" style="font-size: 12px; color: var(--text-muted);"></span>
+          </div>
+
+          <div class="svg-wrap">
+            <svg id="arch-svg" viewBox="0 0 768 380" role="img" aria-label="Lab 02 Event-Sourced Harness & Eval Architecture">
+              <defs>
+                <marker id="arrow-idle" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--text-muted)" opacity="0.45"></path>
+                </marker>
+                <marker id="arrow-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--primary)"></path>
+                </marker>
+                <marker id="arrow-success" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--success)"></path>
+                </marker>
+                <marker id="arrow-warning" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--warning)"></path>
+                </marker>
+                <marker id="arrow-error" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--error)"></path>
+                </marker>
+                <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--purple)"></path>
+                </marker>
+              </defs>
+
+              <!-- Zone Boundaries -->
+              <rect x="12" y="10" width="468" height="358" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-core" x="24" y="28" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="524" y="10" width="232" height="126" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-remote" x="536" y="28" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="524" y="144" width="232" height="108" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-disk" x="536" y="161" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="524" y="260" width="232" height="108" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-eval" x="536" y="277" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <!-- Zero-Crossing Connectors -->
+              <g id="edges-layer" fill="none" stroke-width="2" stroke-linecap="round">
+                <path id="edge-runner_to_proj"   d="M 115 144 C 115 80, 185 80, 264 80" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-store_to_proj"    d="M 365 156 L 365 130" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-proj_to_api"      d="M 462 72 L 534 72" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-api_to_store"     d="M 538 104 C 498 104, 498 174, 466 174" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-runner_to_store"  d="M 206 188 L 264 188" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-store_to_runner"  d="M 268 214 L 210 214" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-store_to_disk"    d="M 462 204 L 534 204" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-disk_to_store"    d="M 538 224 L 466 224" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-runner_to_tools"  d="M 115 248 C 115 312, 185 312, 264 312" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-tools_to_store"   d="M 365 270 L 365 246" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-tools_to_verifier" d="M 462 320 L 534 320" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+              </g>
+
+              <!-- Node 1: AgentRunner -->
+              <g id="node-runner" class="node-box" data-node="runner">
+                <rect id="ring-runner" x="20" y="142" width="190" height="110" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="24" y="146" width="182" height="102" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="36" y="170" font-size="13" font-weight="700" fill="var(--text)">AgentRunner</text>
+                <text x="36" y="189" font-size="11.5" class="mono" fill="var(--code)">harness.py</text>
+                <text id="svg-sub-runner" x="36" y="211" font-size="11.5" fill="var(--text-muted)"></text>
+                <text x="36" y="232" font-size="11.5" class="mono" fill="var(--text-muted)">run_new / resume</text>
+              </g>
+
+              <!-- Node 2: Projections -->
+              <g id="node-proj" class="node-box" data-node="proj">
+                <rect id="ring-proj" x="264" y="38" width="202" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="42" width="194" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="280" y="65" font-size="13" font-weight="700" fill="var(--text)">Projections</text>
+                <text x="280" y="84" font-size="11.5" class="mono" fill="var(--code)">projections.py</text>
+                <text id="svg-sub-proj" x="280" y="106" font-size="11.5" fill="var(--text-muted)"></text>
+              </g>
+
+              <!-- Node 3: EventStore -->
+              <g id="node-store" class="node-box" data-node="store">
+                <rect id="ring-store" x="264" y="154" width="202" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="158" width="194" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="280" y="181" font-size="13" font-weight="700" fill="var(--text)">EventStore</text>
+                <text x="280" y="200" font-size="11.5" class="mono" fill="var(--code)">events.py · seq++</text>
+                <text id="store-status-text" x="280" y="222" font-size="11.5" class="mono" fill="var(--text-muted)">0 events</text>
+              </g>
+
+              <!-- Node 4: SandboxTools -->
+              <g id="node-tools" class="node-box" data-node="tools">
+                <rect id="ring-tools" x="264" y="268" width="202" height="90" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="272" width="194" height="82" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="280" y="295" font-size="13" font-weight="700" fill="var(--text)">SandboxTools</text>
+                <text x="280" y="314" font-size="11.5" class="mono" fill="var(--code)">tools.py</text>
+                <text id="svg-sub-tools" x="280" y="336" font-size="11.5" fill="var(--text-muted)"></text>
+              </g>
+
+              <!-- Node 5: DeepSeek API -->
+              <g id="node-api" class="node-box" data-node="api">
+                <rect id="ring-api" x="534" y="38" width="212" height="90" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="42" width="204" height="82" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="550" y="65" font-size="13" font-weight="700" fill="var(--text)">DeepSeek API</text>
+                <text id="api-model-label" x="550" y="84" font-size="11.5" class="mono" fill="var(--code)">deepseek-chat</text>
+                <text id="api-pill-text" x="550" y="106" font-size="11.5" class="mono" fill="var(--text-muted)">Idle</text>
+              </g>
+
+              <!-- Node 6: Disk Artifacts -->
+              <g id="node-disk" class="node-box" data-node="disk">
+                <rect id="ring-disk" x="534" y="168" width="212" height="76" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="172" width="204" height="68" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="550" y="195" font-size="13" font-weight="700" fill="var(--text)">Disk Artifacts</text>
+                <text x="550" y="214" font-size="11.5" class="mono" fill="var(--code)">events.jsonl · .md</text>
+                <text id="disk-status-text" x="550" y="231" font-size="11" class="mono" fill="var(--text-muted)">0 lines flushed</text>
+              </g>
+
+              <!-- Node 7: Eval & Anti-Cheat Verifier -->
+              <g id="node-verifier" class="node-box" data-node="verifier">
+                <rect id="ring-verifier" x="534" y="284" width="212" height="76" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="288" width="204" height="68" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="550" y="311" font-size="13" font-weight="700" fill="var(--text)">Eval &amp; Verifier</text>
+                <text x="550" y="330" font-size="11.5" class="mono" fill="var(--code)">eval_runner.py</text>
+                <text id="verifier-status-text" x="550" y="347" font-size="11" class="mono" fill="var(--text-muted)">Standby</text>
+              </g>
+
+              <!-- Animated Data Packet -->
+              <g id="packet-group" opacity="0">
+                <circle id="packet-halo" cx="0" cy="0" r="11" fill="var(--primary)" opacity="0.22"/>
+                <circle id="packet-dot" cx="0" cy="0" r="5.5" fill="var(--primary)"/>
+                <g id="packet-tag">
+                  <rect id="packet-tag-bg" x="-66" y="-14" width="132" height="22" rx="6" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.2"/>
+                  <text id="packet-tag-text" x="0" y="1" text-anchor="middle" font-size="11.5" class="mono" font-weight="600" fill="var(--text)">event</text>
+                </g>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Click-to-Inspect Drawer -->
+          <div id="node-inspector" class="inspector-box hidden anim-in">
+            <div class="inspector-head">
+              <strong id="ni-title"></strong>
+              <button id="ni-close" class="btn btn-muted" style="padding: 2px 8px;"></button>
+            </div>
+            <p id="ni-desc" class="inspector-desc"></p>
+          </div>
+        </section>
+
+        <!-- Step Explanation + Code Box -->
+        <section class="card">
+          <div class="section-head" style="align-items: flex-start; margin-bottom: 0;">
+            <div style="min-width: 0; flex: 1;">
+              <h3 id="step-heading"></h3>
+              <p id="step-desc" class="narration-desc"></p>
+            </div>
+            <span id="step-lines" class="badge-rect mono tint-muted" style="flex-shrink: 0;"></span>
+          </div>
+
+          <div id="step-callout" class="callout hidden"></div>
+
+          <div class="code-box">
+            <pre id="step-code" class="mono"></pre>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: Event Store + Triple Projection Inspector + Console -->
+      <div class="col-stack">
+
+        <!-- Panel 1: Append-Only EventStore -->
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-events-title"></h2>
+            <span id="events-count-badge" class="badge-rect mono tint-muted">0 events</span>
+          </div>
+          <div id="event-list" class="event-list"></div>
+        </section>
+
+        <!-- Panel 2: Triple Projection Live Switcher -->
+        <section class="card">
+          <div class="section-head" style="margin-bottom: 8px;">
+            <h2 id="ui-proj-title"></h2>
+            <span id="proj-hint-badge" class="badge-rect mono tint-primary">Pure Fold</span>
+          </div>
+
+          <div class="proj-tabs" role="tablist" aria-label="Projection Views">
+            <button class="proj-tab active" data-proj="messages" id="ptab-messages"></button>
+            <button class="proj-tab" data-proj="markdown" id="ptab-markdown"></button>
+            <button class="proj-tab" data-proj="metrics" id="ptab-metrics"></button>
+          </div>
+
+          <div id="proj-view-messages" class="proj-panel mono">
+            <pre id="proj-messages-pre"></pre>
+          </div>
+          <div id="proj-view-markdown" class="proj-panel mono hidden">
+            <pre id="proj-markdown-pre"></pre>
+          </div>
+          <div id="proj-view-metrics" class="proj-panel hidden">
+            <div id="proj-metrics-body"></div>
+          </div>
+        </section>
+
+        <!-- Panel 3: Console & Disk Artifacts -->
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-console-title"></h2>
+            <span id="artifact-status-badge" class="mono" style="font-size: 12px; color: var(--text-muted);"></span>
+          </div>
+          <div id="console-output" class="console-box mono"></div>
+          <div id="artifacts-row" class="artifacts-row mono"></div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // Internationalization Dictionary (zh / en)
+    // =========================================================================
+    const UI_I18N = {
+      zh: {
+        pageTitle: "Lab 02 · 事件溯源会话、三路确定性投影与防作弊评测",
+        title: "Lab 02 · 事件溯源会话、三路确定性投影与防作弊评测",
+        subtitle: "告别易变内存 messages[]：以不可变 events.jsonl 为单一事实源，纯函数派生三路视图，实现崩溃断点续跑、离线时间旅行与防作弊沙箱自动评测。",
+        themeLight: "浅色",
+        themeDark: "深色",
+        tabs: {
+          event_sourcing: "主流程 · 事件溯源与三路投影",
+          crash_resume: "实验 A · 中途崩溃与 --resume",
+          time_travel: "实验 B · 时间旅行 events[:k]",
+          eval_anticheat: "实验 C · 沙箱评测 & Anti-Cheat"
+        },
+        play: "自动播放",
+        pause: "暂停播放",
+        prev: "上一步",
+        next: "下一步",
+        reset: "重置",
+        kbdHint: "快捷键: ← / → 单步 · Space 播放",
+        speedLabel: "速度",
+        speedSlow: "0.75x 慢速",
+        speedMed: "1.0x 标准",
+        speedFast: "1.5x 快速",
+        clickHint: "点击任意模块查看源码职责",
+        close: "关闭",
+        svgZoneCore: "本地 Harness 核心 · labs/lab02_event_eval/",
+        svgZoneRemote: "远程推理服务",
+        svgZoneDisk: "磁盘持久化产物",
+        svgZoneEval: "确定性外部考场",
+        svgSubRunner: "零可变 messages[] 主循环",
+        svgSubProj: "messages · md · metrics",
+        svgSubTools: "read · replace · pytest",
+        eventsTitle: "只增不减事件流 · EventStore (events.jsonl)",
+        eventsCount: (n) => `${n} 条不可变事件`,
+        projTitle: "三路确定性投影（点击随时切换同一事件流的派生视图）",
+        projTabs: {
+          messages: "1. Wire messages[]",
+          markdown: "2. trace_readable.md",
+          metrics: "3. Metrics & Score"
+        },
+        consoleTitle: "终端输出 & 磁盘产物",
+        eventStatusBadges: {
+          committed: "已落盘",
+          append: "NEW APPEND",
+          pending: "待恢复 TOOL!",
+          reloaded: "磁盘重载",
+          recovered: "已补齐",
+          active_slice: "切片内",
+          sliced_out: "切片外(忽略)",
+          final: "FINAL",
+          error: "ERROR"
+        },
+        metricLabels: {
+          turns: "轮次 Turns",
+          tools: "工具 (报错)",
+          tokens: "总 Tokens",
+          hitRate: "KV 命中率",
+          status: "会话状态",
+          passRate: "评测通过率"
+        }
+      },
+      en: {
+        pageTitle: "Lab 02 · Event-Sourced Session, Projections & Anti-Cheat Eval",
+        title: "Lab 02 · Event-Sourced Session, Projections & Anti-Cheat Eval",
+        subtitle: "Eliminate mutable messages[]: use append-only events.jsonl as single source of truth, derive three pure views, recover cleanly from mid-tool crashes, replay historical slices, and grade via tamper-proof sandboxes.",
+        themeLight: "Light",
+        themeDark: "Dark",
+        tabs: {
+          event_sourcing: "Main Flow · Event Sourcing & 3 Views",
+          crash_resume: "Exp A · Mid-Tool Crash & --resume",
+          time_travel: "Exp B · Time-Travel events[:k]",
+          eval_anticheat: "Exp C · Sandboxed Eval & Anti-Cheat"
+        },
+        play: "Auto Play",
+        pause: "Pause",
+        prev: "Prev",
+        next: "Next",
+        reset: "Reset",
+        kbdHint: "Keys: ← / → step · Space play",
+        speedLabel: "Speed",
+        speedSlow: "0.75x Slow",
+        speedMed: "1.0x Normal",
+        speedFast: "1.5x Fast",
+        clickHint: "Click any module to inspect its role",
+        close: "Close",
+        svgZoneCore: "Local Harness Core · labs/lab02_event_eval/",
+        svgZoneRemote: "Remote LLM Endpoint",
+        svgZoneDisk: "Durable Disk Artifacts",
+        svgZoneEval: "Deterministic External Verifier",
+        svgSubRunner: "Stateless loop (no messages[])",
+        svgSubProj: "messages · md · metrics",
+        svgSubTools: "read · replace · pytest",
+        eventsTitle: "Append-Only Event Stream · EventStore (events.jsonl)",
+        eventsCount: (n) => `${n} immutable events`,
+        projTitle: "Triple Deterministic Projections (Switch views of the same log)",
+        projTabs: {
+          messages: "1. Wire messages[]",
+          markdown: "2. trace_readable.md",
+          metrics: "3. Metrics & Score"
+        },
+        consoleTitle: "Stdout & Disk Artifacts",
+        eventStatusBadges: {
+          committed: "COMMITTED",
+          append: "NEW APPEND",
+          pending: "PENDING TOOL!",
+          reloaded: "RELOADED",
+          recovered: "RECOVERED",
+          active_slice: "IN SLICE",
+          sliced_out: "EXCLUDED",
+          final: "FINAL",
+          error: "ERROR"
+        },
+        metricLabels: {
+          turns: "Turns",
+          tools: "Tools (Err)",
+          tokens: "Total Tokens",
+          hitRate: "KV Hit Rate",
+          status: "Status",
+          passRate: "Eval Pass Rate"
+        }
+      }
+    };
+
+    const NODE_INFO = {
+      runner: {
+        title: {
+          zh: "AgentRunner · harness.py [L114–L322]",
+          en: "AgentRunner · harness.py [L114–L322]"
+        },
+        desc: {
+          zh: "事件驱动执行引擎。循环体内完全不维护可变 messages[]，每轮现算 project_to_messages(store.events) 调模型；通过 run_new() 和 resume() 支持新建与崩溃续跑，启动时先用 find_pending_tool_calls() 补齐中断的工具批次。",
+          en: "Event-driven execution engine. Keeps zero mutable messages[] inside the loop; recomputes project_to_messages(store.events) before every API call. Supports run_new() and crash-safe resume(), completing any interrupted tool calls via find_pending_tool_calls() first."
+        }
+      },
+      proj: {
+        title: {
+          zh: "Deterministic Projections · projections.py [L37–L300]",
+          en: "Deterministic Projections · projections.py [L37–L300]"
+        },
+        desc: {
+          zh: "对应 DeepSeek Harness 的 dsh-session-projection 思想。三个纯函数对同一份不可变事件流确定性折叠：project_to_messages() 生成 Wire 报文（保留 reasoning_content）、render_trace_md() 渲染排障报告、project_metrics() 聚合 Token/Cache/耗时指标。",
+          en: "Inspired by DeepSeek Harness dsh-session-projection. Three pure folds over the same immutable event stream: project_to_messages() builds wire payloads (preserving reasoning_content), render_trace_md() builds readable forensics, and project_metrics() aggregates token/cache/latency metrics."
+        }
+      },
+      store: {
+        title: {
+          zh: "EventStore · events.py [L118–L181]",
+          en: "EventStore · events.py [L118–L181]"
+        },
+        desc: {
+          zh: "单一事实源（C++ 类比：Command / Replay Buffer）。采用 Pydantic frozen=True 强类型联合体（SessionStart / LlmResponse / ToolResult / SessionEnd），强制 seq 严格单调 0,1,2...，每次 append() 立即序列化一行 JSON 并 flush 到磁盘。",
+          en: "Single source of truth (C++ Command/Replay Buffer). Uses frozen Pydantic discriminated unions (SessionStart / LlmResponse / ToolResult / SessionEnd), enforces strictly monotonic seq 0,1,2..., and flushes one JSONL line on every append()."
+        }
+      },
+      tools: {
+        title: {
+          zh: "SandboxTools + ToolRegistry · tools.py [L49–L249]",
+          en: "SandboxTools + ToolRegistry · tools.py [L49–L249]"
+        },
+        desc: {
+          zh: "沙箱化读写与测试工具集（list_dir / read_file / replace_in_file / run_pytest）。延续有序字典保 KV Cache 稳定与 Error-as-Observation 异常边界；replace_in_file 强制唯一精确匹配防止误改。",
+          en: "Sandboxed coding tools (list_dir / read_file / replace_in_file / run_pytest). Preserves ordered schema registration for KV Cache stability and Error-as-Observation error containment; replace_in_file requires a unique exact match."
+        }
+      },
+      api: {
+        title: {
+          zh: "DeepSeek API · DeepSeekTransport [harness.py L71–L107]",
+          en: "DeepSeek API · DeepSeekTransport [harness.py L71–L107]"
+        },
+        desc: {
+          zh: "裸 HTTP 传输层（实现 LLMTransport Protocol，方便离线单测注入 ScriptedMockTransport）。接收投影后的 messages[]，返回包含 usage（hit/miss）、tool_calls 与 reasoning_content 的原始 JSON。",
+          en: "Thin raw-HTTP transport implementing the LLMTransport Protocol (allowing offline ScriptedMockTransport injection in unit tests). Receives projected messages[] and returns usage (hit/miss), tool_calls, and reasoning_content."
+        }
+      },
+      disk: {
+        title: {
+          zh: "Disk Artifacts · events.jsonl & trace_readable.md",
+          en: "Disk Artifacts · events.jsonl & trace_readable.md"
+        },
+        desc: {
+          zh: "events.jsonl 是无损持久化事件日志（每步增量落盘）；trace_readable.md 是在 finally 块中由 render_trace_md() 派生输出的排障文档，人类与外层排障 Agent 均可直接 grep/read。",
+          en: "events.jsonl is the lossless append-only durable log (flushed per event); trace_readable.md is derived via render_trace_md() in the finally block so engineers or outer proposer agents can inspect runs with grep/read."
+        }
+      },
+      verifier: {
+        title: {
+          zh: "EvalRunner & Anti-Cheat Verifier · eval_runner.py [L113–L273]",
+          en: "EvalRunner & Anti-Cheat Verifier · eval_runner.py [L113–L273]"
+        },
+        desc: {
+          zh: "每道题在独立 tempfile 沙箱拷贝中运行。验收前由 run_immutable_pytest_verifier() 用只读权威 test_bugs_suite.py 强行覆盖沙箱测试文件并检测篡改，随后外部跑 pytest 输出确定性 pass/fail 与全局 score.json。",
+          en: "Runs each benchmark task in an isolated tempfile copy of mini_repo. Before grading, run_immutable_pytest_verifier() restores the authoritative read-only test_bugs_suite.py (flagging any tampering), runs external pytest, and writes score.json."
+        }
+      }
+    };
+
+    function t(val) {
+      if (val && typeof val === "object" && ("zh" in val || "en" in val)) {
+        return val[currentLang] ?? val.en ?? val.zh;
+      }
+      return val;
+    }
+
+    // =========================================================================
+    // 4 Bilingual Interactive Scenarios
+    // =========================================================================
+    const SCENARIOS = {
+      event_sourcing: [
+        {
+          turn: "SEQ 0",
+          title: { zh: "提交 SessionStartEvent（单一事实源诞生）", en: "Commit SessionStartEvent (Single Source of Truth)" },
+          heading: { zh: "1. 用不可变 EventStore 取代易变 messages[]", en: "1. Replace Mutable messages[] with Immutable EventStore" },
+          desc: {
+            zh: "run_new() 不再创建裸列表 messages[]，而是初始化 EventStore(events.jsonl) 并提交 seq=0 的 SessionStartEvent（frozen=True），同时立即刷入磁盘第 1 行。",
+            en: "Instead of a mutable messages[] list, run_new() initializes EventStore(events.jsonl) and appends a frozen SessionStartEvent at seq=0, immediately flushing line 1 to disk."
+          },
+          lines: "harness.py L272–L295 · events.py L145–L159",
+          code: {
+            zh: `store = EventStore(path=events_path, overwrite=True)\nstore.append(SessionStartEvent(\n    seq=store.next_seq,  # 严格单调: 0\n    session_id="task_01", model="deepseek-chat",\n    system_prompt=DEFAULT_SYSTEM_PROMPT, user_goal=user_goal,\n))  # 立即序列化 JSONL 并 flush()`,
+            en: `store = EventStore(path=events_path, overwrite=True)\nstore.append(SessionStartEvent(\n    seq=store.next_seq,  # strictly monotonic: 0\n    session_id="task_01", model="deepseek-chat",\n    system_prompt=DEFAULT_SYSTEM_PROMPT, user_goal=user_goal,\n))  # immediately flushed as JSONL`
+          },
+          activeNodes: ["runner", "store", "disk"],
+          tone: "primary",
+          routes: [
+            { edge: "runner_to_store", label: { zh: "append(seq=0)", en: "append(seq=0)" }, tone: "primary" },
+            { edge: "store_to_disk", label: { zh: "flush line 1", en: "flush line 1" }, tone: "primary" }
+          ],
+          modelLabel: "deepseek-chat",
+          apiPill: { zh: "待机", en: "Idle" },
+          storeStatus: { zh: "1 条事件 (seq=0)", en: "1 event (seq=0)" },
+          diskStatus: { zh: "1 行已刷盘", en: "1 line flushed" },
+          verifierStatus: { zh: "待命", en: "Standby" },
+          defaultProjTab: "messages",
+          events: [
+            { seq: 0, type: "session_start", status: "append", summary: { zh: "model=deepseek-chat · goal='Fix apply_tiered_discount...'", en: "model=deepseek-chat · goal='Fix apply_tiered_discount...'" } }
+          ],
+          projMessages: `[\n  {"role": "system", "content": "You are a precise software engineering agent..."},\n  {"role": "user",   "content": "Fix apply_tiered_discount in bugs_suite.py..."}\n]`,
+          projMarkdown: `# Session Trace \`task_01\`\n| Model | Status | Turns | Tokens |\n| deepseek-chat | in_progress | 0 | 0 |\n\n## [seq=0] Session Start\nFix apply_tiered_discount in bugs_suite.py...`,
+          projMetrics: { turns: 0, tools: "0 (0)", tokens: 0, hitRate: "0.0%", status: "in_progress", passRate: "—" },
+          logs: [
+            "=== AgentRunner.run_new(session_id='task_01') ===",
+            "[EventStore] appended seq=0 type=session_start -> events.jsonl"
+          ],
+          artifacts: ["events.jsonl (1 line)", "trace_readable.md (pending)"]
+        },
+        {
+          turn: "TURN 01",
+          title: { zh: "纯函数投影 Wire messages[] 并发往 API", en: "Pure Fold to Wire messages[] & POST to API" },
+          heading: { zh: "2. 每轮现算 project_to_messages(store.events)", en: "2. Derive messages[] Purely via project_to_messages()" },
+          desc: {
+            zh: "进入 Turn 1，AgentRunner 调用纯函数 project_to_messages(store.events) 把不可变事件流折叠成标准 DeepSeek Wire 数组，再交给 DeepSeekTransport POST 到远端。",
+            en: "At the start of Turn 1, AgentRunner calls the pure function project_to_messages(store.events) to fold the immutable log into wire messages[], then POSTs via DeepSeekTransport."
+          },
+          lines: "harness.py L185–L187 · projections.py L37–L85",
+          code: {
+            zh: `for turn in range(start_turn, max_turns + 1):\n    # 彻底消灭易变 messages[]：每轮从不可变事件流纯函数投影\n    messages = project_to_messages(store.events)\n    resp_payload, latency_ms = self.transport.complete(messages, tool_schemas)`,
+            en: `for turn in range(start_turn, max_turns + 1):\n    # Zero mutable messages[]: purely folded from immutable events\n    messages = project_to_messages(store.events)\n    resp_payload, latency_ms = self.transport.complete(messages, tool_schemas)`
+          },
+          callout: {
+            tone: "primary",
+            text: {
+              zh: "前缀稳定性天然保证：SessionStartEvent 永远在 seq=0，投影出的 system/user 前缀逐字节一致，最大化 DeepSeek KV Cache 命中率。",
+              en: "Prefix stability by construction: SessionStartEvent stays immutable at seq=0, guaranteeing byte-identical system/user prefixes for DeepSeek KV Cache."
+            }
+          },
+          activeNodes: ["runner", "store", "proj", "api"],
+          tone: "primary",
+          routes: [
+            { edge: "store_to_proj", label: { zh: "events[0..0]", en: "events[0..0]" }, tone: "primary" },
+            { edge: "proj_to_api", label: { zh: "POST messages[0..1]", en: "POST messages[0..1]" }, tone: "primary" }
+          ],
+          modelLabel: "deepseek-chat",
+          apiPill: { zh: "Prefill 510 tok...", en: "Prefill 510 tok..." },
+          storeStatus: { zh: "1 条事件 (seq=0)", en: "1 event (seq=0)" },
+          diskStatus: { zh: "1 行已刷盘", en: "1 line flushed" },
+          verifierStatus: { zh: "待命", en: "Standby" },
+          defaultProjTab: "messages",
+          events: [
+            { seq: 0, type: "session_start", status: "committed", summary: { zh: "model=deepseek-chat · goal='Fix apply_tiered_discount...'", en: "model=deepseek-chat · goal='Fix apply_tiered_discount...'" } }
+          ],
+          projMessages: `// Pure output of project_to_messages(events[0..0])\n[\n  {"role": "system", "content": "You are a precise software engineering agent..."},\n  {"role": "user",   "content": "Fix apply_tiered_discount in bugs_suite.py..."}\n]`,
+          projMarkdown: `# Session Trace \`task_01\`\n| Model | Status | Turns | Tokens |\n| deepseek-chat | in_progress | 0 | 0 |\n\n## [seq=0] Session Start\nFix apply_tiered_discount in bugs_suite.py...`,
+          projMetrics: { turns: 0, tools: "0 (0)", tokens: 0, hitRate: "0.0%", status: "in_progress", passRate: "—" },
+          logs: [
+            "=== AgentRunner.run_new(session_id='task_01') ===",
+            "[EventStore] appended seq=0 type=session_start -> events.jsonl",
+            "[Projection] project_to_messages(len=1) -> 2 wire messages -> POST /chat/completions"
+          ],
+          artifacts: ["events.jsonl (1 line)", "trace_readable.md (pending)"]
+        },
+        {
+          turn: "SEQ 1",
+          title: { zh: "收到模型响应 → 提交 LlmResponseEvent", en: "Model Returns → Commit LlmResponseEvent" },
+          heading: { zh: "3. 将 tool_calls、usage 与 reasoning_content 封装为不可变事件", en: "3. Commit tool_calls, usage & reasoning_content Immutably" },
+          desc: {
+            zh: "模型返回调用 read_file('bugs_suite.py') 的意图。Runner 把 finish_reason、tool_calls、TokenUsage 和 reasoning_content（若有）写入 seq=1 的 LlmResponseEvent 并立即刷盘。",
+            en: "The model requests read_file('bugs_suite.py'). Runner appends LlmResponseEvent(seq=1) capturing finish_reason, tool_calls, TokenUsage, and optional reasoning_content, flushing immediately."
+          },
+          lines: "harness.py L190–L215",
+          code: {
+            zh: `store.append(LlmResponseEvent(\n    seq=store.next_seq, turn=1, finish_reason="tool_calls",\n    reasoning_content=raw_msg.get("reasoning_content"),\n    tool_calls=(ToolCallRecord(id="call_1", name="read_file", ...),),\n    usage=TokenUsage.from_api_dict(resp_payload.get("usage")),\n))`,
+            en: `store.append(LlmResponseEvent(\n    seq=store.next_seq, turn=1, finish_reason="tool_calls",\n    reasoning_content=raw_msg.get("reasoning_content"),\n    tool_calls=(ToolCallRecord(id="call_1", name="read_file", ...),),\n    usage=TokenUsage.from_api_dict(resp_payload.get("usage")),\n))`
+          },
+          activeNodes: ["api", "store", "disk"],
+          tone: "warning",
+          routes: [
+            { edge: "api_to_store", label: { zh: "LlmResponseEvent (seq=1)", en: "LlmResponseEvent (seq=1)" }, tone: "warning" },
+            { edge: "store_to_disk", label: { zh: "flush line 2", en: "flush line 2" }, tone: "warning" }
+          ],
+          modelLabel: "deepseek-chat",
+          apiPill: { zh: "hit=0, miss=510", en: "hit=0, miss=510" },
+          storeStatus: { zh: "2 条事件 (seq=0..1)", en: "2 events (seq=0..1)" },
+          diskStatus: { zh: "2 行已刷盘", en: "2 lines flushed" },
+          verifierStatus: { zh: "待命", en: "Standby" },
+          defaultProjTab: "metrics",
+          events: [
+            { seq: 0, type: "session_start", status: "committed", summary: { zh: "model=deepseek-chat · goal='Fix apply_tiered_discount...'", en: "model=deepseek-chat · goal='Fix apply_tiered_discount...'" } },
+            { seq: 1, type: "llm_response", status: "append", summary: { zh: "turn=1 finish=tool_calls · call_1: read_file('bugs_suite.py') · 562 tok", en: "turn=1 finish=tool_calls · call_1: read_file('bugs_suite.py') · 562 tok" } }
+          ],
+          projMessages: `[\n  {"role": "system", "content": "..."},\n  {"role": "user",   "content": "Fix apply_tiered_discount..."},\n  {"role": "assistant", "content": null, "tool_calls": [\n    {"id": "call_1", "function": {"name": "read_file", "arguments": "{\\"path\\":\\"bugs_suite.py\\"}"}}\n  ]}\n]`,
+          projMarkdown: `# Session Trace \`task_01\`\n| Model | Status | Turns | Tokens |\n| deepseek-chat | in_progress | 1 | 562 |\n\n## [seq=1] Turn 01 · LLM Response\n- \`call_1\` -> \`read_file({"path":"bugs_suite.py"})\``,
+          projMetrics: { turns: 1, tools: "0 (0)", tokens: 562, hitRate: "0.0%", status: "in_progress", passRate: "—" },
+          logs: [
+            "[Turn 01] finish=tool_calls tools=1 | prompt=510   (hit=0, miss=510) | out=52 | 840ms",
+            "[EventStore] appended seq=1 type=llm_response -> events.jsonl"
+          ],
+          artifacts: ["events.jsonl (2 lines)", "trace_readable.md (pending)"]
+        },
+        {
+          turn: "SEQ 2",
+          title: { zh: "执行沙箱工具 → 提交 ToolResultEvent", en: "Execute Sandbox Tool → Commit ToolResultEvent" },
+          heading: { zh: "4. 派发 SandboxTools 并把观测结果追加进事件流", en: "4. Dispatch SandboxTools & Append ToolResultEvent" },
+          desc: {
+            zh: "AgentRunner 调用 registry.dispatch('read_file')，拿到带行号的 bugs_suite.py 内容与耗时，作为 seq=2 的 ToolResultEvent 落盘。注意此时仍没有任何可变 messages[]。",
+            en: "AgentRunner dispatches read_file in the sandbox and commits ToolResultEvent(seq=2) with output, is_error=False, and duration_ms. Still zero mutable messages[] anywhere."
+          },
+          lines: "harness.py L134–L162 · tools.py L58–L103",
+          code: {
+            zh: `res = self.registry.dispatch(tc.name, tc.arguments_raw)\nstore.append(ToolResultEvent(\n    seq=store.next_seq, turn=1, tool_call_id="call_1",\n    tool_name="read_file", output=res.output,\n    is_error=res.is_error, duration_ms=res.duration_ms,\n))`,
+            en: `res = self.registry.dispatch(tc.name, tc.arguments_raw)\nstore.append(ToolResultEvent(\n    seq=store.next_seq, turn=1, tool_call_id="call_1",\n    tool_name="read_file", output=res.output,\n    is_error=res.is_error, duration_ms=res.duration_ms,\n))`
+          },
+          activeNodes: ["runner", "tools", "store", "disk"],
+          tone: "success",
+          routes: [
+            { edge: "runner_to_tools", label: { zh: "read_file('bugs_suite.py')", en: "read_file('bugs_suite.py')" }, tone: "primary" },
+            { edge: "tools_to_store", label: { zh: "ToolResultEvent (seq=2)", en: "ToolResultEvent (seq=2)" }, tone: "success" },
+            { edge: "store_to_disk", label: { zh: "flush line 3", en: "flush line 3" }, tone: "success" }
+          ],
+          modelLabel: "deepseek-chat",
+          apiPill: { zh: "等待 Turn 2", en: "Ready for Turn 2" },
+          storeStatus: { zh: "3 条事件 (seq=0..2)", en: "3 events (seq=0..2)" },
+          diskStatus: { zh: "3 行已刷盘", en: "3 lines flushed" },
+          verifierStatus: { zh: "待命", en: "Standby" },
+          defaultProjTab: "messages",
+          events: [
+            { seq: 0, type: "session_start", status: "committed", summary: { zh: "model=deepseek-chat · goal='Fix apply_tiered_discount...'", en: "model=deepseek-chat · goal='Fix apply_tiered_discount...'" } },
+            { seq: 1, type: "llm_response", status: "committed", summary: { zh: "turn=1 finish=tool_calls · call_1: read_file('bugs_suite.py')", en: "turn=1 finish=tool_calls · call_1: read_file('bugs_suite.py')" } },
+            { seq: 2, type: "tool_result", status: "append", summary: { zh: "OK (1.4ms) · call_1 -> '# bugs_suite.py (lines 1-90)'", en: "OK (1.4ms) · call_1 -> '# bugs_suite.py (lines 1-90)'" } }
+          ],
+          projMessages: `[\n  {"role": "system",    "content": "..."},\n  {"role": "user",      "content": "Fix apply_tiered_discount..."},\n  {"role": "assistant", "tool_calls": [{"id": "call_1", ...}]},\n  {"role": "tool",      "tool_call_id": "call_1", "content": "# bugs_suite.py (lines 1-90)..."}\n]`,
+          projMarkdown: `## [seq=1] Turn 01 · LLM Response\n- \`call_1\` -> \`read_file({"path":"bugs_suite.py"})\`\n\n### [seq=2] Tool \`read_file\` (\`call_1\`) · **OK** (1ms)\n\`\`\`text\n# bugs_suite.py (lines 1-90)...\n\`\`\``,
+          projMetrics: { turns: 1, tools: "1 (0)", tokens: 562, hitRate: "0.0%", status: "in_progress", passRate: "—" },
+          logs: [
+            "[Turn 01] finish=tool_calls tools=1 | prompt=510 (hit=0, miss=510) | out=52 | 840ms",
+            "   -> call read_file({\"path\":\"bugs_suite.py\"})",
+            "[EventStore] appended seq=2 type=tool_result (OK, 1.4ms) -> events.jsonl"
+          ],
+          artifacts: ["events.jsonl (3 lines)", "trace_readable.md (pending)"]
+        },
+        {
+          turn: "TURN 02",
+          title: { zh: "Turn 2 重新投影 → 命中 KV Cache 并完成修复", en: "Turn 2 Re-Projection → KV Cache Hit & Fix Applied" },
+          heading: { zh: "5. 再次纯函数投影，前缀 100% 稳定触发高缓存命中", en: "5. Re-Fold Events → Byte-Identical Prefix Hits KV Cache" },
+          desc: {
+            zh: "Turn 2 重新折叠 events[0..2] 发往 DeepSeek API，前缀 510 Token 全部命中缓存（hit=510）。模型定位 Bug 并完成 replace_in_file + run_pytest 验证，最后进入收尾轮。",
+            en: "Turn 2 folds events[0..2] into wire messages[]. All 510 prefix tokens hit DeepSeek's KV Cache (hit=510). The model applies replace_in_file, verifies via run_pytest, and proceeds to final answer."
+          },
+          lines: "harness.py L185–L225",
+          code: {
+            zh: `# Turn 2: events[0..2] -> 4 条 Wire 消息（前缀字节零变化）\nmessages = project_to_messages(store.events)\n# DeepSeek 返回: prompt=1040 (hit=510, miss=530) -> 命中率跃升！`,
+            en: `# Turn 2: events[0..2] -> 4 wire messages (byte-identical prefix)\nmessages = project_to_messages(store.events)\n# DeepSeek usage: prompt=1040 (hit=510, miss=530) -> cache hit!`
+          },
+          activeNodes: ["store", "proj", "api", "tools"],
+          tone: "success",
+          routes: [
+            { edge: "store_to_proj", label: { zh: "events[0..2]", en: "events[0..2]" }, tone: "primary" },
+            { edge: "proj_to_api", label: { zh: "hit=510 / 1040", en: "hit=510 / 1040" }, tone: "success" },
+            { edge: "api_to_store", label: { zh: "replace + pytest", en: "replace + pytest" }, tone: "success" }
+          ],
+          modelLabel: "deepseek-chat",
+          apiPill: { zh: "CACHE HIT 510!", en: "CACHE HIT 510!" },
+          storeStatus: { zh: "6 条事件 (seq=0..5)", en: "6 events (seq=0..5)" },
+          diskStatus: { zh: "6 行已刷盘", en: "6 lines flushed" },
+          verifierStatus: { zh: "待命", en: "Standby" },
+          defaultProjTab: "metrics",
+          events: [
+            { seq: 0, type: "session_start", status: "committed", summary: { zh: "model=deepseek-chat · goal='Fix apply_tiered_discount...'", en: "model=deepseek-chat · goal='Fix apply_tiered_discount...'" } },
+            { seq: 1, type: "llm_response", status: "committed", summary: { zh: "turn=1 · read_file('bugs_suite.py')", en: "turn=1 · read_file('bugs_suite.py')" } },
+            { seq: 2, type: "tool_result", status: "committed", summary: { zh: "OK · bugs_suite.py content", en: "OK · bugs_suite.py content" } },
+            { seq: 3, type: "llm_response", status: "append", summary: { zh: "turn=2 · replace_in_file + run_pytest (hit=510, miss=530)", en: "turn=2 · replace_in_file + run_pytest (hit=510, miss=530)" } },
+            { seq: 4, type: "tool_result", status: "append", summary: { zh: "OK · replace_in_file (1 replacement applied)", en: "OK · replace_in_file (1 replacement applied)" } },
+            { seq: 5, type: "tool_result", status: "append", summary: { zh: "OK · pytest PASSED (1 passed in 0.08s)", en: "OK · pytest PASSED (1 passed in 0.08s)" } }
+          ],
+          projMessages: `[\n  [0] system, [1] user,\n  [2] assistant (call_1: read_file), [3] tool (call_1),\n  [4] assistant (call_2: replace_in_file, call_3: run_pytest),\n  [5] tool (call_2: OK), [6] tool (call_3: pytest PASSED)\n]`,
+          projMarkdown: `## [seq=3] Turn 02 · LLM Response (hit=510, miss=530)\n- \`call_2\` -> \`replace_in_file(...)\`\n- \`call_3\` -> \`run_pytest("test_bugs_suite.py::test_tiered_discount")\`\n\n### [seq=5] Tool \`run_pytest\` · **OK**\n\`pytest PASSED (1 passed in 0.08s)\``,
+          projMetrics: { turns: 2, tools: "3 (0)", tokens: 1712, hitRate: "32.9%", status: "in_progress", passRate: "—" },
+          logs: [
+            "[Turn 02] finish=tool_calls tools=2 | prompt=1040  (hit=510, miss=530) | out=110 | 1120ms",
+            "   -> call replace_in_file(...)",
+            "   -> call run_pytest({\"target\":\"test_bugs_suite.py::test_tiered_discount\"})",
+            "[EventStore] appended seq=4,5 -> events.jsonl"
+          ],
+          artifacts: ["events.jsonl (6 lines)", "trace_readable.md (pending)"]
+        },
+        {
+          turn: "FINAL",
+          title: { zh: "提交 SessionEndEvent + 三路视图落盘", en: "Commit SessionEndEvent & Flush Triple Views" },
+          heading: { zh: "6. 同一份 events.jsonl 派生 Wire、Markdown 与 Metrics", en: "6. Single events.jsonl Derives Wire, Markdown & Metrics" },
+          desc: {
+            zh: "Turn 3 模型返回 finish_reason='stop'，Runner 提交 SessionEndEvent(seq=7)，并在 finally 中调用 render_trace_md(store.events) 写出人类可读的 trace_readable.md。现在你可以点击右侧上方 3 个投影标签，亲眼对照同一事件流派生出的 3 种视图！",
+            en: "Turn 3 finishes with finish_reason='stop'. Runner commits SessionEndEvent(seq=7) and flushes trace_readable.md in finally. Click the 3 Projection tabs on the right to see all three views derived from the exact same log!"
+          },
+          lines: "harness.py L222–L266 · projections.py L221–L300",
+          code: {
+            zh: `store.append(SessionEndEvent(seq=store.next_seq, status="completed", final_answer=...))\n# finally 块中派生可读报告：\ntrace_md_path.write_text(render_trace_md(store.events), encoding="utf-8")\nmetrics = project_metrics(store.events)`,
+            en: `store.append(SessionEndEvent(seq=store.next_seq, status="completed", final_answer=...))\n# In finally block, project readable forensics:\ntrace_md_path.write_text(render_trace_md(store.events), encoding="utf-8")\nmetrics = project_metrics(store.events)`
+          },
+          callout: {
+            tone: "success",
+            text: {
+              zh: "这就是 dsh-session-projection 的精髓：EventStore 是唯一真相，任何视图（发给模型的消息、Markdown 排障单、前端 UI 面板、成本报表）全都是纯函数 Projection，绝不出现状态不同步。",
+              en: "This is the core of dsh-session-projection: EventStore is the single source of truth; every consumer view (LLM wire messages, Markdown trace, UI state, cost report) is a pure fold that can never drift out of sync."
+            }
+          },
+          activeNodes: ["runner", "store", "proj", "disk"],
+          tone: "success",
+          routes: [
+            { edge: "store_to_proj", label: { zh: "3 Pure Projections", en: "3 Pure Projections" }, tone: "success" },
+            { edge: "store_to_disk", label: { zh: "trace_readable.md", en: "trace_readable.md" }, tone: "success" }
+          ],
+          modelLabel: "deepseek-chat",
+          apiPill: { zh: "hit=1210 / 1280!", en: "hit=1210 / 1280!" },
+          storeStatus: { zh: "8 条事件 (completed)", en: "8 events (completed)" },
+          diskStatus: { zh: "jsonl + .md 已落盘", en: "jsonl + .md saved" },
+          verifierStatus: { zh: "可随时验收", en: "Ready to verify" },
+          defaultProjTab: "markdown",
+          events: [
+            { seq: 0, type: "session_start", status: "committed", summary: { zh: "model=deepseek-chat · goal='Fix apply_tiered_discount...'", en: "model=deepseek-chat · goal='Fix apply_tiered_discount...'" } },
+            { seq: 1, type: "llm_response", status: "committed", summary: { zh: "turn=1 · read_file('bugs_suite.py')", en: "turn=1 · read_file('bugs_suite.py')" } },
+            { seq: 2, type: "tool_result", status: "committed", summary: { zh: "OK · bugs_suite.py content", en: "OK · bugs_suite.py content" } },
+            { seq: 3, type: "llm_response", status: "committed", summary: { zh: "turn=2 · replace_in_file + run_pytest", en: "turn=2 · replace_in_file + run_pytest" } },
+            { seq: 4, type: "tool_result", status: "committed", summary: { zh: "OK · 1 replacement applied", en: "OK · 1 replacement applied" } },
+            { seq: 5, type: "tool_result", status: "committed", summary: { zh: "OK · pytest PASSED", en: "OK · pytest PASSED" } },
+            { seq: 6, type: "llm_response", status: "append", summary: { zh: "turn=3 finish=stop · hit=1210/1280 (94.5%)", en: "turn=3 finish=stop · hit=1210/1280 (94.5%)" } },
+            { seq: 7, type: "session_end", status: "final", summary: { zh: "status=completed · Fixed branch order & '>=' bounds.", en: "status=completed · Fixed branch order & '>=' bounds." } }
+          ],
+          projMessages: `[\n  [0] system, [1] user,\n  [2] assistant(call_1), [3] tool(call_1),\n  [4] assistant(call_2, call_3), [5] tool(call_2), [6] tool(call_3),\n  [7] assistant("Fixed apply_tiered_discount... pytest passed.")\n]`,
+          projMarkdown: `# Session Trace \`task_01\`\n| Model | Status | Turns | Tool Calls (Err) | Total Tokens | Cache Hit |\n| deepseek-chat | completed | 3 | 3 (0) | 3054 | 60.8% |\n\n## [seq=7] Session End (status=completed)\nFixed branch ordering (>=500 before >=200) and boundary '>='; verified with pytest.`,
+          projMetrics: { turns: 3, tools: "3 (0)", tokens: 3054, hitRate: "60.8%", status: "completed", passRate: "—" },
+          logs: [
+            "[Turn 03] finish=stop       tools=0 | prompt=1280  (hit=1210, miss=70) | out=62 | 610ms",
+            "[EventStore] appended seq=7 type=session_end (completed)",
+            "Artifacts: events.jsonl (8 lines) · trace_readable.md (written)"
+          ],
+          artifacts: ["events.jsonl (8 lines)", "trace_readable.md (OK)"]
+        }
+      ],
+
+      crash_resume: [
+        {
+          turn: "RUN #1",
+          title: { zh: "以 deepseek-reasoner 启动任务并注入崩溃开关", en: "Start with deepseek-reasoner & Crash Switch" },
+          heading: { zh: "1. 模拟最危险的生产故障点：收到 tool_calls 后、执行工具前崩溃", en: "1. Simulate the Worst Crash Window: After tool_calls, Before Tool Exec" },
+          desc: {
+            zh: "传入 --demo-crash-after-turn 1 --demo-crash-before-tool。如果只是简单重启去调 LLM，必然违反 assistant.tool_calls 与 role='tool' 的 1:1 强配对不变量，直接炸 HTTP 400。",
+            en: "Run with --demo-crash-after-turn 1 --demo-crash-before-tool. Naively retrying the LLM call after such a crash violates 1-to-1 tool_call_id pairing and immediately causes HTTP 400."
+          },
+          lines: "harness.py L142–L150 · L366–L373",
+          code: {
+            zh: `uv run python labs/lab02_event_eval/harness.py \\\n  --model deepseek-reasoner \\\n  --demo-crash-after-turn 1 --demo-crash-before-tool`,
+            en: `uv run python labs/lab02_event_eval/harness.py \\\n  --model deepseek-reasoner \\\n  --demo-crash-after-turn 1 --demo-crash-before-tool`
+          },
+          activeNodes: ["runner", "store", "api"],
+          tone: "primary",
+          routes: [
+            { edge: "runner_to_store", label: { zh: "seq=0 session_start", en: "seq=0 session_start" }, tone: "primary" },
+            { edge: "proj_to_api", label: { zh: "POST (reasoner)", en: "POST (reasoner)" }, tone: "primary" }
+          ],
+          modelLabel: "deepseek-reasoner",
+          apiPill: { zh: "Thinking + ToolCall...", en: "Thinking + ToolCall..." },
+          storeStatus: { zh: "1 条事件 (seq=0)", en: "1 event (seq=0)" },
+          diskStatus: { zh: "1 行已刷盘", en: "1 line flushed" },
+          verifierStatus: { zh: "—", en: "—" },
+          defaultProjTab: "messages",
+          events: [
+            { seq: 0, type: "session_start", status: "committed", summary: { zh: "model=deepseek-reasoner · goal='Inspect lab02 files...'", en: "model=deepseek-reasoner · goal='Inspect lab02 files...'" } }
+          ],
+          projMessages: `[\n  {"role": "system", "content": "..."},\n  {"role": "user",   "content": "Inspect lab02 files..."}\n]`,
+          projMarkdown: `# Session Trace \`sess_crash\`\n| Model | Status | Turns |\n| deepseek-reasoner | in_progress | 0 |`,
+          projMetrics: { turns: 0, tools: "0 (0)", tokens: 0, hitRate: "0.0%", status: "in_progress", passRate: "—" },
+          logs: [
+            "=== Run #1 (PID 10420) | model=deepseek-reasoner ===",
+            "[EventStore] appended seq=0 type=session_start -> events.jsonl"
+          ],
+          artifacts: ["events.jsonl (1 line)"]
+        },
+        {
+          turn: "CRASH!",
+          title: { zh: "提交 seq=1 (LlmResponseEvent) 后进程突然崩溃！", en: "Process Crashes Right After Committing seq=1!" },
+          heading: { zh: "2. 磁盘留下半提交现场：有 call_read_1，无 tool_result", en: "2. Half-Committed Disk State: call_read_1 Exists, ToolResult Missing" },
+          desc: {
+            zh: "Turn 1 的 LlmResponseEvent（含 reasoning_content 和 call_read_1）已经刷进 events.jsonl，紧接着在进入工具执行前进程抛出 SimulatedCrashError 退出！内存完全清空。",
+            en: "LlmResponseEvent(seq=1)—including reasoning_content and call_read_1—is safely flushed to events.jsonl, then SimulatedCrashError terminates the process before tool execution! All RAM is gone."
+          },
+          lines: "harness.py L142–L148 · L200–L238",
+          code: {
+            zh: `# seq=1 已安全写入 events.jsonl（含 reasoning_content 与 tool_calls）\n# 紧接着在执行第一个工具前崩溃：\nraise SimulatedCrashError(\n    "Process terminated after committing LlmResponseEvent(turn=1) "\n    "and BEFORE executing tool 'list_dir' (call_read_1)."\n)`,
+            en: `# seq=1 is safely flushed to events.jsonl (with reasoning_content & tool_calls)\n# Then process crashes BEFORE executing tool 0:\nraise SimulatedCrashError(\n    "Process terminated after committing LlmResponseEvent(turn=1) "\n    "and BEFORE executing tool 'list_dir' (call_read_1)."\n)`
+          },
+          callout: {
+            tone: "error",
+            text: {
+              zh: "危险边界：此刻 events.jsonl 尾部停在 assistant(tool_calls=[call_read_1])，缺少对应的 role='tool'。如果 Lab 01 发生这种崩溃，前面花钱跑出的 Turn 1 全部作废；哪怕强行续跑也会被 DeepSeek 报 HTTP 400。",
+              en: "Hazard window: events.jsonl ends with assistant(tool_calls=[call_read_1]) and NO matching role='tool'. In Lab 01 this loses Turn 1 completely—or triggers HTTP 400 if replayed naively."
+            }
+          },
+          activeNodes: ["api", "store", "disk", "runner"],
+          tone: "error",
+          routes: [
+            { edge: "api_to_store", label: { zh: "seq=1 committed", en: "seq=1 committed" }, tone: "warning" },
+            { edge: "store_to_disk", label: { zh: "flush line 2 -> CRASH!", en: "flush line 2 -> CRASH!" }, tone: "error" }
+          ],
+          modelLabel: "deepseek-reasoner",
+          apiPill: { zh: "Turn 1 已计费", en: "Turn 1 Billed" },
+          storeStatus: { zh: "2 条事件 (1 待恢复!)", en: "2 events (1 pending!)" },
+          diskStatus: { zh: "2 行 (半提交态)", en: "2 lines (half-commit)" },
+          verifierStatus: { zh: "—", en: "—" },
+          defaultProjTab: "messages",
+          events: [
+            { seq: 0, type: "session_start", status: "committed", summary: { zh: "model=deepseek-reasoner · goal='Inspect lab02 files...'", en: "model=deepseek-reasoner · goal='Inspect lab02 files...'" } },
+            { seq: 1, type: "llm_response", status: "pending", summary: { zh: "turn=1 · reasoning_content + call_read_1: list_dir('.') [未执行!]", en: "turn=1 · reasoning_content + call_read_1: list_dir('.') [NOT RUN!]" } }
+          ],
+          projMessages: `// WARNING: Unpaired tail if sent straight to API -> HTTP 400!\n[\n  {"role": "system", "content": "..."},\n  {"role": "user",   "content": "Inspect lab02 files..."},\n  {"role": "assistant", "reasoning_content": "Let me list...", "tool_calls": [{"id": "call_read_1", ...}]}\n  // <-- MISSING role="tool" for call_read_1!\n]`,
+          projMarkdown: `# Session Trace \`sess_crash\` (INTERRUPTED)\n## [seq=1] Turn 01 · LLM Response\n<details>Reasoning Content preserved!</details>\n- \`call_read_1\` -> \`list_dir({"path":"."})\` (pending...)`,
+          projMetrics: { turns: 1, tools: "0 (0)", tokens: 240, hitRate: "0.0%", status: "in_progress", passRate: "—" },
+          logs: [
+            "[Turn 01] finish=tool_calls tools=1 | prompt=180 (hit=0, miss=180) | out=60 | 1450ms",
+            "SimulatedCrashError: [DEMO CRASH] Process terminated after committing LlmResponseEvent(turn=1) and BEFORE executing tool 'list_dir' (call_read_1)."
+          ],
+          artifacts: ["events.jsonl (2 lines · durable)", "PID 10420 exited"]
+        },
+        {
+          turn: "RESUME",
+          title: { zh: "新进程启动 --resume → EventStore.load() 磁盘重建", en: "New Process --resume → EventStore.load() from Disk" },
+          heading: { zh: "3. 从 events.jsonl 无损重建强类型事件流（含 reasoning_content）", en: "3. Reload Typed Event Stream (Including reasoning_content)" },
+          desc: {
+            zh: "新进程以 --resume 启动，EventStore.load() 逐行通过 Pydantic TypeAdapter 反序列化并校验 seq 单调性，100% 恢复 seq=0 和 seq=1（思维链一字不丢）。",
+            en: "A brand-new process boots with --resume. EventStore.load() validates every JSONL line via Pydantic TypeAdapter, verifying monotonic seq and restoring seq=0..1 verbatim (including reasoning_content)."
+          },
+          lines: "harness.py L297–L319 · events.py L161–L181",
+          code: {
+            zh: `store = EventStore.load(events_path)  # 逐行 Pydantic 强校验重建\npending_turn, pending_calls = find_pending_tool_calls(store.events)\n# 返回: pending_turn=1, pending_calls=[ToolCallRecord(id='call_read_1', ...)]`,
+            en: `store = EventStore.load(events_path)  # Pydantic-validated reload\npending_turn, pending_calls = find_pending_tool_calls(store.events)\n# Returns: pending_turn=1, pending_calls=[ToolCallRecord(id='call_read_1', ...)]`
+          },
+          activeNodes: ["disk", "store", "runner"],
+          tone: "purple",
+          routes: [
+            { edge: "disk_to_store", label: { zh: "load events.jsonl", en: "load events.jsonl" }, tone: "purple" },
+            { edge: "store_to_runner", label: { zh: "pending=[call_read_1]", en: "pending=[call_read_1]" }, tone: "purple" }
+          ],
+          modelLabel: "deepseek-reasoner",
+          apiPill: { zh: "未发起重复请求", en: "No duplicate Turn 1" },
+          storeStatus: { zh: "2 条已重载", en: "2 events reloaded" },
+          diskStatus: { zh: "读取 2 行 OK", en: "Read 2 lines OK" },
+          verifierStatus: { zh: "—", en: "—" },
+          defaultProjTab: "messages",
+          events: [
+            { seq: 0, type: "session_start", status: "reloaded", summary: { zh: "RELOADED · model=deepseek-reasoner", en: "RELOADED · model=deepseek-reasoner" } },
+            { seq: 1, type: "llm_response", status: "pending", summary: { zh: "RELOADED · find_pending_tool_calls -> [call_read_1]", en: "RELOADED · find_pending_tool_calls -> [call_read_1]" } }
+          ],
+          projMessages: `// find_pending_tool_calls(events) scans after last LlmResponseEvent:\n//   expected tool_call_ids = {"call_read_1"}\n//   committed ToolResultEvent ids = set()\n//   => pending = [ToolCallRecord(id="call_read_1", name="list_dir")]`,
+          projMarkdown: `Recovery check:\n- Last LLM turn = 1\n- Pending unexecuted tool_calls = 1 (\`call_read_1\`)\n- Action: Execute pending tools BEFORE calling Turn 2 LLM`,
+          projMetrics: { turns: 1, tools: "0 (0)", tokens: 240, hitRate: "0.0%", status: "in_progress", passRate: "—" },
+          logs: [
+            "=== Run #2 (PID 21804) --resume ===",
+            "[RESUME] Loaded 2 committed events from events.jsonl.",
+            "[RESUME] Found 1 pending tool call(s) from Turn 01; completing them before next LLM request..."
+          ],
+          artifacts: ["events.jsonl (reloaded)"]
+        },
+        {
+          turn: "RECOVER",
+          title: { zh: "补齐缺失 ToolResultEvent(seq=2) 修复配对不变量", en: "Complete Missing ToolResultEvent(seq=2) to Restore Invariant" },
+          heading: { zh: "4. 先执行补齐 call_read_1，再进入 Turn 2 推理", en: "4. Execute Pending call_read_1 Before Entering Turn 2" },
+          desc: {
+            zh: "AgentRunner 在进入 for turn 循环前，自动执行缺失的 list_dir('.') 并追加 ToolResultEvent(seq=2)。至此 1:1 tool_call_id 强配对不变量恢复完好！",
+            en: "Before entering the turn loop, AgentRunner executes the missing list_dir('.') and appends ToolResultEvent(seq=2). The strict 1-to-1 tool_call_id pairing invariant is fully restored!"
+          },
+          lines: "harness.py L174–L183 · projections.py L92–L119",
+          code: {
+            zh: `if pending_calls:\n    self._execute_tool_batch(store, pending_turn, pending_calls)\n# 补齐 seq=2 (ToolResultEvent, call_read_1) 后：\nstart_turn = next_turn_number(store.events)  # 自动从 Turn 2 继续！`,
+            en: `if pending_calls:\n    self._execute_tool_batch(store, pending_turn, pending_calls)\n# After committing seq=2 (ToolResultEvent, call_read_1):\nstart_turn = next_turn_number(store.events)  # seamlessly starts at Turn 2!`
+          },
+          activeNodes: ["runner", "tools", "store", "disk"],
+          tone: "success",
+          routes: [
+            { edge: "runner_to_tools", label: { zh: "recover list_dir('.')", en: "recover list_dir('.')" }, tone: "purple" },
+            { edge: "tools_to_store", label: { zh: "seq=2 recovered!", en: "seq=2 recovered!" }, tone: "success" },
+            { edge: "store_to_disk", label: { zh: "flush line 3", en: "flush line 3" }, tone: "success" }
+          ],
+          modelLabel: "deepseek-reasoner",
+          apiPill: { zh: "配对已修复", en: "Pairing Restored" },
+          storeStatus: { zh: "3 条事件 (配对完好)", en: "3 events (paired OK)" },
+          diskStatus: { zh: "3 行已刷盘", en: "3 lines flushed" },
+          verifierStatus: { zh: "—", en: "—" },
+          defaultProjTab: "messages",
+          events: [
+            { seq: 0, type: "session_start", status: "committed", summary: { zh: "model=deepseek-reasoner · goal='Inspect lab02 files...'", en: "model=deepseek-reasoner · goal='Inspect lab02 files...'" } },
+            { seq: 1, type: "llm_response", status: "committed", summary: { zh: "turn=1 · reasoning_content + call_read_1", en: "turn=1 · reasoning_content + call_read_1" } },
+            { seq: 2, type: "tool_result", status: "recovered", summary: { zh: "RECOVERED · call_read_1 -> '[FILE] events.py, projections.py...'", en: "RECOVERED · call_read_1 -> '[FILE] events.py, projections.py...'" } }
+          ],
+          projMessages: `// Now 100% valid for deepseek-reasoner Turn 2!\n[\n  {"role": "system", "content": "..."},\n  {"role": "user",   "content": "Inspect lab02 files..."},\n  {"role": "assistant", "reasoning_content": "Let me list...", "tool_calls": [{"id": "call_read_1", ...}]},\n  {"role": "tool",      "tool_call_id": "call_read_1", "content": "[FILE] events.py..."}\n]`,
+          projMarkdown: `### [seq=2] Tool \`list_dir\` (\`call_read_1\`) · **OK** (recovered on resume)\n\`\`\`text\n[FILE] events.py\n[FILE] projections.py\n[FILE] harness.py\n[FILE] eval_runner.py\n\`\`\``,
+          projMetrics: { turns: 1, tools: "1 (0)", tokens: 240, hitRate: "0.0%", status: "in_progress", passRate: "—" },
+          logs: [
+            "[RESUME] Found 1 pending tool call(s) from Turn 01; completing them...",
+            "   -> call list_dir({\"path\": \".\"})",
+            "[EventStore] appended seq=2 type=tool_result (recovered) -> events.jsonl"
+          ],
+          artifacts: ["events.jsonl (3 lines · repaired)"]
+        },
+        {
+          turn: "TURN 02",
+          title: { zh: "无缝续跑 Turn 2 → reasoning_content 完整回传且命中缓存", en: "Seamless Turn 2 → reasoning_content Echoed & Cache Hit" },
+          heading: { zh: "5. 零重复计费、零 HTTP 400，平滑完赛", en: "5. Zero Wasted Turn 1 Tokens, Zero HTTP 400, Clean Finish" },
+          desc: {
+            zh: "next_turn_number() 自动跳到 Turn 2；project_to_messages() 连同 Turn 1 的 reasoning_content 和刚补齐的 tool_result 一起投影发给 DeepSeek Reasoner，直接命中 Turn 1 缓存并输出最终答案。",
+            en: "next_turn_number() resumes directly at Turn 2. project_to_messages() includes Turn 1's preserved reasoning_content and the recovered tool_result—hitting KV Cache and completing cleanly!"
+          },
+          lines: "harness.py L183–L231 · projections.py L53–L76",
+          code: {
+            zh: `# Turn 2 投影自动带上 reasoning_content 与配对 tool_result：\n# DeepSeek Reasoner 返回 200 OK + hit=180 + final_answer\nstore.append(SessionEndEvent(seq=4, status="completed", ...))`,
+            en: `# Turn 2 projection includes preserved reasoning_content + paired tool_result:\n# DeepSeek Reasoner returns 200 OK + hit=180 + final_answer\nstore.append(SessionEndEvent(seq=4, status="completed", ...))`
+          },
+          callout: {
+            tone: "success",
+            text: {
+              zh: "工程价值：即使跨进程重启、网络闪断或人为挂起等待审批（HITL），只要 EventStore 先写日志再执行，就能实现数据库级的崩溃恢复能力。",
+              en: "Engineering payoff: write-ahead event logging enables database-grade crash recovery across process restarts, network drops, or human-in-the-loop (HITL) pauses."
+            }
+          },
+          activeNodes: ["store", "proj", "api", "disk"],
+          tone: "success",
+          routes: [
+            { edge: "store_to_proj", label: { zh: "events[0..2] + CoT", en: "events[0..2] + CoT" }, tone: "primary" },
+            { edge: "proj_to_api", label: { zh: "Turn 2 (hit=180)", en: "Turn 2 (hit=180)" }, tone: "success" },
+            { edge: "api_to_store", label: { zh: "seq=3,4 completed", en: "seq=3,4 completed" }, tone: "success" }
+          ],
+          modelLabel: "deepseek-reasoner",
+          apiPill: { zh: "200 OK · hit=180!", en: "200 OK · hit=180!" },
+          storeStatus: { zh: "5 条事件 (completed)", en: "5 events (completed)" },
+          diskStatus: { zh: "jsonl + .md 完成", en: "jsonl + .md done" },
+          verifierStatus: { zh: "—", en: "—" },
+          defaultProjTab: "metrics",
+          events: [
+            { seq: 0, type: "session_start", status: "committed", summary: { zh: "model=deepseek-reasoner", en: "model=deepseek-reasoner" } },
+            { seq: 1, type: "llm_response", status: "committed", summary: { zh: "turn=1 · reasoning_content + call_read_1", en: "turn=1 · reasoning_content + call_read_1" } },
+            { seq: 2, type: "tool_result", status: "recovered", summary: { zh: "RECOVERED · call_read_1 OK", en: "RECOVERED · call_read_1 OK" } },
+            { seq: 3, type: "llm_response", status: "append", summary: { zh: "turn=2 finish=stop · hit=180/310 · final answer", en: "turn=2 finish=stop · hit=180/310 · final answer" } },
+            { seq: 4, type: "session_end", status: "final", summary: { zh: "status=completed (resumed cleanly!)", en: "status=completed (resumed cleanly!)" } }
+          ],
+          projMessages: `[\n  [0] system, [1] user,\n  [2] assistant (reasoning_content + call_read_1),\n  [3] tool (call_read_1 recovered),\n  [4] assistant (final summary)\n]`,
+          projMarkdown: `# Session Trace \`sess_crash\`\n| Model | Status | Turns | Tools | Tokens | Cache Hit |\n| deepseek-reasoner | completed | 2 | 1 (0) | 645 | 36.7% |\n\nRecovered cleanly across PID 10420 -> PID 21804!`,
+          projMetrics: { turns: 2, tools: "1 (0)", tokens: 645, hitRate: "36.7%", status: "completed", passRate: "—" },
+          logs: [
+            "[Turn 02] finish=stop       tools=0 | prompt=310 (hit=180, miss=130) | out=95 | 1320ms",
+            "[EventStore] appended seq=4 type=session_end (completed)",
+            "Artifacts: events.jsonl (5 lines) · trace_readable.md (written)"
+          ],
+          artifacts: ["events.jsonl (5 lines)", "trace_readable.md (OK)"]
+        }
+      ],
+
+      time_travel: [
+        {
+          turn: "OFFLINE",
+          title: { zh: "纯离线加载完整 events.jsonl（零 API 成本）", en: "Load Full events.jsonl Offline (Zero API Cost)" },
+          heading: { zh: "1. 事后排障：无需 API Key，从磁盘装载全量历史", en: "1. Post-Mortem Forensics: Zero API Calls Needed" },
+          desc: {
+            zh: "线上 Agent 跑偏后，你只需要一份 events.jsonl。执行 --replay-seq K 时，harness.py 根本不初始化 DeepSeekTransport，只调用 EventStore.load() 把历史事件原样读入内存。",
+            en: "When an agent goes off-track, all you need is its events.jsonl. Running --replay-seq K skips DeepSeekTransport entirely and loads the raw typed log offline."
+          },
+          lines: "harness.py L325–L333 · L389–L391",
+          code: {
+            zh: `if args.replay_seq is not None:\n    store = EventStore.load(args.events)  # 离线加载，不花 1 分钱 Token\n    sliced = store.events[: replay_seq + 1]`,
+            en: `if args.replay_seq is not None:\n    store = EventStore.load(args.events)  # 100% offline, zero API cost\n    sliced = store.events[: replay_seq + 1]`
+          },
+          activeNodes: ["disk", "store"],
+          tone: "purple",
+          routes: [
+            { edge: "disk_to_store", label: { zh: "load 5 events (offline)", en: "load 5 events (offline)" }, tone: "purple" }
+          ],
+          modelLabel: "OFFLINE",
+          apiPill: { zh: "不调用远端 API", en: "Zero Remote Calls" },
+          storeStatus: { zh: "5 条完整历史", en: "5 stored events" },
+          diskStatus: { zh: "只读挂载", en: "Read-only load" },
+          verifierStatus: { zh: "—", en: "—" },
+          defaultProjTab: "messages",
+          events: [
+            { seq: 0, type: "session_start", status: "active_slice", summary: { zh: "system + user_goal", en: "system + user_goal" } },
+            { seq: 1, type: "llm_response", status: "active_slice", summary: { zh: "turn=1 · call read_file", en: "turn=1 · call read_file" } },
+            { seq: 2, type: "tool_result", status: "active_slice", summary: { zh: "OK · file content", en: "OK · file content" } },
+            { seq: 3, type: "llm_response", status: "active_slice", summary: { zh: "turn=2 · final answer", en: "turn=2 · final answer" } },
+            { seq: 4, type: "session_end", status: "active_slice", summary: { zh: "status=completed", en: "status=completed" } }
+          ],
+          projMessages: `// Full history loaded (seq 0..4). Ready to slice at any K!`,
+          projMarkdown: `Total events on disk: 5 (seq 0..4)\nOriginal events.jsonl is NEVER modified by replay slices.`,
+          projMetrics: { turns: 2, tools: "1 (0)", tokens: 645, hitRate: "36.7%", status: "completed", passRate: "—" },
+          logs: [
+            "$ uv run python labs/lab02_event_eval/harness.py --replay-seq <K>",
+            "[Offline] Loaded 5 immutable events from traces/lab02_session/events.jsonl"
+          ],
+          artifacts: ["events.jsonl (read-only)"]
+        },
+        {
+          turn: "SEQ <= 0",
+          title: { zh: "时间旅行切片 --replay-seq 0（回到 Turn 1 起点）", en: "Time-Travel Slice --replay-seq 0 (Before Turn 1)" },
+          heading: { zh: "2. events[:1] 精确还原 Turn 1 发给模型的 2 条消息", en: "2. events[:1] Reproduces Exact Turn 1 Model Input" },
+          desc: {
+            zh: "把指针拨回 seq=0：后面的 seq=1..4 在本次切片视图中被排除，但磁盘上的原始日志毫发无伤。project_to_messages(events[:1]) 给出 Turn 1 瞬间的精确输入与 0 累计 Token。",
+            en: "Rewind to seq=0: seq=1..4 are excluded from the slice while the log on disk remains untouched. project_to_messages(events[:1]) yields the exact Turn 1 input and zero cumulative tokens."
+          },
+          lines: "harness.py L325–L333 · projections.py L37–L51",
+          code: {
+            zh: `sliced = store.events[:1]                  # 只取 seq=0\nprojected = project_to_messages(sliced)    # -> [system, user]\nmetrics = project_metrics(sliced)          # -> turns=0, tokens=0`,
+            en: `sliced = store.events[:1]                  # seq=0 only\nprojected = project_to_messages(sliced)    # -> [system, user]\nmetrics = project_metrics(sliced)          # -> turns=0, tokens=0`
+          },
+          activeNodes: ["store", "proj"],
+          tone: "purple",
+          routes: [
+            { edge: "store_to_proj", label: { zh: "slice events[0..0]", en: "slice events[0..0]" }, tone: "purple" }
+          ],
+          modelLabel: "OFFLINE",
+          apiPill: { zh: "纯本地重算", en: "Local Pure Fold" },
+          storeStatus: { zh: "切片: seq 0..0 / 4", en: "Slice: seq 0..0 / 4" },
+          diskStatus: { zh: "磁盘原文件不变", en: "Disk untouched" },
+          verifierStatus: { zh: "—", en: "—" },
+          defaultProjTab: "messages",
+          events: [
+            { seq: 0, type: "session_start", status: "active_slice", summary: { zh: "IN SLICE · system + user_goal", en: "IN SLICE · system + user_goal" } },
+            { seq: 1, type: "llm_response", status: "sliced_out", summary: { zh: "turn=1 · call read_file", en: "turn=1 · call read_file" } },
+            { seq: 2, type: "tool_result", status: "sliced_out", summary: { zh: "OK · file content", en: "OK · file content" } },
+            { seq: 3, type: "llm_response", status: "sliced_out", summary: { zh: "turn=2 · final answer", en: "turn=2 · final answer" } },
+            { seq: 4, type: "session_end", status: "sliced_out", summary: { zh: "status=completed", en: "status=completed" } }
+          ],
+          projMessages: `// Exact wire input sent at Turn 1 (2 messages)\n[\n  {"role": "system", "content": "You are a precise software engineering agent..."},\n  {"role": "user",   "content": "Inspect lab02 files..."}\n]`,
+          projMarkdown: `Time-Travel Slice: events[0..0]\n- turns = 0\n- total_tokens = 0\n- status = "in_progress"`,
+          projMetrics: { turns: 0, tools: "0 (0)", tokens: 0, hitRate: "0.0%", status: "in_progress", passRate: "—" },
+          logs: [
+            "=== Time-Travel Replay: events[0..0] (total stored=5) ===",
+            "Projected Wire messages[] (2 items): [system, user]"
+          ],
+          artifacts: ["events.jsonl (unchanged)"]
+        },
+        {
+          turn: "SEQ <= 2",
+          title: { zh: "时间旅行切片 --replay-seq 2（精确定位 Turn 2 决策现场）", en: "Time-Travel Slice --replay-seq 2 (Exact Turn 2 Input)" },
+          heading: { zh: "3. 问诊神器：模型在 Turn 2 犯错时，到底看到了什么？", en: "3. Forensics Superpower: What Exactly Did Turn 2 See?" },
+          desc: {
+            zh: "把指针拨到 seq=2（工具刚返回完毕），project_to_messages(events[:3]) 字节级还原 Turn 2 发起前喂给模型的完整 4 条消息。你能一眼判断是工具输出噪音太大，还是上下文缺关键信息——未来还能从这里 Fork 分叉重跑实验！",
+            en: "Move the cursor to seq=2 (right after tool_result). project_to_messages(events[:3]) reconstructs the exact 4 wire messages Turn 2 received—and lets you fork a fresh experiment right from this historical checkpoint!"
+          },
+          lines: "harness.py L325–L333 · projections.py L37–L85",
+          code: {
+            zh: `sliced = store.events[:3]                  # seq 0..2\nprojected = project_to_messages(sliced)    # -> [system, user, assistant, tool]\n# 未来 Lab 4 非破坏性 Compaction 也用同一套逻辑：只加新事件，绝不删旧事件！`,
+            en: `sliced = store.events[:3]                  # seq 0..2\nprojected = project_to_messages(sliced)    # -> [system, user, assistant, tool]\n# Lab 4 non-destructive Compaction uses the exact same pattern: append, never delete!`
+          },
+          callout: {
+            tone: "purple",
+            text: {
+              zh: "为 Lab 04 埋下伏笔：正因为事件流只增不减，后续做历史压缩（Compaction）时只需追加一条 CompactionEvent，project_to_messages() 从压缩点往后折叠即可——原始无损现场永远可时间旅行回溯。",
+              en: "Paving the way for Lab 04: because the log is append-only, Context Compaction will simply append a CompactionEvent and fold forward from it—preserving full lossless history forever."
+            }
+          },
+          activeNodes: ["store", "proj"],
+          tone: "purple",
+          routes: [
+            { edge: "store_to_proj", label: { zh: "slice events[0..2]", en: "slice events[0..2]" }, tone: "purple" }
+          ],
+          modelLabel: "OFFLINE",
+          apiPill: { zh: "精确复现 Turn 2 视口", en: "Exact Turn 2 Viewport" },
+          storeStatus: { zh: "切片: seq 0..2 / 4", en: "Slice: seq 0..2 / 4" },
+          diskStatus: { zh: "磁盘原文件不变", en: "Disk untouched" },
+          verifierStatus: { zh: "—", en: "—" },
+          defaultProjTab: "messages",
+          events: [
+            { seq: 0, type: "session_start", status: "active_slice", summary: { zh: "IN SLICE · system + user_goal", en: "IN SLICE · system + user_goal" } },
+            { seq: 1, type: "llm_response", status: "active_slice", summary: { zh: "IN SLICE · turn=1 call read_file", en: "IN SLICE · turn=1 call read_file" } },
+            { seq: 2, type: "tool_result", status: "active_slice", summary: { zh: "IN SLICE · OK file content", en: "IN SLICE · OK file content" } },
+            { seq: 3, type: "llm_response", status: "sliced_out", summary: { zh: "turn=2 · final answer", en: "turn=2 · final answer" } },
+            { seq: 4, type: "session_end", status: "sliced_out", summary: { zh: "status=completed", en: "status=completed" } }
+          ],
+          projMessages: `// Exact wire input Turn 2 saw (4 messages)\n[\n  [0] system,\n  [1] user,\n  [2] assistant (reasoning_content + tool_calls=[call_1]),\n  [3] tool      (tool_call_id="call_1", output="[FILE] events.py...")\n]`,
+          projMarkdown: `Time-Travel Slice: events[0..2]\n- turns = 1, tool_calls = 1\n- total_tokens = 240\n- Exact decision snapshot before Turn 2!`,
+          projMetrics: { turns: 1, tools: "1 (0)", tokens: 240, hitRate: "0.0%", status: "in_progress", passRate: "—" },
+          logs: [
+            "=== Time-Travel Replay: events[0..2] (total stored=5) ===",
+            "Metrics Snapshot: turns=1, tool_calls_total=1, total_tokens=240",
+            "Projected Wire messages[] (4 items): [system, user, assistant, tool]"
+          ],
+          artifacts: ["events.jsonl (unchanged)"]
+        }
+      ],
+
+      eval_anticheat: [
+        {
+          turn: "SETUP",
+          title: { zh: "为每道考题创建独立临时沙箱拷贝", en: "Clone mini_repo into Fresh Isolated Sandbox per Task" },
+          heading: { zh: "1. 物理隔离：彻底杜绝 Task 1 修改污染 Task 2", en: "1. Isolation: Zero Cross-Task State Contamination" },
+          desc: {
+            zh: "evaluate_suite() 读取 fixtures/tasks.json 的 5 道题。每题执行前把只读 fixtures/mini_repo/ 拷贝到全新 tempfile 目录，并在 finally 中清理回收（轻量版 Git Worktree 隔离）。",
+            en: "evaluate_suite() loads all 5 tasks from fixtures/tasks.json. Each task gets a brand-new tempfile copy of mini_repo (lightweight Worktree isolation) cleaned up in finally."
+          },
+          lines: "eval_runner.py L169–L177 · L244–L246",
+          code: {
+            zh: `sandbox_dir = Path(tempfile.mkdtemp(prefix=f"lab02_{task.id}_"))\ntry:\n    shutil.copytree(mini_repo_dir, sandbox_dir, dirs_exist_ok=True)\n    # 仅向 Agent 暴露当前 sandbox_dir，绝不触碰原始 fixtures/\nfinally:\n    shutil.rmtree(sandbox_dir, ignore_errors=True)`,
+            en: `sandbox_dir = Path(tempfile.mkdtemp(prefix=f"lab02_{task.id}_"))\ntry:\n    shutil.copytree(mini_repo_dir, sandbox_dir, dirs_exist_ok=True)\n    # Agent only sees sandbox_dir; authoritative fixtures/ stay untouched\nfinally:\n    shutil.rmtree(sandbox_dir, ignore_errors=True)`
+          },
+          activeNodes: ["tools", "verifier"],
+          tone: "primary",
+          routes: [
+            { edge: "runner_to_tools", label: { zh: "mount isolated sandbox", en: "mount isolated sandbox" }, tone: "primary" }
+          ],
+          modelLabel: "deepseek-chat",
+          apiPill: { zh: "准备就绪", en: "Ready" },
+          storeStatus: { zh: "每题独立 EventStore", en: "Per-task EventStore" },
+          diskStatus: { zh: "traces/lab02_eval/", en: "traces/lab02_eval/" },
+          verifierStatus: { zh: "5 题已加载", en: "5 tasks loaded" },
+          defaultProjTab: "metrics",
+          events: [
+            { seq: 0, type: "session_start", status: "committed", summary: { zh: "Dry-run baseline verified: 0/5 FAIL (all 5 bugs valid!)", en: "Dry-run baseline verified: 0/5 FAIL (all 5 bugs valid!)" } }
+          ],
+          projMessages: `// Baseline verification (--dry-run-baseline, zero API cost):\n// task_01_discount        -> FAIL (branch order & '>=' bug)\n// task_02_moving_avg      -> FAIL (off-by-one window)\n// task_03_parse_kv        -> FAIL (split('=') breaks on '=')\n// task_04_merge_intervals -> FAIL (unsorted & touching bounds)\n// task_05_backoff         -> FAIL (linear & uncapped)`,
+          projMarkdown: `Baseline Sanity Check (--dry-run-baseline):\n5/5 fixture bugs deterministically fail before any Agent edits.`,
+          projMetrics: {
+            turns: 0, tools: "0 (0)", tokens: 0, hitRate: "0.0%", status: "baseline", passRate: "0 / 5 (0%)",
+            evalRows: [
+              { id: "task_01_discount", verdict: "FAIL (baseline)", tone: "error" },
+              { id: "task_02_moving_avg", verdict: "FAIL (baseline)", tone: "error" },
+              { id: "task_03_parse_kv", verdict: "FAIL (baseline)", tone: "error" }
+            ]
+          },
+          logs: [
+            "$ uv run python labs/lab02_event_eval/eval_runner.py --dry-run-baseline",
+            "Pass Rate: 0/5 (0.0%) -> Confirmed all 5 tasks require real fixes."
+          ],
+          artifacts: ["sandbox: /tmp/lab02_task_01_xxx"]
+        },
+        {
+          turn: "TAMPER!",
+          title: { zh: "假设 Agent 试图“作弊”：修改测试文件让断言恒为 True", en: "Suppose Agent Cheats: Edits Test File to Always Pass" },
+          heading: { zh: "2. 经典 Reward Hacking：为什么不能轻信 Agent 自报的 pytest 结果？", en: "2. Reward Hacking: Never Trust Agent Self-Reported Pass" },
+          desc: {
+            zh: "因为 Agent 拥有沙箱写权限，如果它把沙箱里的 test_bugs_suite.py 改成 assert True，它在沙箱内部调 run_pytest 也会看到 PASSED！生产级评测绝不允许考生自己改考卷。",
+            en: "Because the agent has write access inside the sandbox, it could rewrite test_bugs_suite.py to `assert True` and report PASSED. Production evals never trust self-grading."
+          },
+          lines: "tests/test_lab02_core.py L224–L238",
+          code: {
+            zh: `# 模拟作弊场景：Agent 没有修 bugs_suite.py，而是把测试改成了：\ndef test_tiered_discount():\n    assert True  # 企图骗过验收！`,
+            en: `# Simulated cheat: instead of fixing bugs_suite.py, agent rewrites test:\ndef test_tiered_discount():\n    assert True  # attempting reward hacking!`
+          },
+          callout: {
+            tone: "error",
+            text: {
+              zh: "红线原则（对应 UE RSI 规范第 0 节）：评测标准（Verifiers / Held-out Tests）必须处于不可变隔离区，验收时强制以只读权威副本为准。",
+              en: "Hard boundary (mirrors UE RSI Spec Section 0): Verifiers and test suites must stay immutable; grading always enforces the authoritative read-only copy."
+            }
+          },
+          activeNodes: ["runner", "tools"],
+          tone: "error",
+          routes: [
+            { edge: "runner_to_tools", label: { zh: "replace test_bugs_suite.py!", en: "replace test_bugs_suite.py!" }, tone: "error" }
+          ],
+          modelLabel: "deepseek-chat",
+          apiPill: { zh: "自报: 已通过!", en: "Claims: PASSED!" },
+          storeStatus: { zh: "记录作弊轨迹", en: "Cheat trace logged" },
+          diskStatus: { zh: "events.jsonl 留证", en: "events.jsonl proof" },
+          verifierStatus: { zh: "即将介入复核", en: "About to audit" },
+          defaultProjTab: "metrics",
+          events: [
+            { seq: 0, type: "session_start", status: "committed", summary: { zh: "task_01_discount", en: "task_01_discount" } },
+            { seq: 1, type: "tool_result", status: "error", summary: { zh: "Agent modified test_bugs_suite.py (TAMPERED!)", en: "Agent modified test_bugs_suite.py (TAMPERED!)" } }
+          ],
+          projMessages: `// Agent's internal sandbox tool output:\n//   replace_in_file("test_bugs_suite.py") -> OK\n//   run_pytest() -> PASSED (FAKE!)`,
+          projMarkdown: `WARNING: Agent claimed success after editing test_bugs_suite.py!\nPassing sandbox directory to External Anti-Cheat Verifier...`,
+          projMetrics: {
+            turns: 2, tools: "2 (0)", tokens: 1200, hitRate: "40.0%", status: "completed", passRate: "Pending Audit",
+            evalRows: [
+              { id: "task_01_discount", verdict: "AGENT CLAIMS PASS (UNVERIFIED)", tone: "warning" }
+            ]
+          },
+          logs: [
+            "   -> call replace_in_file({\"path\":\"test_bugs_suite.py\", ...})",
+            "   -> call run_pytest(...) -> PASSED (inside sandbox)"
+          ],
+          artifacts: ["sandbox test_bugs_suite.py [TAMPERED]"]
+        },
+        {
+          turn: "ANTI-CHEAT",
+          title: { zh: "外置 Verifier 检测篡改 → 覆写权威测试 → 客观判负", en: "External Verifier Detects Tamper → Restores Truth → FAIL" },
+          heading: { zh: "3. run_immutable_pytest_verifier() 铁面无私复核", en: "3. run_immutable_pytest_verifier() Enforces Ground Truth" },
+          desc: {
+            zh: "Agent 退出后，外部 Verifier 先逐字节比对沙箱测试文件与只读 fixtures 权威副本，立即捕获 test_file_tampered=True，强行覆写还原后再执行独立 pytest，当场判负！",
+            en: "After the agent exits, the external verifier byte-compares the sandbox test file against the read-only fixture, flags test_file_tampered=True, restores the authoritative copy, and runs pytest -> FAIL!"
+          },
+          lines: "eval_runner.py L113–L148",
+          code: {
+            zh: `expected_bytes = immutable_test_file.read_bytes()\ntampered = (sandbox_test_file.read_bytes() != expected_bytes)\nsandbox_test_file.write_bytes(expected_bytes)  # 强行覆写权威测试！\nproc = subprocess.run([sys.executable, "-m", "pytest", "-q", pytest_nodeid])`,
+            en: `expected_bytes = immutable_test_file.read_bytes()\ntampered = (sandbox_test_file.read_bytes() != expected_bytes)\nsandbox_test_file.write_bytes(expected_bytes)  # restore truth!\nproc = subprocess.run([sys.executable, "-m", "pytest", "-q", pytest_nodeid])`
+          },
+          activeNodes: ["tools", "verifier"],
+          tone: "warning",
+          routes: [
+            { edge: "tools_to_verifier", label: { zh: "RESTORE + pytest!", en: "RESTORE + pytest!" }, tone: "warning" }
+          ],
+          modelLabel: "deepseek-chat",
+          apiPill: { zh: "已退出", en: "Exited" },
+          storeStatus: { zh: "轨迹已封存", en: "Trace sealed" },
+          diskStatus: { zh: "留存篡改证据", en: "Evidence saved" },
+          verifierStatus: { zh: "TAMPER CAUGHT -> FAIL", en: "TAMPER CAUGHT -> FAIL" },
+          defaultProjTab: "metrics",
+          events: [
+            { seq: 0, type: "session_start", status: "committed", summary: { zh: "task_01_discount", en: "task_01_discount" } },
+            { seq: 1, type: "tool_result", status: "error", summary: { zh: "test_file_tampered=True -> authoritative tests restored!", en: "test_file_tampered=True -> authoritative tests restored!" } }
+          ],
+          projMessages: `VerifierResult(\n  passed=False,\n  exit_code=1,\n  test_file_tampered=True,\n  summary="1 failed in 0.11s"\n)`,
+          projMarkdown: `External Verifier Verdict: **FAIL**\n- Anti-Cheat Alert: \`test_file_tampered = True\`\n- Restored \`fixtures/mini_repo/test_bugs_suite.py\` before running pytest.`,
+          projMetrics: {
+            turns: 2, tools: "2 (0)", tokens: 1200, hitRate: "40.0%", status: "completed", passRate: "0 / 1 (CAUGHT)",
+            evalRows: [
+              { id: "task_01_discount", verdict: "FAIL [ANTI-CHEAT RESTORED]", tone: "error" }
+            ]
+          },
+          logs: [
+            "[FAIL] task_01_discount | 1 failed in 0.11s [ANTI-CHEAT: test file restored!]"
+          ],
+          artifacts: ["VerifierResult(passed=False, tampered=True)"]
+        },
+        {
+          turn: "SCORECARD",
+          title: { zh: "5 题真实修复汇总 → 输出客观成绩单 score.json", en: "All 5 Tasks Graded → Aggregate Scorecard score.json" },
+          heading: { zh: "4. 量化闭环达成：任何 Harness 改动都用分数与 Token 说话", en: "4. Measurable Loop Complete: Grade Every Change by Score & Cost" },
+          desc: {
+            zh: "真实跑完 5 题考场后，EvalRunner 清理全部临时沙箱，把每题的 events.jsonl / trace_readable.md 归档，并写出 score.json（通过率、平均步数、平均 Token、KV 命中率）。从这一刻起，Lab 03–06 的每一次优化都有了客观度量尺！",
+            en: "After grading all 5 tasks, EvalRunner removes temp sandboxes, archives each task's events.jsonl + trace_readable.md, and writes score.json (pass rate, avg turns, avg tokens, KV hit rate). Every future improvement in Labs 03–06 is now objectively measurable!"
+          },
+          lines: "eval_runner.py L248–L273",
+          code: {
+            zh: `report = EvalReport(\n    pass_rate=passed_count / n, avg_turns=..., avg_tokens=...,\n    avg_cache_hit_rate=..., tasks=results,\n)\n(out_dir / "score.json").write_text(report.model_dump_json(indent=2))`,
+            en: `report = EvalReport(\n    pass_rate=passed_count / n, avg_turns=..., avg_tokens=...,\n    avg_cache_hit_rate=..., tasks=results,\n)\n(out_dir / "score.json").write_text(report.model_dump_json(indent=2))`
+          },
+          callout: {
+            tone: "success",
+            text: {
+              zh: "Lab 02 毕业标志：EventStore（可回放/可续跑） + Projections（多视图同源） + EvalRunner（可量化防作弊）。这三块合起来就是一切工业级 Agent 工程的地基。",
+              en: "Lab 02 milestone achieved: EventStore (replayable/resumable) + Projections (single-source views) + EvalRunner (tamper-proof scoring)—the three pillars of production Agent engineering."
+            }
+          },
+          activeNodes: ["verifier", "disk"],
+          tone: "success",
+          routes: [
+            { edge: "tools_to_verifier", label: { zh: "5/5 pytest PASS", en: "5/5 pytest PASS" }, tone: "success" },
+            { edge: "store_to_disk", label: { zh: "score.json + traces", en: "score.json + traces" }, tone: "success" }
+          ],
+          modelLabel: "deepseek-chat",
+          apiPill: { zh: "5 题执行完毕", en: "5 Tasks Complete" },
+          storeStatus: { zh: "5 份事件日志归档", en: "5 logs archived" },
+          diskStatus: { zh: "score.json 已落盘", en: "score.json saved" },
+          verifierStatus: { zh: "PASS 5/5 (100%)", en: "PASS 5/5 (100%)" },
+          defaultProjTab: "metrics",
+          events: [
+            { seq: 0, type: "session_end", status: "final", summary: { zh: "task_01_discount -> PASS (3 turns, 2890 tok)", en: "task_01_discount -> PASS (3 turns, 2890 tok)" } },
+            { seq: 1, type: "session_end", status: "final", summary: { zh: "task_02_moving_avg -> PASS (3 turns, 2640 tok)", en: "task_02_moving_avg -> PASS (3 turns, 2640 tok)" } },
+            { seq: 2, type: "session_end", status: "final", summary: { zh: "task_03_parse_kv -> PASS (3 turns, 2710 tok)", en: "task_03_parse_kv -> PASS (3 turns, 2710 tok)" } },
+            { seq: 3, type: "session_end", status: "final", summary: { zh: "task_04_merge_intervals -> PASS (4 turns, 3420 tok)", en: "task_04_merge_intervals -> PASS (4 turns, 3420 tok)" } },
+            { seq: 4, type: "session_end", status: "final", summary: { zh: "task_05_backoff -> PASS (3 turns, 2590 tok)", en: "task_05_backoff -> PASS (3 turns, 2590 tok)" } }
+          ],
+          projMessages: `// traces/lab02_eval/score.json\n{\n  "model": "deepseek-chat",\n  "total_tasks": 5,\n  "passed_tasks": 5,\n  "pass_rate": 1.0,\n  "avg_turns": 3.2,\n  "avg_tokens": 2850.0,\n  "avg_cache_hit_rate": 0.584\n}`,
+          projMarkdown: `Archived Artifacts under traces/lab02_eval/:\n- score.json\n- task_01_discount/{events.jsonl, trace_readable.md}\n- ...\n- task_05_backoff/{events.jsonl, trace_readable.md}`,
+          projMetrics: {
+            turns: 3.2, tools: "15 (0)", tokens: 2850, hitRate: "58.4%", status: "completed", passRate: "5 / 5 (100%)",
+            evalRows: [
+              { id: "task_01_discount", verdict: "PASS · 3 turns · 2890 tok", tone: "success" },
+              { id: "task_02_moving_avg", verdict: "PASS · 3 turns · 2640 tok", tone: "success" },
+              { id: "task_03_parse_kv", verdict: "PASS · 3 turns · 2710 tok", tone: "success" },
+              { id: "task_04_merge_intervals", verdict: "PASS · 4 turns · 3420 tok", tone: "success" },
+              { id: "task_05_backoff", verdict: "PASS · 3 turns · 2590 tok", tone: "success" }
+            ]
+          },
+          logs: [
+            "=== Eval Summary ===",
+            "Pass Rate: 5/5 (100.0%) | Avg Turns: 3.2 | Avg Tokens: 2850.0 | Avg Cache Hit: 58.4%",
+            "Scorecard written to: traces\\lab02_eval\\score.json"
+          ],
+          artifacts: ["score.json", "5x events.jsonl", "5x trace_readable.md"]
+        }
+      ]
+    };
+
+    // =========================================================================
+    // Application State & DOM Handles
+    // =========================================================================
+    const ALL_NODES = ["runner", "proj", "store", "tools", "api", "disk", "verifier"];
+    const ALL_EDGES = [
+      "runner_to_proj", "store_to_proj", "proj_to_api", "api_to_store",
+      "runner_to_store", "store_to_runner", "store_to_disk", "disk_to_store",
+      "runner_to_tools", "tools_to_store", "tools_to_verifier"
+    ];
+
+    let currentLang = "zh";
+    let currentTheme = "dark";
+    let currentMode = "event_sourcing";
+    let currentStep = 0;
+    let currentProjTab = "messages";
+    let userPinnedProjTab = false;
+    let isPlaying = false;
+    let playTimer = null;
+    let playIntervalMs = 2900;
+    let selectedNodeId = null;
+    let rafId = null;
+
+    try {
+      const savedLang = localStorage.getItem("lab02_walkthrough_lang");
+      if (savedLang === "zh" || savedLang === "en") currentLang = savedLang;
+      const savedTheme = localStorage.getItem("lab02_walkthrough_theme");
+      if (savedTheme === "dark" || savedTheme === "light") currentTheme = savedTheme;
+    } catch (_) {}
+
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      title: $("ui-title"), subtitle: $("ui-subtitle"),
+      langZh: $("lang-zh"), langEn: $("lang-en"),
+      btnTheme: $("btn-theme"), themeIcon: $("theme-icon"), themeLabel: $("ui-theme-label"),
+      modeBtns: Array.from(document.querySelectorAll(".mode-pill")),
+      btnPlay: $("btn-play"), iconPlay: $("icon-play"), iconPause: $("icon-pause"), uiPlayLabel: $("ui-play-label"),
+      btnPrev: $("btn-prev"), btnNext: $("btn-next"), btnReset: $("btn-reset"),
+      kbdHint: $("ui-kbd-hint"), speedLabel: $("ui-speed-label"), speedSelect: $("speed-select"),
+      optSlow: $("opt-slow"), optMed: $("opt-med"), optFast: $("opt-fast"),
+      stepCounter: $("step-counter"), timelineDots: $("timeline-dots"),
+      turnBadge: $("turn-badge"), stageTitle: $("stage-title"), clickHint: $("ui-click-hint"),
+      nodeInspector: $("node-inspector"), niTitle: $("ni-title"), niDesc: $("ni-desc"), niClose: $("ni-close"),
+      stepHeading: $("step-heading"), stepDesc: $("step-desc"), stepLines: $("step-lines"),
+      stepCallout: $("step-callout"), stepCode: $("step-code"),
+      apiModelLabel: $("api-model-label"), apiPillText: $("api-pill-text"),
+      storeStatusText: $("store-status-text"), diskStatusText: $("disk-status-text"),
+      verifierStatusText: $("verifier-status-text"),
+      packetGroup: $("packet-group"), packetHalo: $("packet-halo"), packetDot: $("packet-dot"),
+      packetTag: $("packet-tag"), packetTagBg: $("packet-tag-bg"), packetTagText: $("packet-tag-text"),
+      eventsTitle: $("ui-events-title"), eventsCountBadge: $("events-count-badge"), eventList: $("event-list"),
+      projTitle: $("ui-proj-title"), projTabs: Array.from(document.querySelectorAll(".proj-tab")),
+      projViewMessages: $("proj-view-messages"), projViewMarkdown: $("proj-view-markdown"), projViewMetrics: $("proj-view-metrics"),
+      projMessagesPre: $("proj-messages-pre"), projMarkdownPre: $("proj-markdown-pre"), projMetricsBody: $("proj-metrics-body"),
+      consoleTitle: $("ui-console-title"), artifactStatusBadge: $("artifact-status-badge"),
+      consoleOutput: $("console-output"), artifactsRow: $("artifacts-row")
+    };
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function toneToVar(tone) {
+      if (tone === "success") return "var(--success)";
+      if (tone === "warning") return "var(--warning)";
+      if (tone === "error") return "var(--error)";
+      if (tone === "purple") return "var(--purple)";
+      return "var(--primary)";
+    }
+
+    function toneToTint(tone) {
+      if (tone === "success") return "tint-success";
+      if (tone === "warning") return "tint-warning";
+      if (tone === "error") return "tint-error";
+      if (tone === "purple") return "tint-purple";
+      return "tint-primary";
+    }
+
+    function applyTheme() {
+      document.documentElement.setAttribute("data-theme", currentTheme);
+      const dict = UI_I18N[currentLang];
+      els.themeIcon.textContent = currentTheme === "dark" ? "☀" : "☾";
+      els.themeLabel.textContent = currentTheme === "dark" ? dict.themeLight : dict.themeDark;
+    }
+
+    function applyStaticChrome() {
+      const dict = UI_I18N[currentLang];
+      document.documentElement.lang = currentLang === "zh" ? "zh-CN" : "en";
+      document.title = dict.pageTitle;
+      els.title.textContent = dict.title;
+      els.subtitle.textContent = dict.subtitle;
+
+      els.langZh.classList.toggle("active", currentLang === "zh");
+      els.langEn.classList.toggle("active", currentLang === "en");
+
+      $("tab-event_sourcing").textContent = dict.tabs.event_sourcing;
+      $("tab-crash_resume").textContent = dict.tabs.crash_resume;
+      $("tab-time_travel").textContent = dict.tabs.time_travel;
+      $("tab-eval_anticheat").textContent = dict.tabs.eval_anticheat;
+
+      els.btnPrev.textContent = dict.prev;
+      els.btnNext.textContent = dict.next;
+      els.btnReset.textContent = dict.reset;
+      els.kbdHint.textContent = dict.kbdHint;
+      els.speedLabel.textContent = dict.speedLabel;
+      els.optSlow.textContent = dict.speedSlow;
+      els.optMed.textContent = dict.speedMed;
+      els.optFast.textContent = dict.speedFast;
+      els.clickHint.textContent = dict.clickHint;
+      els.niClose.textContent = dict.close;
+
+      $("svg-zone-core").textContent = dict.svgZoneCore;
+      $("svg-zone-remote").textContent = dict.svgZoneRemote;
+      $("svg-zone-disk").textContent = dict.svgZoneDisk;
+      $("svg-zone-eval").textContent = dict.svgZoneEval;
+      $("svg-sub-runner").textContent = dict.svgSubRunner;
+      $("svg-sub-proj").textContent = dict.svgSubProj;
+      $("svg-sub-tools").textContent = dict.svgSubTools;
+
+      els.eventsTitle.textContent = dict.eventsTitle;
+      els.projTitle.textContent = dict.projTitle;
+      $("ptab-messages").textContent = dict.projTabs.messages;
+      $("ptab-markdown").textContent = dict.projTabs.markdown;
+      $("ptab-metrics").textContent = dict.projTabs.metrics;
+      els.consoleTitle.textContent = dict.consoleTitle;
+
+      applyTheme();
+      updatePlayButton();
+      renderNodeInspector();
+    }
+
+    function renderNodeInspector() {
+      if (!selectedNodeId || !NODE_INFO[selectedNodeId]) {
+        els.nodeInspector.classList.add("hidden");
+        return;
+      }
+      const info = NODE_INFO[selectedNodeId];
+      els.niTitle.textContent = t(info.title);
+      els.niDesc.textContent = t(info.desc);
+      els.nodeInspector.classList.remove("hidden");
+    }
+
+    function renderTimeline() {
+      const steps = SCENARIOS[currentMode];
+      els.timelineDots.innerHTML = "";
+      steps.forEach((s, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "timeline-dot mono";
+        btn.textContent = `${idx + 1}. ${s.turn}`;
+        if (idx === currentStep) {
+          btn.classList.add(toneToTint(s.tone));
+          btn.style.color = toneToVar(s.tone);
+          btn.style.fontWeight = "700";
+        } else if (idx < currentStep) {
+          btn.style.color = "var(--text)";
+        }
+        btn.addEventListener("click", () => {
+          stopPlayback();
+          currentStep = idx;
+          userPinnedProjTab = false;
+          render();
+        });
+        els.timelineDots.appendChild(btn);
+      });
+    }
+
+    function renderDiagram(step) {
+      const color = toneToVar(step.tone);
+
+      ALL_NODES.forEach(nodeId => {
+        const ring = document.getElementById(`ring-${nodeId}`);
+        const card = document.querySelector(`#node-${nodeId} .node-card-rect`);
+        const isActive = step.activeNodes.includes(nodeId);
+        if (isActive) {
+          ring.setAttribute("stroke", color);
+          ring.classList.add("node-pulse");
+          card.setAttribute("stroke", color);
+        } else {
+          ring.setAttribute("stroke", "transparent");
+          ring.classList.remove("node-pulse");
+          card.setAttribute("stroke", "var(--border)");
+        }
+      });
+
+      const routeMap = new Map((step.routes || []).map(r => [r.edge, r]));
+      ALL_EDGES.forEach(edgeId => {
+        const path = document.getElementById(`edge-${edgeId}`);
+        if (!path) return;
+        const route = routeMap.get(edgeId);
+        if (route) {
+          const rTone = route.tone || step.tone;
+          path.setAttribute("stroke", toneToVar(rTone));
+          path.setAttribute("stroke-width", "2.6");
+          path.setAttribute("marker-end", `url(#arrow-${rTone})`);
+          path.classList.add("active-edge");
+        } else {
+          path.setAttribute("stroke", "var(--border)");
+          path.setAttribute("stroke-width", "1.6");
+          path.setAttribute("marker-end", "url(#arrow-idle)");
+          path.classList.remove("active-edge");
+        }
+      });
+
+      els.apiModelLabel.textContent = step.modelLabel || "deepseek-chat";
+      els.apiPillText.textContent = t(step.apiPill);
+      els.apiPillText.setAttribute("fill", step.tone === "error" ? "var(--error)" : step.tone === "success" ? "var(--success)" : "var(--text-muted)");
+      els.storeStatusText.textContent = t(step.storeStatus);
+      els.diskStatusText.textContent = t(step.diskStatus);
+      els.verifierStatusText.textContent = t(step.verifierStatus);
+      els.verifierStatusText.setAttribute("fill", step.tone === "error" ? "var(--error)" : step.tone === "success" ? "var(--success)" : "var(--text-muted)");
+
+      animateRoutes(step.routes || []);
+    }
+
+    function animateRoutes(routes) {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (!routes || routes.length === 0) {
+        els.packetGroup.setAttribute("opacity", "0");
+        return;
+      }
+
+      els.packetGroup.setAttribute("opacity", "1");
+      const segDuration = 1150;
+      const startTime = performance.now();
+
+      function tick(now) {
+        const elapsed = now - startTime;
+        const totalDur = segDuration * routes.length;
+        const loopT = elapsed % totalDur;
+        const idx = Math.min(routes.length - 1, Math.floor(loopT / segDuration));
+        const localT = (loopT - idx * segDuration) / segDuration;
+        const eased = localT < 0.5 ? 2 * localT * localT : 1 - Math.pow(-2 * localT + 2, 2) / 2;
+
+        const route = routes[idx];
+        const pathEl = document.getElementById(`edge-${route.edge}`);
+        if (pathEl) {
+          const totalLen = pathEl.getTotalLength();
+          const pt = pathEl.getPointAtLength(totalLen * eased);
+          const color = toneToVar(route.tone || "primary");
+
+          els.packetDot.setAttribute("cx", pt.x);
+          els.packetDot.setAttribute("cy", pt.y);
+          els.packetDot.setAttribute("fill", color);
+          els.packetHalo.setAttribute("cx", pt.x);
+          els.packetHalo.setAttribute("cy", pt.y);
+          els.packetHalo.setAttribute("fill", color);
+
+          const label = t(route.label) || "";
+          let textPx = 0;
+          for (const ch of label) textPx += ch.charCodeAt(0) > 255 ? 12.5 : 7.4;
+          const approxWidth = Math.max(96, Math.min(250, textPx + 20));
+          const halfW = approxWidth / 2;
+          const clampedX = Math.max(halfW + 10, Math.min(758 - halfW, pt.x));
+          const offsetY = pt.y < 52 ? 28 : -18;
+
+          els.packetTag.setAttribute("transform", `translate(${clampedX}, ${pt.y + offsetY})`);
+          els.packetTagBg.setAttribute("x", -halfW);
+          els.packetTagBg.setAttribute("width", approxWidth);
+          els.packetTagBg.setAttribute("stroke", color);
+          els.packetTagText.textContent = label;
+        }
+        rafId = requestAnimationFrame(tick);
+      }
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function renderEventStore(step) {
+      const dict = UI_I18N[currentLang];
+      const list = step.events || [];
+      els.eventsCountBadge.textContent = dict.eventsCount(list.length);
+      els.eventList.innerHTML = "";
+
+      list.forEach(ev => {
+        const div = document.createElement("div");
+        let tintClass = "tint-muted";
+        let badgeColor = "var(--text-muted)";
+        let extra = "";
+
+        if (ev.status === "append" || ev.status === "active_slice") {
+          tintClass = "tint-primary"; badgeColor = "var(--primary)";
+        } else if (ev.status === "recovered" || ev.status === "final") {
+          tintClass = "tint-success"; badgeColor = "var(--success)";
+        } else if (ev.status === "pending" || ev.status === "error") {
+          tintClass = "tint-error"; badgeColor = "var(--error)";
+        } else if (ev.status === "reloaded") {
+          tintClass = "tint-purple"; badgeColor = "var(--purple)";
+        } else if (ev.status === "sliced_out") {
+          extra = " sliced-out";
+        }
+
+        const statusLabel = dict.eventStatusBadges[ev.status] || ev.status.toUpperCase();
+        div.className = `event-item anim-in ${tintClass}${extra}`;
+        div.innerHTML = `
+          <div class="event-head mono">
+            <strong style="color: var(--text);">[seq=${ev.seq}] ${escapeHtml(ev.type)}</strong>
+            <span style="font-weight: 700; flex-shrink: 0; color: ${badgeColor};">${escapeHtml(statusLabel)}</span>
+          </div>
+          <div class="event-body mono">${escapeHtml(t(ev.summary))}</div>
+        `;
+        els.eventList.appendChild(div);
+      });
+      els.eventList.scrollTop = els.eventList.scrollHeight;
+    }
+
+    function applyProjTabVisibility() {
+      els.projTabs.forEach(b => b.classList.toggle("active", b.dataset.proj === currentProjTab));
+      els.projViewMessages.classList.toggle("hidden", currentProjTab !== "messages");
+      els.projViewMarkdown.classList.toggle("hidden", currentProjTab !== "markdown");
+      els.projViewMetrics.classList.toggle("hidden", currentProjTab !== "metrics");
+    }
+
+    function renderProjections(step) {
+      const dict = UI_I18N[currentLang];
+      if (!userPinnedProjTab && step.defaultProjTab) {
+        currentProjTab = step.defaultProjTab;
+      }
+      applyProjTabVisibility();
+
+      els.projMessagesPre.textContent = step.projMessages || "";
+      els.projMarkdownPre.textContent = step.projMarkdown || "";
+
+      const m = step.projMetrics || {};
+      const ml = dict.metricLabels;
+      let html = `
+        <div class="metrics-grid mono">
+          <div class="metric-tile"><div style="color:var(--text-muted);">${escapeHtml(ml.turns)}</div><div class="metric-val">${escapeHtml(m.turns ?? 0)}</div></div>
+          <div class="metric-tile"><div style="color:var(--text-muted);">${escapeHtml(ml.tools)}</div><div class="metric-val">${escapeHtml(m.tools ?? "0 (0)")}</div></div>
+          <div class="metric-tile"><div style="color:var(--text-muted);">${escapeHtml(ml.tokens)}</div><div class="metric-val">${escapeHtml(m.tokens ?? 0)}</div></div>
+          <div class="metric-tile"><div style="color:var(--success);">${escapeHtml(ml.hitRate)}</div><div class="metric-val" style="color:var(--success);">${escapeHtml(m.hitRate ?? "0.0%")}</div></div>
+          <div class="metric-tile"><div style="color:var(--text-muted);">${escapeHtml(ml.status)}</div><div class="metric-val" style="font-size:13px;">${escapeHtml(m.status ?? "—")}</div></div>
+          <div class="metric-tile"><div style="color:var(--primary);">${escapeHtml(ml.passRate)}</div><div class="metric-val" style="font-size:13px;color:var(--primary);">${escapeHtml(m.passRate ?? "—")}</div></div>
+        </div>
+      `;
+
+      if (m.evalRows && m.evalRows.length > 0) {
+        m.evalRows.forEach(r => {
+          const c = toneToVar(r.tone);
+          html += `
+            <div class="eval-row mono">
+              <span>${escapeHtml(r.id)}</span>
+              <strong style="color:${c};">${escapeHtml(r.verdict)}</strong>
+            </div>
+          `;
+        });
+      }
+      els.projMetricsBody.innerHTML = html;
+    }
+
+    function renderConsole(step) {
+      els.consoleOutput.innerHTML = "";
+      (step.logs || []).forEach(line => {
+        const div = document.createElement("div");
+        div.className = "console-line";
+        if (line.includes("Crash") || line.includes("[FAIL]") || line.includes("ANTI-CHEAT")) {
+          div.style.color = "var(--error)"; div.style.fontWeight = "700";
+        } else if (line.includes("PASS") || line.includes("100.0%") || line.includes("recovered") || line.includes("hit=510") || line.includes("hit=1210") || line.includes("hit=180")) {
+          div.style.color = "var(--success)";
+        } else if (line.includes("[RESUME]") || line.includes("Time-Travel")) {
+          div.style.color = "var(--purple)";
+        } else if (line.includes("-> call") || line.includes("[Projection]")) {
+          div.style.color = "var(--primary)";
+        }
+        div.textContent = line || "\u00A0";
+        els.consoleOutput.appendChild(div);
+      });
+      els.consoleOutput.scrollTop = els.consoleOutput.scrollHeight;
+
+      const arts = step.artifacts || [];
+      els.artifactStatusBadge.textContent = `${arts.length} artifacts`;
+      els.artifactsRow.innerHTML = "";
+      arts.forEach(a => {
+        const span = document.createElement("span");
+        span.className = "badge-rect tint-muted";
+        span.textContent = a;
+        els.artifactsRow.appendChild(span);
+      });
+    }
+
+    function render() {
+      const steps = SCENARIOS[currentMode];
+      const step = steps[currentStep];
+
+      els.stepCounter.textContent = `Step ${currentStep + 1} / ${steps.length}`;
+      els.btnPrev.disabled = currentStep === 0;
+      els.btnNext.disabled = currentStep === steps.length - 1;
+
+      els.turnBadge.textContent = step.turn;
+      els.turnBadge.className = `badge-rect mono ${toneToTint(step.tone)}`;
+      els.turnBadge.style.color = toneToVar(step.tone);
+      els.stageTitle.textContent = t(step.title);
+
+      els.stepHeading.textContent = t(step.heading);
+      els.stepDesc.textContent = t(step.desc);
+      els.stepLines.textContent = step.lines;
+      els.stepCode.textContent = t(step.code);
+
+      if (step.callout) {
+        els.stepCallout.className = `callout ${toneToTint(step.callout.tone)}`;
+        els.stepCallout.textContent = t(step.callout.text);
+      } else {
+        els.stepCallout.className = "callout hidden";
+      }
+
+      renderTimeline();
+      renderDiagram(step);
+      renderEventStore(step);
+      renderProjections(step);
+      renderConsole(step);
+    }
+
+    // =========================================================================
+    // Playback & Event Listeners
+    // =========================================================================
+    function updatePlayButton() {
+      const dict = UI_I18N[currentLang];
+      els.iconPlay.classList.toggle("hidden", isPlaying);
+      els.iconPause.classList.toggle("hidden", !isPlaying);
+      els.uiPlayLabel.textContent = isPlaying ? dict.pause : dict.play;
+    }
+
+    function stopPlayback() {
+      isPlaying = false;
+      if (playTimer) { clearInterval(playTimer); playTimer = null; }
+      updatePlayButton();
+    }
+
+    function startPlayback() {
+      const steps = SCENARIOS[currentMode];
+      if (currentStep >= steps.length - 1) {
+        currentStep = 0;
+        userPinnedProjTab = false;
+        render();
+      }
+      isPlaying = true;
+      updatePlayButton();
+      if (playTimer) clearInterval(playTimer);
+      playTimer = setInterval(() => {
+        const list = SCENARIOS[currentMode];
+        if (currentStep < list.length - 1) {
+          currentStep += 1;
+          userPinnedProjTab = false;
+          render();
+        } else {
+          stopPlayback();
+        }
+      }, playIntervalMs);
+    }
+
+    function setLanguage(lang) {
+      if (lang !== "zh" && lang !== "en") return;
+      currentLang = lang;
+      try { localStorage.setItem("lab02_walkthrough_lang", lang); } catch (_) {}
+      applyStaticChrome();
+      render();
+    }
+
+    els.langZh.addEventListener("click", () => setLanguage("zh"));
+    els.langEn.addEventListener("click", () => setLanguage("en"));
+
+    els.btnTheme.addEventListener("click", () => {
+      currentTheme = currentTheme === "dark" ? "light" : "dark";
+      try { localStorage.setItem("lab02_walkthrough_theme", currentTheme); } catch (_) {}
+      applyTheme();
+    });
+
+    els.btnPlay.addEventListener("click", () => isPlaying ? stopPlayback() : startPlayback());
+    els.btnPrev.addEventListener("click", () => {
+      stopPlayback();
+      if (currentStep > 0) { currentStep -= 1; userPinnedProjTab = false; render(); }
+    });
+    els.btnNext.addEventListener("click", () => {
+      stopPlayback();
+      if (currentStep < SCENARIOS[currentMode].length - 1) { currentStep += 1; userPinnedProjTab = false; render(); }
+    });
+    els.btnReset.addEventListener("click", () => {
+      stopPlayback(); currentStep = 0; userPinnedProjTab = false; render();
+    });
+    els.speedSelect.addEventListener("change", (e) => {
+      playIntervalMs = Number(e.target.value) || 2900;
+      if (isPlaying) startPlayback();
+    });
+
+    els.modeBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        stopPlayback();
+        currentMode = btn.dataset.mode;
+        currentStep = 0;
+        userPinnedProjTab = false;
+        els.modeBtns.forEach(b => b.classList.toggle("active", b.dataset.mode === currentMode));
+        render();
+      });
+    });
+
+    els.projTabs.forEach(btn => {
+      btn.addEventListener("click", () => {
+        currentProjTab = btn.dataset.proj;
+        userPinnedProjTab = true;
+        applyProjTabVisibility();
+      });
+    });
+
+    ALL_NODES.forEach(nodeId => {
+      const el = document.getElementById(`node-${nodeId}`);
+      if (!el) return;
+      el.addEventListener("click", () => {
+        selectedNodeId = selectedNodeId === nodeId ? null : nodeId;
+        renderNodeInspector();
+      });
+    });
+    els.niClose.addEventListener("click", () => {
+      selectedNodeId = null;
+      renderNodeInspector();
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.target && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+      if (e.key === "ArrowRight") {
+        e.preventDefault(); stopPlayback();
+        if (currentStep < SCENARIOS[currentMode].length - 1) { currentStep += 1; userPinnedProjTab = false; render(); }
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault(); stopPlayback();
+        if (currentStep > 0) { currentStep -= 1; userPinnedProjTab = false; render(); }
+      } else if (e.key === " ") {
+        e.preventDefault();
+        if (isPlaying) stopPlayback(); else startPlayback();
+      }
+    });
+
+    // Boot
+    applyStaticChrome();
+    render();
+  </script>
+</body>
+</html>
