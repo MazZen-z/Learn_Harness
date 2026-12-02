@@ -1,0 +1,16 @@
+[project]
+name = "learn-harness"
+version = "0.1.0"
+description = "From-scratch progressive labs to master AI Agent Harness architecture (Protocol, Event Sourcing, ACI, Context Engineering, Cordis-style Plugins, MCP & Evals)."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.27.0",
+    "pydantic>=2.7.0",
+    "python-dotenv>=1.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]

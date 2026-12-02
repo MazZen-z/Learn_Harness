@@ -1,0 +1,69 @@
+# Learn Harness
+
+从零手写一个现代 **AI Agent Harness** 的渐进式工程学习仓库。  
+**零第三方 Agent 框架**（不用 LangChain / LangGraph / CrewAI），只用原生 HTTP / SDK 与 Python 逐层实现，面向具备系统/引擎开发背景的工程师，彻底吃透 Agent 运行时底层机理与可控性边界。
+
+---
+
+## 核心心智模型（系统 / C++ 架构视角）
+
+| Agent / Harness 概念 | 系统 / C++ 工程本质映射 |
+| :--- | :--- |
+| **LLM 本身** | 无状态的概率纯函数 `NextTokens = f(Context)` |
+| **Agent Loop (Harness)** | 引擎主循环 `Tick()`（输入采样 → 推理 → 工具执行 → 环境反馈） |
+| **Context Window** | 极小且会退化的 **L1 Cache / 工作内存**（Context Rot ≈ Cache Thrashing） |
+| **Event Log + Projection** (`dsh`) | Append-Only Command/Replay Log + 确定性派生视图 |
+| **Cordis: Revertible Effects** | **C++ RAII / Scope Guard**（注册即压栈，卸载按 LIFO 逆序反注册） |
+| **Skills 三层渐进加载** | Soft Reference 元数据常驻 + 按需 Lazy Load / Streaming |
+| **ACI（Agent-Computer Interface）** | 面向概率调用者的防呆协议层（低歧义 Schema + 高信噪比诊断报错） |
+| **Eval & Verifiers** | 自动化单元测试 + 确定性回归门禁（CI Gate） |
+
+---
+
+## 章节进度路线（6-Lab Progressive Curriculum）
+
+| 章节 | 目录 | 核心主题 | 状态 |
+| :---: | :--- | :--- | :---: |
+| **Lab 01** | [`labs/lab01_raw_loop`](./labs/lab01_raw_loop/README.md) | 裸 HTTP 协议循环、ToolRegistry、Wire 抓包、DeepSeek KV Cache 与 `reasoning_content` | ✅ 已完成 |
+| **Lab 02** | `labs/lab02_event_eval` | Event-Sourced Session + Projection（`dsh` 思路）+ 最小自动评测器 | 🚧 待开始 |
+| **Lab 03** | `labs/lab03_aci_recovery` | ACI 工具防呆设计、输出裁剪与重复报错自修熔断 | 🚧 待开始 |
+| **Lab 04** | `labs/lab04_context_skills` | 非破坏性 Compaction、外部状态笔记与 Skills 三层按需加载 | 🚧 待开始 |
+| **Lab 05** | `labs/lab05_cordis_plugins` | 100 行轻量 RAII 插件容器（Cordis 思想）与 5 大生命周期接缝 | 🚧 待开始 |
+| **Lab 06** | `labs/lab06_mcp_subagent` | MCP Client 协议对接、Sub-agent 上下文隔离与多轮去噪评测 | 🚧 待开始 |
+
+---
+
+## 快速开始
+
+### 1. 环境准备（推荐 `uv`）
+
+Windows PowerShell 安装 `uv`（会自动管理 Python 解释器与虚拟环境）：
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+在仓库根目录同步环境：
+
+```powershell
+uv sync
+```
+
+> 若使用 **PyCharm**，直接 `Open` 本仓库目录 `E:\Learn_Harness`，并将 Python Interpreter 指向本目录下的 `.venv\Scripts\python.exe` 即可断点调试。
+
+### 2. 配置 API Key
+
+复制环境变量模板并填入你的 DeepSeek API Key（`.env` 已在 `.gitignore` 中忽略）：
+
+```powershell
+Copy-Item .env.example .env
+# 编辑 .env，填入真实的 DEEPSEEK_API_KEY
+```
+
+### 3. 运行 Lab 01
+
+```powershell
+uv run python labs/lab01_raw_loop/main.py
+```
+
+详细原理与对照实验见 [`labs/lab01_raw_loop/README.md`](./labs/lab01_raw_loop/README.md)。
