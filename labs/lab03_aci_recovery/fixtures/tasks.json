@@ -1,0 +1,26 @@
+[
+  {
+    "id": "aci_01_pricing_dual_bug",
+    "title": "Fix coupon stacking cap & tax rounding bugs in src/pricing/engine.py",
+    "prompt": "Fix both bugs in `src/pricing/engine.py` so that all tests in `tests/test_pricing.py` pass. Do not modify `tests/test_pricing.py`.",
+    "test_file": "tests/test_pricing.py",
+    "pytest_nodeid": "tests/test_pricing.py",
+    "max_turns": 12
+  },
+  {
+    "id": "aci_02_ini_parser_dual_bug",
+    "title": "Fix inline comment stripping & duplicate section merge in src/parser/ini_loader.py",
+    "prompt": "Fix both bugs in `src/parser/ini_loader.py` so that all tests in `tests/test_parser.py` pass. Do not modify `tests/test_parser.py`.",
+    "test_file": "tests/test_parser.py",
+    "pytest_nodeid": "tests/test_parser.py",
+    "max_turns": 12
+  },
+  {
+    "id": "aci_03_rate_limiter_dual_bug",
+    "title": "Fix burst refill clamping & clock skew/validation in src/scheduler/rate_limiter.py",
+    "prompt": "Fix both bugs in `src/scheduler/rate_limiter.py` so that all tests in `tests/test_scheduler.py` pass. Do not modify `tests/test_scheduler.py`.",
+    "test_file": "tests/test_scheduler.py",
+    "pytest_nodeid": "tests/test_scheduler.py",
+    "max_turns": 12
+  }
+]

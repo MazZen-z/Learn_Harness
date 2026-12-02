@@ -1,0 +1,1548 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 03 · ACI Poka-Yoke, Diagnostic Distillation &amp; Error Recovery Walkthrough</title>
+  <style>
+    /* =========================================================================
+       Design Tokens (Consistent with Labs 01 & 02 · Self-Contained · Zero CDN)
+       ========================================================================= */
+    :root,
+    [data-theme="dark"] {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-subtle: #11161d;
+      --border: #30363d;
+      --border-subtle: #21262d;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --code: #c9d1d9;
+      --primary: #58a6ff;
+      --primary-fg: #0d1117;
+      --success: #3fb950;
+      --warning: #d29922;
+      --error: #f85149;
+      --purple: #bc8cff;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    [data-theme="light"] {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-subtle: #f3f6f9;
+      --border: #d0d7de;
+      --border-subtle: #e5e9ef;
+      --text: #1f2328;
+      --text-muted: #59636e;
+      --code: #24292f;
+      --primary: #0969da;
+      --primary-fg: #ffffff;
+      --success: #1a7f37;
+      --warning: #9a6700;
+      --error: #cf222e;
+      --purple: #8250df;
+      --shadow: 0 1px 3px rgba(31, 35, 40, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono {
+      font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace,
+        SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .container {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+      min-width: 0;
+    }
+
+    .tint-primary { background-color: color-mix(in srgb, var(--primary) 12%, transparent); border-color: color-mix(in srgb, var(--primary) 45%, transparent); }
+    .tint-success { background-color: color-mix(in srgb, var(--success) 13%, transparent); border-color: color-mix(in srgb, var(--success) 45%, transparent); }
+    .tint-warning { background-color: color-mix(in srgb, var(--warning) 14%, transparent); border-color: color-mix(in srgb, var(--warning) 48%, transparent); }
+    .tint-error   { background-color: color-mix(in srgb, var(--error) 14%, transparent);   border-color: color-mix(in srgb, var(--error) 50%, transparent); }
+    .tint-purple  { background-color: color-mix(in srgb, var(--purple) 14%, transparent);  border-color: color-mix(in srgb, var(--purple) 48%, transparent); }
+    .tint-muted   { background-color: var(--surface-subtle); border-color: var(--border-subtle); }
+
+    /* Header */
+    .header-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    h2, h3 { margin: 0; font-size: 14px; font-weight: 600; }
+    .subtitle { margin: 6px 0 0; font-size: 12.5px; color: var(--text-muted); }
+
+    .badge {
+      display: inline-flex; align-items: center; font-size: 12px; padding: 2px 8px;
+      border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); background-color: var(--surface-subtle);
+    }
+    .badge-rect {
+      display: inline-flex; align-items: center; font-size: 12px; font-weight: 600;
+      padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border-subtle);
+    }
+
+    .util-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .lang-switch {
+      display: inline-flex; align-items: center; background-color: var(--surface-subtle);
+      border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px;
+    }
+    .lang-btn {
+      border: none; background: transparent; color: var(--text-muted);
+      font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;
+    }
+    .lang-btn.active { background-color: var(--primary); color: var(--primary-fg); }
+    .lang-btn:not(.active):hover { color: var(--text); }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px;
+      border: 1px solid var(--border); background-color: var(--surface-subtle);
+      color: var(--text); cursor: pointer; transition: all 0.15s ease; white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--primary); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn-primary { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+    .btn-primary:hover:not(:disabled) { opacity: 0.92; }
+    .btn-muted { color: var(--text-muted); }
+    .btn-muted:hover:not(:disabled) { color: var(--text); }
+
+    .mode-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    .mode-pill {
+      font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px;
+      border: 1px solid var(--border); background-color: var(--surface-subtle);
+      color: var(--text-muted); cursor: pointer; transition: all 0.15s ease;
+    }
+    .mode-pill:hover { color: var(--text); border-color: var(--primary); }
+    .mode-pill.active { background-color: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+
+    .playback-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle);
+    }
+    .playback-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    select.speed-select {
+      font-size: 12px; padding: 5px 8px; border-radius: 7px;
+      border: 1px solid var(--border); background-color: var(--surface-subtle); color: var(--text); cursor: pointer;
+    }
+    .kbd-hint { font-size: 12px; color: var(--text-muted); }
+
+    .timeline-strip { display: flex; align-items: center; gap: 6px; overflow-x: auto; margin-top: 12px; padding-bottom: 2px; }
+    .timeline-dot {
+      flex-shrink: 0; font-size: 12px; padding: 4px 10px; border-radius: 6px;
+      border: 1px solid var(--border-subtle); background-color: var(--surface-subtle);
+      color: var(--text-muted); cursor: pointer; transition: all 0.15s ease;
+    }
+    .timeline-dot:hover { border-color: var(--primary); color: var(--text); }
+
+    /* Main Grid */
+    .main-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; align-items: start; }
+    .col-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    @media (max-width: 1060px) { .main-grid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 640px) { .container { padding: 10px; gap: 12px; } .card { padding: 12px; } .kbd-hint { display: none; } }
+
+    .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+
+    /* SVG Diagram */
+    .svg-wrap {
+      width: 100%; overflow-x: auto; border-radius: 10px;
+      border: 1px solid var(--border-subtle); background-color: var(--surface-subtle);
+    }
+    svg#arch-svg { width: 100%; min-width: 580px; height: auto; display: block; user-select: none; }
+
+    @keyframes pulseRing { 0%, 100% { opacity: 0.92; transform: scale(1); } 50% { opacity: 0.30; transform: scale(1.016); } }
+    @keyframes dashFlow { to { stroke-dashoffset: -28; } }
+    @keyframes fadeSlideIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+    .active-edge { stroke-dasharray: 7 7; animation: dashFlow 0.8s linear infinite; }
+    .node-box { cursor: pointer; }
+    .node-box:hover .node-card-rect { stroke: var(--primary); }
+    .node-pulse { transform-box: fill-box; transform-origin: center; animation: pulseRing 1.6s ease-in-out infinite; }
+    .anim-in { animation: fadeSlideIn 0.24s ease-out both; }
+
+    .inspector-box {
+      margin-top: 10px; padding: 12px; border-radius: 8px;
+      border: 1px solid var(--border); background-color: var(--surface-subtle); font-size: 12.5px;
+    }
+    .inspector-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+    .inspector-desc { margin: 0; color: var(--text-muted); line-height: 1.55; }
+
+    /* Narration + Code */
+    .narration-desc { margin: 6px 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.6; }
+    .callout {
+      margin-top: 12px; padding: 10px 12px; border-radius: 8px; border: 1px solid transparent;
+      font-size: 12.5px; line-height: 1.55; color: var(--text);
+    }
+    .code-box {
+      margin-top: 12px; padding: 12px; border-radius: 8px;
+      border: 1px solid var(--border-subtle); background-color: var(--surface-subtle); overflow-x: auto;
+    }
+    .code-box pre { margin: 0; font-size: 12px; line-height: 1.6; color: var(--code); white-space: pre; }
+
+    /* Noise Compression Meter */
+    .bar-track {
+      width: 100%; height: 12px; border-radius: 999px; overflow: hidden;
+      background-color: var(--surface-subtle); border: 1px solid var(--border-subtle); display: flex;
+    }
+    .bar-seg { height: 100%; transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+
+    .stats-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+    .stat-tile {
+      border-radius: 8px; border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle); padding: 8px 10px; font-size: 11.5px;
+    }
+    .stat-val { font-size: 15px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+    .payload-tabs {
+      display: inline-flex; gap: 4px; background-color: var(--surface-subtle);
+      border: 1px solid var(--border); border-radius: 8px; padding: 2px; margin-top: 10px;
+    }
+    .payload-tab {
+      border: none; background: transparent; color: var(--text-muted); font-size: 11.5px;
+      font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer;
+    }
+    .payload-tab.active { background-color: var(--primary); color: var(--primary-fg); }
+
+    .payload-box {
+      margin-top: 8px; border-radius: 8px; border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle); padding: 10px; max-height: 175px; overflow-y: auto; font-size: 11.5px;
+    }
+    .payload-box pre { margin: 0; white-space: pre-wrap; word-break: break-word; line-height: 1.5; color: var(--code); }
+
+    /* Recovery State Machine Ladder */
+    .ladder-row {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px;
+    }
+    .ladder-pill {
+      border-radius: 8px; border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle); padding: 7px 8px; font-size: 11.5px; text-align: center;
+      transition: all 0.2s ease;
+    }
+    .fp-box {
+      margin-top: 8px; border-radius: 8px; border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle); padding: 8px 10px; font-size: 12px;
+    }
+
+    /* Console */
+    .console-box {
+      border-radius: 8px; border: 1px solid var(--border-subtle);
+      background-color: var(--surface-subtle); padding: 12px; font-size: 12px;
+      line-height: 1.6; max-height: 185px; overflow-y: auto; color: var(--code);
+    }
+    .console-line { white-space: pre-wrap; word-break: break-all; }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header -->
+    <header class="card">
+      <div class="header-top">
+        <div style="min-width: 0; flex: 1;">
+          <div class="title-row">
+            <h1 id="ui-title">Lab 03 · ACI 防呆设计、诊断噪声蒸馏与死循环自修熔断</h1>
+            <span class="badge mono">labs/lab03_aci_recovery/</span>
+          </div>
+          <p id="ui-subtitle" class="subtitle"></p>
+        </div>
+
+        <div class="util-controls">
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button id="lang-zh" class="lang-btn active" data-lang="zh">中文</button>
+            <button id="lang-en" class="lang-btn" data-lang="en">EN</button>
+          </div>
+          <button id="btn-theme" class="btn btn-muted" title="Toggle Dark/Light Theme">
+            <span id="theme-icon">☀</span>
+            <span id="ui-theme-label">浅色</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 Modes -->
+      <div class="mode-bar" role="tablist" aria-label="Walkthrough Modes">
+        <button class="mode-pill active" data-mode="naive_failure" id="tab-naive_failure"></button>
+        <button class="mode-pill" data-mode="poka_yoke_ast" id="tab-poka_yoke_ast"></button>
+        <button class="mode-pill" data-mode="noise_distill" id="tab-noise_distill"></button>
+        <button class="mode-pill" data-mode="loop_recovery" id="tab-loop_recovery"></button>
+      </div>
+
+      <!-- Playback Controls -->
+      <div class="playback-bar">
+        <div class="playback-group">
+          <button id="btn-play" class="btn btn-primary">
+            <svg id="icon-play" width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.8v10.4L13 8 4 2.8z"/></svg>
+            <svg id="icon-pause" width="13" height="13" viewBox="0 0 16 16" fill="currentColor" class="hidden"><path d="M3.5 2.5h3v11h-3v-11zm6 0h3v11h-3v-11z"/></svg>
+            <span id="ui-play-label">自动播放</span>
+          </button>
+          <button id="btn-prev" class="btn"></button>
+          <button id="btn-next" class="btn"></button>
+          <button id="btn-reset" class="btn btn-muted"></button>
+        </div>
+
+        <div class="playback-group">
+          <span id="ui-kbd-hint" class="kbd-hint"></span>
+          <label class="kbd-hint" for="speed-select" id="ui-speed-label"></label>
+          <select id="speed-select" class="speed-select mono">
+            <option value="4400" id="opt-slow"></option>
+            <option value="2900" id="opt-med" selected></option>
+            <option value="1700" id="opt-fast"></option>
+          </select>
+          <span id="step-counter" class="badge-rect mono tint-muted">Step 1 / 5</span>
+        </div>
+      </div>
+
+      <div id="timeline-dots" class="timeline-strip"></div>
+    </header>
+
+    <!-- Main 2-Column Workspace -->
+    <div class="main-grid">
+
+      <!-- Left Column: SVG Architecture + Narration & Code -->
+      <div class="col-stack">
+        <section class="card">
+          <div class="section-head">
+            <div class="title-row">
+              <span id="turn-badge" class="badge-rect mono tint-primary">STEP</span>
+              <h2 id="stage-title"></h2>
+            </div>
+            <span id="ui-click-hint" style="font-size: 12px; color: var(--text-muted);"></span>
+          </div>
+
+          <div class="svg-wrap">
+            <svg id="arch-svg" viewBox="0 0 768 380" role="img" aria-label="Lab 03 ACI & Error Recovery Architecture">
+              <defs>
+                <marker id="arrow-idle" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--text-muted)" opacity="0.45"></path>
+                </marker>
+                <marker id="arrow-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--primary)"></path>
+                </marker>
+                <marker id="arrow-success" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--success)"></path>
+                </marker>
+                <marker id="arrow-warning" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--warning)"></path>
+                </marker>
+                <marker id="arrow-error" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--error)"></path>
+                </marker>
+                <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--purple)"></path>
+                </marker>
+              </defs>
+
+              <!-- Zones -->
+              <rect x="12" y="10" width="468" height="358" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-core" x="24" y="28" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="524" y="10" width="232" height="126" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-sandbox" x="536" y="28" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="524" y="144" width="232" height="108" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-api" x="536" y="161" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <rect x="524" y="260" width="232" height="108" rx="12" fill="none" stroke="var(--border-subtle)" stroke-dasharray="4 4"/>
+              <text id="svg-zone-ab" x="536" y="277" font-size="12" fill="var(--text-muted)" font-weight="500"></text>
+
+              <!-- Zero-Crossing Edges -->
+              <g id="edges-layer" fill="none" stroke-width="2" stroke-linecap="round">
+                <path id="edge-runner_to_aci"      d="M 115 144 C 115 80, 185 80, 264 80" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-aci_to_sandbox"     d="M 462 72 L 534 72" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-sandbox_to_aci"     d="M 538 102 L 466 102" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-aci_to_recovery"    d="M 365 126 L 365 154" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-recovery_to_runner" d="M 268 198 L 210 198" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-recovery_to_store"  d="M 365 242 L 365 268" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-runner_to_store"    d="M 115 248 C 115 312, 185 312, 264 312" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-store_to_api"       d="M 462 288 C 500 288, 500 196, 534 196" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-api_to_store"       d="M 538 218 C 506 218, 506 304, 466 304" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+                <path id="edge-store_to_verifier"  d="M 462 324 L 534 324" stroke="var(--border)" marker-end="url(#arrow-idle)"/>
+              </g>
+
+              <!-- Node 1: AciAgentRunner -->
+              <g id="node-runner" class="node-box" data-node="runner">
+                <rect id="ring-runner" x="20" y="142" width="190" height="110" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="24" y="146" width="182" height="102" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="36" y="170" font-size="13" font-weight="700" fill="var(--text)">AciAgentRunner</text>
+                <text x="36" y="189" font-size="11.5" class="mono" fill="var(--code)">harness.py</text>
+                <text id="runner-profile-text" x="36" y="211" font-size="11.5" class="mono" fill="var(--text-muted)">profile=poka_yoke</text>
+                <text id="svg-sub-runner" x="36" y="232" font-size="11" fill="var(--text-muted)"></text>
+              </g>
+
+              <!-- Node 2: ACI Tool Layer -->
+              <g id="node-aci" class="node-box" data-node="aci">
+                <rect id="ring-aci" x="264" y="38" width="202" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="42" width="194" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text id="aci-node-title" x="280" y="65" font-size="13" font-weight="700" fill="var(--text)">ACI Tool Layer</text>
+                <text id="aci-node-file" x="280" y="84" font-size="11.5" class="mono" fill="var(--code)">aci_tools.py</text>
+                <text id="aci-status-text" x="280" y="106" font-size="11.5" class="mono" fill="var(--text-muted)">AST Gate + Distill</text>
+              </g>
+
+              <!-- Node 3: ErrorRecoveryGuard -->
+              <g id="node-recovery" class="node-box" data-node="recovery">
+                <rect id="ring-recovery" x="264" y="154" width="202" height="92" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="158" width="194" height="84" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="280" y="181" font-size="13" font-weight="700" fill="var(--text)">ErrorRecoveryGuard</text>
+                <text x="280" y="200" font-size="11.5" class="mono" fill="var(--code)">recovery.py</text>
+                <text id="recovery-status-text" x="280" y="222" font-size="11.5" class="mono" fill="var(--text-muted)">streak=0/2 · fuse=0/5</text>
+              </g>
+
+              <!-- Node 4: EventStore & Projections -->
+              <g id="node-store" class="node-box" data-node="store">
+                <rect id="ring-store" x="264" y="268" width="202" height="90" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="268" y="272" width="194" height="82" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="280" y="295" font-size="13" font-weight="700" fill="var(--text)">EventStore &amp; Proj</text>
+                <text x="280" y="314" font-size="11.5" class="mono" fill="var(--code)">events · projections</text>
+                <text id="store-status-text" x="280" y="336" font-size="11.5" class="mono" fill="var(--text-muted)">Prefix Static ✓</text>
+              </g>
+
+              <!-- Node 5: Isolated Sandbox -->
+              <g id="node-sandbox" class="node-box" data-node="sandbox">
+                <rect id="ring-sandbox" x="534" y="38" width="212" height="90" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="42" width="204" height="82" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="550" y="65" font-size="13" font-weight="700" fill="var(--text)">Isolated Sandbox</text>
+                <text x="550" y="84" font-size="11.5" class="mono" fill="var(--code)">src/ · tests/</text>
+                <text id="sandbox-status-text" x="550" y="106" font-size="11.5" class="mono" fill="var(--text-muted)">Valid AST ✓</text>
+              </g>
+
+              <!-- Node 6: DeepSeek API -->
+              <g id="node-api" class="node-box" data-node="api">
+                <rect id="ring-api" x="534" y="168" width="212" height="76" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="172" width="204" height="68" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="550" y="195" font-size="13" font-weight="700" fill="var(--text)">DeepSeek API</text>
+                <text x="550" y="214" font-size="11.5" class="mono" fill="var(--code)">SHARED_SYSTEM_PROMPT</text>
+                <text id="api-status-text" x="550" y="231" font-size="11" class="mono" fill="var(--text-muted)">KV Prefix Intact ✓</text>
+              </g>
+
+              <!-- Node 7: A/B Benchmark & Verifier -->
+              <g id="node-verifier" class="node-box" data-node="verifier">
+                <rect id="ring-verifier" x="534" y="284" width="212" height="76" rx="12" fill="none" stroke="transparent" stroke-width="2.5"/>
+                <rect class="node-card-rect" x="538" y="288" width="204" height="68" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+                <text x="550" y="311" font-size="13" font-weight="700" fill="var(--text)">A/B Eval &amp; Verifier</text>
+                <text x="550" y="330" font-size="11.5" class="mono" fill="var(--code)">ab_benchmark.py</text>
+                <text id="verifier-status-text" x="550" y="347" font-size="11" class="mono" fill="var(--text-muted)">ab_comparison.json</text>
+              </g>
+
+              <!-- Animated Data Packet -->
+              <g id="packet-group" opacity="0">
+                <circle id="packet-halo" cx="0" cy="0" r="11" fill="var(--primary)" opacity="0.22"/>
+                <circle id="packet-dot" cx="0" cy="0" r="5.5" fill="var(--primary)"/>
+                <g id="packet-tag">
+                  <rect id="packet-tag-bg" x="-66" y="-14" width="132" height="22" rx="6" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.2"/>
+                  <text id="packet-tag-text" x="0" y="1" text-anchor="middle" font-size="11.5" class="mono" font-weight="600" fill="var(--text)">signal</text>
+                </g>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Module Inspector Drawer -->
+          <div id="node-inspector" class="inspector-box hidden anim-in">
+            <div class="inspector-head">
+              <strong id="ni-title"></strong>
+              <button id="ni-close" class="btn btn-muted" style="padding: 2px 8px;"></button>
+            </div>
+            <p id="ni-desc" class="inspector-desc"></p>
+          </div>
+        </section>
+
+        <!-- Step Narration + Code -->
+        <section class="card">
+          <div class="section-head" style="align-items: flex-start; margin-bottom: 0;">
+            <div style="min-width: 0; flex: 1;">
+              <h3 id="step-heading"></h3>
+              <p id="step-desc" class="narration-desc"></p>
+            </div>
+            <span id="step-lines" class="badge-rect mono tint-muted" style="flex-shrink: 0;"></span>
+          </div>
+
+          <div id="step-callout" class="callout hidden"></div>
+
+          <div class="code-box">
+            <pre id="step-code" class="mono"></pre>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: SNR Distillation Meter + ErrorRecoveryGuard FSM + Console -->
+      <div class="col-stack">
+
+        <!-- Panel 1: Tool Output Signal-to-Noise & Distillation Inspector -->
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-snr-title"></h2>
+            <span id="snr-badge" class="badge-rect mono tint-muted">0% cut</span>
+          </div>
+
+          <div class="bar-track">
+            <div id="snr-bar-signal" class="bar-seg" style="width: 100%; background-color: var(--success);"></div>
+            <div id="snr-bar-cut" class="bar-seg" style="width: 0%; background-color: var(--border);"></div>
+          </div>
+
+          <div class="stats-grid mono">
+            <div class="stat-tile">
+              <div style="color: var(--text-muted);" id="ui-lbl-raw"></div>
+              <div id="stat-raw" class="stat-val">0</div>
+            </div>
+            <div class="stat-tile">
+              <div style="color: var(--success);" id="ui-lbl-delivered"></div>
+              <div id="stat-delivered" class="stat-val" style="color: var(--success);">0</div>
+            </div>
+            <div class="stat-tile">
+              <div style="color: var(--primary);" id="ui-lbl-cut"></div>
+              <div id="stat-cut" class="stat-val" style="color: var(--primary);">0%</div>
+            </div>
+          </div>
+
+          <div class="payload-tabs" role="tablist">
+            <button class="payload-tab active" data-ptab="delivered" id="btn-ptab-delivered"></button>
+            <button class="payload-tab" data-ptab="raw" id="btn-ptab-raw"></button>
+          </div>
+
+          <div class="payload-box mono">
+            <pre id="payload-pre"></pre>
+          </div>
+        </section>
+
+        <!-- Panel 2: ErrorRecoveryGuard Escalation State Machine -->
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-rec-title"></h2>
+            <span id="rec-level-badge" class="badge-rect mono tint-muted">STANDBY</span>
+          </div>
+
+          <div class="ladder-row mono">
+            <div id="ladder-l1" class="ladder-pill">L1 · Hint</div>
+            <div id="ladder-l2" class="ladder-pill">L2 · Loop Break</div>
+            <div id="ladder-l3" class="ladder-pill">L3 · Circuit Fuse</div>
+          </div>
+
+          <div class="fp-box mono">
+            <div style="display:flex; justify-content:space-between; gap:8px;">
+              <span style="color:var(--text-muted);" id="ui-lbl-fp"></span>
+              <strong id="rec-fp-val" style="color:var(--text);">—</strong>
+            </div>
+            <div style="display:flex; justify-content:space-between; gap:8px; margin-top:4px;">
+              <span style="color:var(--text-muted);" id="ui-lbl-streak"></span>
+              <strong id="rec-streak-val">0 / 2</strong>
+            </div>
+            <div style="display:flex; justify-content:space-between; gap:8px; margin-top:4px;">
+              <span style="color:var(--text-muted);" id="ui-lbl-fuse"></span>
+              <strong id="rec-fuse-val">0 / 5</strong>
+            </div>
+          </div>
+        </section>
+
+        <!-- Panel 3: Live Console -->
+        <section class="card">
+          <div class="section-head">
+            <h2 id="ui-console-title"></h2>
+            <span id="profile-pill" class="badge-rect mono tint-muted">poka_yoke</span>
+          </div>
+          <div id="console-output" class="console-box mono"></div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const UI_I18N = {
+      zh: {
+        pageTitle: "Lab 03 · ACI 防呆设计、诊断噪声蒸馏与死循环自修熔断",
+        title: "Lab 03 · ACI 防呆设计、诊断噪声蒸馏与死循环自修熔断",
+        subtitle: "相同底模、相同 System Prompt：对比 Naive ACI 翻车链与 Poka-Yoke ACI（AST 事务回滚 + 94% 日志噪声蒸馏 + ErrorRecoveryGuard 三级自修熔断）。",
+        themeLight: "浅色", themeDark: "深色",
+        tabs: {
+          naive_failure: "对照组 A · Naive ACI 翻车链",
+          poka_yoke_ast: "实验 B · Poka-Yoke + AST 事务回滚",
+          noise_distill: "实验 C · 94% 诊断噪声蒸馏",
+          loop_recovery: "实验 D · 死循环打断与熔断"
+        },
+        play: "自动播放", pause: "暂停播放", prev: "上一步", next: "下一步", reset: "重置",
+        kbdHint: "快捷键: ← / → 单步 · Space 播放", speedLabel: "速度",
+        speedSlow: "0.75x 慢速", speedMed: "1.0x 标准", speedFast: "1.5x 快速",
+        clickHint: "点击任意模块查看源码职责", close: "关闭",
+        svgZoneCore: "Harness 运行时 · labs/lab03_aci_recovery/",
+        svgZoneSandbox: "受控隔离沙箱",
+        svgZoneApi: "远端大模型（Prompt 固定）",
+        svgZoneAb: "受控 A/B 防作弊考场",
+        svgSubRunner: "相同 Prompt · 仅切 ACI",
+        snrTitle: "工具输出信噪比 & 噪声蒸馏透视",
+        lblRaw: "原始日志 (chars)", lblDelivered: "送入上下文 (chars)", lblCut: "噪声压缩率",
+        ptabDelivered: "实际送入上下文 (Model-Visible)", ptabRaw: "原始工具输出 (Raw)",
+        recTitle: "ErrorRecoveryGuard 三级自修状态机",
+        lblFp: "错误指纹 Fingerprint", lblStreak: "同指纹连击 Streak", lblFuse: "连续报错熔断 Fuse",
+        consoleTitle: "运行日志与 A/B 指标"
+      },
+      en: {
+        pageTitle: "Lab 03 · ACI Poka-Yoke, Diagnostic Distillation & Error Recovery",
+        title: "Lab 03 · ACI Poka-Yoke, Diagnostic Distillation & Error Recovery",
+        subtitle: "Identical model & static System Prompt: contrast Naive ACI failures against Poka-Yoke ACI (AST transactional rollback, 94% log noise distillation, and 3-tier ErrorRecoveryGuard).",
+        themeLight: "Light", themeDark: "Dark",
+        tabs: {
+          naive_failure: "Control A · Naive ACI Failure Chain",
+          poka_yoke_ast: "Exp B · Poka-Yoke + AST Rollback",
+          noise_distill: "Exp C · 94% Noise Distillation",
+          loop_recovery: "Exp D · Loop Breaker & Circuit Fuse"
+        },
+        play: "Auto Play", pause: "Pause", prev: "Prev", next: "Next", reset: "Reset",
+        kbdHint: "Keys: ← / → step · Space play", speedLabel: "Speed",
+        speedSlow: "0.75x Slow", speedMed: "1.0x Normal", speedFast: "1.5x Fast",
+        clickHint: "Click any module to inspect its role", close: "Close",
+        svgZoneCore: "Harness Runtime · labs/lab03_aci_recovery/",
+        svgZoneSandbox: "Isolated Sandbox",
+        svgZoneApi: "Remote LLM (Locked Prompt)",
+        svgZoneAb: "Controlled A/B Anti-Cheat Eval",
+        svgSubRunner: "Same Prompt · Swap ACI Only",
+        snrTitle: "Tool Output Signal-to-Noise & Distillation",
+        lblRaw: "Raw Output (chars)", lblDelivered: "Delivered (chars)", lblCut: "Noise Cut",
+        ptabDelivered: "Delivered to Model (Context)", ptabRaw: "Raw Unfiltered Output",
+        recTitle: "ErrorRecoveryGuard 3-Tier Escalation FSM",
+        lblFp: "Error Fingerprint", lblStreak: "Same-FP Streak", lblFuse: "Consecutive Fuse",
+        consoleTitle: "Execution Console & A/B Telemetry"
+      }
+    };
+
+    const NODE_INFO = {
+      runner: {
+        title: { zh: "AciAgentRunner · harness.py [L119–L270]", en: "AciAgentRunner · harness.py [L119–L270]" },
+        desc: {
+          zh: "受控实验主循环。naive 与 poka_yoke 两组严格使用同一条 SHARED_SYSTEM_PROMPT，确保一切指标差异纯粹来自 ACI 工具层与自修守卫。",
+          en: "Controlled A/B runner. Both naive and poka_yoke share the exact same SHARED_SYSTEM_PROMPT so all deltas come purely from ACI and recovery."
+        }
+      },
+      aci: {
+        title: { zh: "ACI 工具层 · naive_tools.py vs aci_tools.py", en: "ACI Tool Layer · naive_tools.py vs aci_tools.py" },
+        desc: {
+          zh: "对照组 A（naive_tools.py）：有状态 cd、按行号 edit_lines、无语法保护、原样吐 90 行噪声日志。实验组 B（aci_tools.py）：无状态规范路径 + difflib 纠偏、AST 事务级 patch_file、结构化蒸馏 distill_pytest_output。",
+          en: "Control A (naive_tools.py): stateful cd, fragile line-range edits, no syntax check, raw noisy pytest logs. Experiment B (aci_tools.py): stateless paths + difflib hints, AST-gated patch_file with rollback, and structured diagnostic distillation."
+        }
+      },
+      recovery: {
+        title: { zh: "ErrorRecoveryGuard · recovery.py [L88–L165]", en: "ErrorRecoveryGuard · recovery.py [L88–L165]" },
+        desc: {
+          zh: "三级自修守卫：L1 已知错因追加精准排查指引；L2 同指纹连击 >=2 次注入 [HARNESS RECOVERY INTERVENTION] 强行打断死循环；L3 连续错误达上限自动熔断止损。",
+          en: "3-tier guard: L1 appends targeted pattern hints; L2 injects a hard LOOP BREAKER intervention after 2 identical error fingerprints; L3 trips the circuit breaker to stop runaway token burn."
+        }
+      },
+      store: {
+        title: { zh: "EventStore & Projections · events.py / projections.py", en: "EventStore & Projections · events.py / projections.py" },
+        desc: {
+          zh: "延续 Lab 02 不可变事件流，新增 RecoveryInterventionEvent 与 raw_chars / delivered_chars 统计。所有自修引导追加在 tool 观察尾部，绝不改动 system 前缀，KV Cache 零击穿。",
+          en: "Extends Lab 02's append-only EventStore with RecoveryInterventionEvent and raw vs delivered char metrics. Recovery hints attach to tail tool messages—never mutating the system prefix."
+        }
+      },
+      sandbox: {
+        title: { zh: "多目录双 Bug 沙箱 · fixtures/noisy_repo/", en: "Multi-File Dual-Bug Sandbox · fixtures/noisy_repo/" },
+        desc: {
+          zh: "每道题在 src/ 子目录下包含两处相距 ~60 行的独立 Bug，且测试套件会打印 90 行 [DEBUG]/[TELEMETRY] 日志噪声，专用于暴露糟糕 ACI 的四大短板。",
+          en: "Each task places 2 bugs ~60 lines apart under nested src/ modules and emits 90 noisy [DEBUG]/[TELEMETRY] log lines—specifically exposing all 4 flaws of naive tool design."
+        }
+      },
+      api: {
+        title: { zh: "DeepSeek API（固定 Prompt 与温度）", en: "DeepSeek API (Locked Prompt & Temp=0)" },
+        desc: {
+          zh: "两组实验共享完全相同的模型、temperature=0.0 和静态前缀。所有恢复引导随 role='tool' 追加在消息尾端，保证前缀 KV Cache 持续命中。",
+          en: "Both arms share the exact same model, temperature=0.0, and static prefix. Recovery interventions append inside tail role='tool' messages, keeping Prefix KV Cache hits high."
+        }
+      },
+      verifier: {
+        title: { zh: "受控 A/B 评测器 · ab_benchmark.py [L118–L260]", en: "Controlled A/B Benchmark · ab_benchmark.py [L118–L260]" },
+        desc: {
+          zh: "沿用 Anti-Cheat 不可变测试文件还原机制，同时统计 PassRate、AvgTurns、AvgErr、Interventions、NoiseCut% 与 AvgTokens，写出 ab_comparison.json。",
+          en: "Enforces Anti-Cheat read-only test restoration and aggregates PassRate, AvgTurns, AvgErr, Interventions, NoiseCut%, and AvgTokens into ab_comparison.json."
+        }
+      }
+    };
+
+    function t(v) {
+      return (v && typeof v === "object" && ("zh" in v || "en" in v)) ? (v[currentLang] ?? v.en ?? v.zh) : v;
+    }
+
+    const SCENARIOS = {
+      naive_failure: [
+        {
+          turn: "NAIVE 01",
+          profile: "naive",
+          title: { zh: "陷阱 1：有状态 change_dir 引发路径幻觉", en: "Trap 1: Stateful change_dir Causes Path Drift" },
+          heading: { zh: "1. 切换目录不回显 cwd，模型很快迷失在子目录里", en: "1. Stateful cd Without Echo Causes Directory Confusion" },
+          desc: {
+            zh: "Naive 工具提供有状态 change_dir('src/pricing') 仅返回 'ok'。几轮后模型以为自己还在根目录，调用 read_file('src/pricing/engine.py') 触发低信噪比报错 FileNotFoundError。",
+            en: "Naive change_dir('src/pricing') mutates hidden cwd state and only returns 'ok'. Two turns later the model tries read_file('src/pricing/engine.py') -> opaque FileNotFoundError."
+          },
+          lines: "naive_tools.py L99–L130",
+          code: {
+            zh: `state = {"cwd": root}  # 危险：隐藏的可变目录状态\ndef change_dir(args):\n    state["cwd"] = target\n    return "ok"        # 不回显新 cwd，也不提供拼写提示`,
+            en: `state = {"cwd": root}  # Hazard: hidden mutable cwd\ndef change_dir(args):\n    state["cwd"] = target\n    return "ok"        # no cwd echo, no typo suggestions`
+          },
+          activeNodes: ["runner", "aci", "sandbox"],
+          tone: "error",
+          routes: [
+            { edge: "runner_to_aci", label: { zh: "read_file('src/pricing/...')", en: "read_file('src/pricing/...')" }, tone: "error" },
+            { edge: "aci_to_sandbox", label: { zh: "cwd/src/pricing/... 404!", en: "cwd/src/pricing/... 404!" }, tone: "error" }
+          ],
+          aciTitle: "Naive Tools", aciFile: "naive_tools.py", aciStatus: { zh: "有状态 cwd 漂移!", en: "Stateful cwd drifted!" },
+          sandboxStatus: { zh: "路径拼错 404", en: "Path 404" },
+          apiStatus: { zh: "浪费 1 轮往返", en: "1 Turn Wasted" },
+          storeStatus: { zh: "无自修守卫", en: "Guard=None" },
+          verifierStatus: { zh: "待评测", en: "Pending" },
+          snr: { raw: 39, delivered: 39, cut: 0, rawText: "FileNotFoundError: src/pricing/engine.py", deliveredText: "FileNotFoundError: src/pricing/engine.py" },
+          recovery: { level: "DISABLED", fp: "none (naive)", streak: "0 / —", fuse: "0 / —" },
+          logs: [
+            "[naive T01] -> change_dir({'path': 'src/pricing'}) => ok",
+            "[naive T02] -> read_file({'path': 'src/pricing/engine.py'}) => FileNotFoundError"
+          ]
+        },
+        {
+          turn: "NAIVE 02",
+          profile: "naive",
+          title: { zh: "陷阱 2：按行号 edit_lines 导致行号漂移 + 语法损坏落盘", en: "Trap 2: Line-Number Drift & Unchecked Syntax Corruption" },
+          heading: { zh: "2. 改完顶部 Bug 行号偏移 +2，改底部 Bug 直接写坏文件", en: "2. Fixing Bug #1 Shifts Line Numbers; Bug #2 Corrupts File" },
+          desc: {
+            zh: "修改顶部 Bug 1 多插了 2 行代码，模型凭记忆继续按旧行号 edit_lines(78, 80) 修改底部 Bug 2，把相邻函数截断并破坏缩进——Naive 工具不做 ast.parse() 校验，坏文件直接落盘！",
+            en: "Inserting 2 lines for Bug #1 shifts every downstream line by +2. Editing Bug #2 using stale line numbers slices the wrong block—and Naive writes broken Python straight to disk!"
+          },
+          lines: "naive_tools.py L132–L150",
+          code: {
+            zh: `new_lines = lines[: start - 1] + rep_lines + lines[end:]\n# 致命缺陷：无 AST 语法校验，无事务回滚，坏代码直接落盘！\ntarget.write_text("\\n".join(new_lines) + "\\n")\nreturn "edited"`,
+            en: `new_lines = lines[: start - 1] + rep_lines + lines[end:]\n# Fatal flaw: zero syntax check, zero rollback—corrupts disk!\ntarget.write_text("\\n".join(new_lines) + "\\n")\nreturn "edited"`
+          },
+          callout: {
+            tone: "error",
+            text: {
+              zh: "连环踩雷：磁盘文件变成 SyntaxError 后，后续每次 run_pytest_raw 都只会报语法错误，模型失去真实的断言反馈，极易陷入瞎改死循环。",
+              en: "Cascading damage: once broken syntax lands on disk, every subsequent test run fails at import time, blinding the model from real assertions."
+            }
+          },
+          activeNodes: ["runner", "aci", "sandbox"],
+          tone: "error",
+          routes: [
+            { edge: "runner_to_aci", label: { zh: "edit_lines(78..80)", en: "edit_lines(78..80)" }, tone: "error" },
+            { edge: "aci_to_sandbox", label: { zh: "CORRUPTED engine.py!", en: "CORRUPTED engine.py!" }, tone: "error" }
+          ],
+          aciTitle: "Naive Tools", aciFile: "naive_tools.py", aciStatus: { zh: "无 AST 校验!", en: "No AST Check!" },
+          sandboxStatus: { zh: "磁盘文件已损坏!", en: "SyntaxError ON DISK!" },
+          apiStatus: { zh: "以为编辑成功('edited')", en: "Thinks edit succeeded" },
+          storeStatus: { zh: "错误级联放大", en: "Error cascading" },
+          verifierStatus: { zh: "待评测", en: "Pending" },
+          snr: { raw: 6, delivered: 6, cut: 0, rawText: "edited", deliveredText: "edited  # <-- silently left SyntaxError on disk!" },
+          recovery: { level: "DISABLED", fp: "none (naive)", streak: "0 / —", fuse: "0 / —" },
+          logs: [
+            "[naive T03] -> edit_lines(engine.py, 28..30) => edited (+2 lines shifted!)",
+            "[naive T04] -> edit_lines(engine.py, 78..80) => edited (BROKEN INDENTATION WRITTEN!)"
+          ]
+        },
+        {
+          turn: "NAIVE 03",
+          profile: "naive",
+          title: { zh: "陷阱 3：原始测试日志塞爆上下文（Context Rot + Token 暴涨）", en: "Trap 3: Unfiltered Pytest Noise Floods Context Window" },
+          heading: { zh: "3. 90 行 [DEBUG] 噪声原样灌进 messages[]，烧钱又稀释注意力", en: "3. 90 Lines of [DEBUG] Spam Flood Context & Burn Tokens" },
+          desc: {
+            zh: "run_pytest_raw 把 7,700+ 字符的 [DEBUG]/[INFO] 调试刷屏和冗长 traceback 整坨塞回上下文。每跑一次测试就要多付 ~2,000 Token 的无用 Prefill 成本，真正的报错行被淹没在最底端。",
+            en: "run_pytest_raw dumps 7,700+ chars of [DEBUG]/[INFO] fixture spam + long tracebacks straight into context—wasting ~2,000 tokens per test run and burying the real error line."
+          },
+          lines: "naive_tools.py L152–L160",
+          code: {
+            zh: `cmd = [sys.executable, "-m", "pytest", "-vv", "-s", "--tb=long"]\nraw = (proc.stdout + "\\n" + proc.stderr).strip()\nreturn raw, len(raw), (proc.returncode != 0)  # 0% 过滤！`,
+            en: `cmd = [sys.executable, "-m", "pytest", "-vv", "-s", "--tb=long"]\nraw = (proc.stdout + "\\n" + proc.stderr).strip()\nreturn raw, len(raw), (proc.returncode != 0)  # 0% filtering!`
+          },
+          activeNodes: ["sandbox", "aci", "store", "api"],
+          tone: "warning",
+          routes: [
+            { edge: "sandbox_to_aci", label: { zh: "7,720 chars RAW spam", en: "7,720 chars RAW spam" }, tone: "error" },
+            { edge: "store_to_api", label: { zh: "上下文膨胀 +2k tok!", en: "Context bloated +2k tok!" }, tone: "warning" }
+          ],
+          aciTitle: "Naive Tools", aciFile: "naive_tools.py", aciStatus: { zh: "0% 噪声过滤", en: "0% Noise Cut" },
+          sandboxStatus: { zh: "90行 DEBUG 刷屏", en: "90 DEBUG lines" },
+          apiStatus: { zh: "注意力被噪声稀释", en: "Attention diluted" },
+          storeStatus: { zh: "raw=7720 -> deliv=7720", en: "raw=7720 -> deliv=7720" },
+          verifierStatus: { zh: "高成本 / 低通过率", en: "High cost / brittle" },
+          snr: {
+            raw: 7720, delivered: 7720, cut: 0,
+            rawText: "[DEBUG] pricing_suite worker=0 cache_shard=0x0000 loaded_rule_table=pricing_v2_region_us_east_0 elapsed_us=120\n[DEBUG] pricing_suite worker=1 cache_shard=0x0001 ...\n... (88 more noisy DEBUG lines!) ...\nE       assert 0.55 == 0.4",
+            deliveredText: "[DEBUG] pricing_suite worker=0 cache_shard=0x0000 loaded_rule_table=pricing_v2_region_us_east_0 elapsed_us=120\n[DEBUG] pricing_suite worker=1 cache_shard=0x0001 ...\n... (ALL 90 NOISY LINES FED VERBATIM TO MODEL!)"
+          },
+          recovery: { level: "DISABLED", fp: "none (naive)", streak: "0 / —", fuse: "0 / —" },
+          logs: [
+            "[naive T05] -> run_pytest_raw('tests/test_pricing.py') => 7,720 chars (0.0% noise cut)",
+            "[naive] No loop breaker: model retries blindly until max_turns or massive token burn."
+          ]
+        }
+      ],
+
+      poka_yoke_ast: [
+        {
+          turn: "ACI 01",
+          profile: "poka_yoke",
+          title: { zh: "防呆 1：无状态规范路径 + difflib 拼写纠偏", en: "Poka-Yoke 1: Stateless Paths + Fuzzy difflib Hints" },
+          heading: { zh: "1. 彻底砍掉 cd；拼错路径时直接给最接近的真实文件候选", en: "1. Eliminate cd; Auto-Suggest Closest Real Paths on Typo" },
+          desc: {
+            zh: "aci_tools.py 废除一切目录状态，所有路径永远以沙箱根目录为锚点。即使模型手滑把 src/pricing/engine.py 拼成 src/pricing/engin.py，_safe_resolve() 立刻通过 difflib 提示正确候选。",
+            en: "aci_tools.py removes mutable cwd completely. If the model typos 'src/pricing/engin.py', _safe_resolve() immediately suggests ['src/pricing/engine.py'] via difflib."
+          },
+          lines: "aci_tools.py L96–L110",
+          code: {
+            zh: `if not target.exists():\n    close = difflib.get_close_matches(norm, _all_workspace_files(), n=3)\n    return None, f"ERROR: File not found: '{canonical_path}'. Did you mean: {close}?"`,
+            en: `if not target.exists():\n    close = difflib.get_close_matches(norm, _all_workspace_files(), n=3)\n    return None, f"ERROR: File not found: '{canonical_path}'. Did you mean: {close}?"`
+          },
+          activeNodes: ["runner", "aci", "sandbox"],
+          tone: "primary",
+          routes: [
+            { edge: "runner_to_aci", label: { zh: "read_file('.../engin.py')", en: "read_file('.../engin.py')" }, tone: "warning" },
+            { edge: "aci_to_recovery", label: { zh: "Did you mean engine.py?", en: "Did you mean engine.py?" }, tone: "primary" }
+          ],
+          aciTitle: "Poka-Yoke ACI", aciFile: "aci_tools.py", aciStatus: { zh: "difflib 拼写纠偏 ✓", en: "difflib typo hint ✓" },
+          sandboxStatus: { zh: "无状态规范路径 ✓", en: "Stateless paths ✓" },
+          apiStatus: { zh: "1 步精准纠偏", en: "Self-corrects in 1 tick" },
+          storeStatus: { zh: "记录 PATH_NOT_FOUND", en: "Logged PATH_NOT_FOUND" },
+          verifierStatus: { zh: "待命", en: "Standby" },
+          snr: {
+            raw: 98, delivered: 98, cut: 0,
+            rawText: "ERROR: File not found: 'src/pricing/engin.py'. Did you mean: ['src/pricing/engine.py']?",
+            deliveredText: "ERROR: File not found: 'src/pricing/engin.py'. Did you mean: ['src/pricing/engine.py']?\n\n[RECOVERY HINT] Do not guess nested paths. Call list_files('.') once..."
+          },
+          recovery: { level: "L1", fp: "read_file:PATH_NOT_FOUND", streak: "1 / 2", fuse: "1 / 5" },
+          logs: [
+            "[poka_yoke T01] -> read_file('src/pricing/engin.py')",
+            "[RECOVERY:PATTERN_HINT] fp=read_file:PATH_NOT_FOUND -> suggests ['src/pricing/engine.py']"
+          ]
+        },
+        {
+          turn: "ACI 02",
+          profile: "poka_yoke",
+          title: { zh: "防呆 2：patch_file 事务级 AST 门禁（语法错自动回滚！）", en: "Poka-Yoke 2: Transactional patch_file with AST Rollback" },
+          heading: { zh: "2. 落盘前先过 ast.parse() 预检：写坏语法绝不碰磁盘", en: "2. Pre-Commit ast.parse() Gate Keeps Disk 100% Clean" },
+          desc: {
+            zh: "假设模型提交了一段少写右括号的补丁。patch_file 在内存 candidate 上先跑 ast.parse()，捕获 SyntaxError 后立即中止写盘，返回 SYNTAX_ROLLBACK 与精确行号，磁盘原文件毫发无伤！",
+            en: "Suppose the model submits a patch missing a closing parenthesis. patch_file runs ast.parse() on the in-memory candidate first—rolling back cleanly with exact line/reason before touching disk!"
+          },
+          lines: "aci_tools.py L165–L177",
+          code: {
+            zh: `candidate = original.replace(old_text, new_text, 1)\nif target.suffix == ".py":\n    try:\n        ast.parse(candidate, filename=target.name)\n    except SyntaxError as e:\n        return f"ERROR: SYNTAX_ROLLBACK at line {e.lineno}: {e.msg}. File NOT modified."`,
+            en: `candidate = original.replace(old_text, new_text, 1)\nif target.suffix == ".py":\n    try:\n        ast.parse(candidate, filename=target.name)\n    except SyntaxError as e:\n        return f"ERROR: SYNTAX_ROLLBACK at line {e.lineno}: {e.msg}. File NOT modified."`
+          },
+          callout: {
+            tone: "purple",
+            text: {
+              zh: "C++ 工程师视角：这就是面向 Agent 的“原子提交 + 编译预检门禁”。把低级语法失误消灭在工具事务层，绝不让脏状态流进后续轮次。",
+              en: "C++ engineering analogy: atomic commit + pre-flight compile gate. Catch trivial syntax bugs at the tool boundary before dirty state can poison downstream turns."
+            }
+          },
+          activeNodes: ["runner", "aci", "recovery", "sandbox"],
+          tone: "purple",
+          routes: [
+            { edge: "runner_to_aci", label: { zh: "patch_file(missing ')')", en: "patch_file(missing ')')" }, tone: "warning" },
+            { edge: "aci_to_recovery", label: { zh: "SYNTAX_ROLLBACK!", en: "SYNTAX_ROLLBACK!" }, tone: "purple" }
+          ],
+          aciTitle: "Poka-Yoke ACI", aciFile: "aci_tools.py", aciStatus: { zh: "AST 拦截并回滚 ✓", en: "AST Rollback ✓" },
+          sandboxStatus: { zh: "磁盘原文件完好 ✓", en: "Disk Pristine ✓" },
+          apiStatus: { zh: "收到精确报错行号", en: "Gets exact line & msg" },
+          storeStatus: { zh: "记录 SYNTAX_ERROR", en: "Logged SYNTAX_ERROR" },
+          verifierStatus: { zh: "待命", en: "Standby" },
+          snr: {
+            raw: 138, delivered: 138, cut: 0,
+            rawText: "ERROR: SYNTAX_ROLLBACK in 'src/pricing/engine.py' at line 34: '(' was never closed. File was NOT modified.",
+            deliveredText: "ERROR: SYNTAX_ROLLBACK in 'src/pricing/engine.py' at line 34: '(' was never closed. File was NOT modified.\n\n[RECOVERY HINT] Your edit produced invalid Python syntax and was rolled back..."
+          },
+          recovery: { level: "L1", fp: "patch_file:SYNTAX_ERROR", streak: "1 / 2", fuse: "1 / 5" },
+          logs: [
+            "[poka_yoke T02] -> patch_file(src/pricing/engine.py) => ERROR: SYNTAX_ROLLBACK at line 34",
+            "[Sandbox] Disk integrity preserved: original engine.py untouched!"
+          ]
+        },
+        {
+          turn: "ACI 03",
+          profile: "poka_yoke",
+          title: { zh: "内容寻址原子修完两处 Bug（完全免疫行号漂移）", en: "Content-Addressed Patches Fix Both Bugs (Zero Drift)" },
+          heading: { zh: "3. exact old_text 匹配 + AST 通过 → 原子写盘，重置错误计数", en: "3. Exact old_text Match + AST Pass → Clean Commit & Guard Reset" },
+          desc: {
+            zh: "模型修正括号后依次用 exact old_text 修完顶部和底部两处 Bug：因为按内容而非行号定位，顶部增删多少行都不会影响底部补丁；成功后 ErrorRecoveryGuard 自动清零连续错误计数。",
+            en: "The model fixes the parenthesis and patches both Bug #1 and Bug #2 by exact content snippet—completely immune to line-number shifts. On success, ErrorRecoveryGuard resets its error streak to 0."
+          },
+          lines: "aci_tools.py L178–L180 · recovery.py L101–L105",
+          code: {
+            zh: `target.write_text(candidate, encoding="utf-8")  # AST 通过后才原子落盘\nself.recovery_guard.observe_success()           # streak=0, fuse=0`,
+            en: `target.write_text(candidate, encoding="utf-8")  # committed only after AST passes\nself.recovery_guard.observe_success()           # streak=0, fuse=0`
+          },
+          activeNodes: ["runner", "aci", "sandbox", "recovery"],
+          tone: "success",
+          routes: [
+            { edge: "runner_to_aci", label: { zh: "patch_file (Bug 1 & 2)", en: "patch_file (Bug 1 & 2)" }, tone: "success" },
+            { edge: "aci_to_sandbox", label: { zh: "AST OK -> Write ✓", en: "AST OK -> Write ✓" }, tone: "success" }
+          ],
+          aciTitle: "Poka-Yoke ACI", aciFile: "aci_tools.py", aciStatus: { zh: "原子提交成功 ✓", en: "Atomic Commit ✓" },
+          sandboxStatus: { zh: "双 Bug 修复完好 ✓", en: "Both Bugs Fixed ✓" },
+          apiStatus: { zh: "继续跑结构化单测", en: "Runs structured tests" },
+          storeStatus: { zh: "streak/fuse 已清零", en: "Guard reset to 0" },
+          verifierStatus: { zh: "准备验收", en: "Ready to verify" },
+          snr: { raw: 74, delivered: 74, cut: 0, rawText: "OK: Atomically patched 'src/pricing/engine.py' (syntax check passed).", deliveredText: "OK: Atomically patched 'src/pricing/engine.py' (syntax check passed)." },
+          recovery: { level: "STANDBY", fp: "— (reset)", streak: "0 / 2", fuse: "0 / 5" },
+          logs: [
+            "[poka_yoke T03] -> patch_file(Bug #1: min(total, max_discount_ratio)) => OK (AST passed)",
+            "[poka_yoke T04] -> patch_file(Bug #2: discounted_subtotal * tax_rate) => OK (AST passed)",
+            "[ErrorRecoveryGuard] observe_success() -> streak=0, fuse=0"
+          ]
+        }
+      ],
+
+      noise_distill: [
+        {
+          turn: "RAW LOG",
+          profile: "poka_yoke",
+          title: { zh: "被测套件输出 90 行 [DEBUG]/[TELEMETRY] 刷屏（~7,700 字符）", en: "Test Suite Emits 90 Noisy [DEBUG]/[TELEMETRY] Lines (~7.7k chars)" },
+          heading: { zh: "1. 真实工程常态：编译器/引擎/CI 日志 95% 都是背景噪声", en: "1. Production Reality: 95% of Build & Test Logs Are Noise" },
+          desc: {
+            zh: "run_tests_structured 同样跑 pytest -vv -s，沙箱返回 7,720 字符的原始 stdout（其中 90 行是无关的 shard/worker 启动日志），真正有用的失败断言只有最后 3 行。",
+            en: "run_tests_structured runs the exact same noisy test command producing 7,720 raw chars—90 lines of worker/shard startup spam hiding 3 lines of actual assertion failure."
+          },
+          lines: "aci_tools.py L182–L192",
+          code: {
+            zh: `proc = subprocess.run([sys.executable, "-m", "pytest", "-vv", "-s", ...])\nraw = (proc.stdout + "\\n" + proc.stderr).strip()  # 7,720 chars!\ndistilled = distill_pytest_output(raw, proc.returncode)`,
+            en: `proc = subprocess.run([sys.executable, "-m", "pytest", "-vv", "-s", ...])\nraw = (proc.stdout + "\\n" + proc.stderr).strip()  # 7,720 chars!\ndistilled = distill_pytest_output(raw, proc.returncode)`
+          },
+          activeNodes: ["sandbox", "aci"],
+          tone: "warning",
+          routes: [
+            { edge: "sandbox_to_aci", label: { zh: "7,720 chars raw stdout", en: "7,720 chars raw stdout" }, tone: "warning" }
+          ],
+          aciTitle: "Poka-Yoke ACI", aciFile: "aci_tools.py", aciStatus: { zh: "进入蒸馏管道...", en: "Distilling output..." },
+          sandboxStatus: { zh: "1 failed + 90噪声行", en: "1 failed + 90 noise" },
+          apiStatus: { zh: "隔离保护中", en: "Protected from spam" },
+          storeStatus: { zh: "记录 raw_chars=7720", en: "raw_chars=7720" },
+          verifierStatus: { zh: "待命", en: "Standby" },
+          snr: {
+            raw: 7720, delivered: 7720, cut: 0,
+            rawText: "[DEBUG] pricing_suite worker=0 cache_shard=0x0000 loaded_rule_table=pricing_v2_region_us_east_0 elapsed_us=120\n[DEBUG] pricing_suite worker=1 cache_shard=0x0001 loaded_rule_table=pricing_v2_region_us_east_1 elapsed_us=121\n... (88 more lines of pure log noise) ...\ntests/test_pricing.py:19: in test_coupon_stacking_and_order_total\n    assert compute_stacked_discount_ratio([0.25, 0.30, -0.10], 0.40) == 0.40\nE   AssertionError: assert 0.55 == 0.4",
+            deliveredText: "(Distilling 7,720 chars -> stripping ANSI + [DEBUG]/[INFO]/[TELEMETRY]/[SETUP]...)"
+          },
+          recovery: { level: "STANDBY", fp: "pending", streak: "0 / 2", fuse: "0 / 5" },
+          logs: [
+            "[Sandbox] pytest exited with code 1 (7,720 raw chars captured)",
+            "[ACI] Passing raw output into distill_pytest_output()..."
+          ]
+        },
+        {
+          turn: "DISTILL",
+          profile: "poka_yoke",
+          title: { zh: "结构化蒸馏完成：7,720 → 416 字符（压缩 94.6% 噪声！）", en: "Distilled: 7,720 → 416 Chars (94.6% Noise Eliminated!)" },
+          heading: { zh: "2. 把“一坨文本”提炼成高信噪比结构化诊断 JSON", en: "2. Transform Raw Log Wall into Compact Diagnostic JSON" },
+          desc: {
+            zh: "distill_pytest_output() 剥离 ANSI 颜色码与所有背景日志行，只提取 failed_tests、locations、assertion_highlights 和 next_action_hint。点击右侧上方 [实际送入上下文] vs [原始工具输出] 亲自对比差异！",
+            en: "distill_pytest_output() strips ANSI codes and telemetry spam, retaining only failed_tests, file:line locations, assertion highlights, and next_action_hint. Toggle the Delivered vs Raw tabs on the right to compare!"
+          },
+          lines: "aci_tools.py L34–L81",
+          code: {
+            zh: `{\n  "status": "FAILED",\n  "failed_tests": ["FAILED tests/test_pricing.py::test_coupon_stacking_and_order_total"],\n  "locations": ["tests/test_pricing.py:19: AssertionError"],\n  "assertion_highlights": ["E   assert 0.55 == 0.4"],\n  "next_action_hint": "Read referenced file/line and apply patch_file."\n}`,
+            en: `{\n  "status": "FAILED",\n  "failed_tests": ["FAILED tests/test_pricing.py::test_coupon_stacking_and_order_total"],\n  "locations": ["tests/test_pricing.py:19: AssertionError"],\n  "assertion_highlights": ["E   assert 0.55 == 0.4"],\n  "next_action_hint": "Read referenced file/line and apply patch_file."\n}`
+          },
+          callout: {
+            tone: "success",
+            text: {
+              zh: "这就是你在 UE_DSH_RSI_Engineering_Spec.md 里看到的 ubt_verifier / ue_build_check 核心手法：绝不把上万行原始构建日志塞给模型，只在工具层做确定性结构化提取。",
+              en: "This mirrors ubt_verifier / ue_build_check in UE_DSH_RSI_Engineering_Spec.md: never dump 10,000-line build logs into the LLM—distill structured diagnostics deterministically in the ACI layer."
+            }
+          },
+          activeNodes: ["aci", "store", "api"],
+          tone: "success",
+          routes: [
+            { edge: "aci_to_recovery", label: { zh: "416 chars (94.6% cut!)", en: "416 chars (94.6% cut!)" }, tone: "success" },
+            { edge: "store_to_api", label: { zh: "High-SNR JSON -> LLM", en: "High-SNR JSON -> LLM" }, tone: "success" }
+          ],
+          aciTitle: "Poka-Yoke ACI", aciFile: "aci_tools.py", aciStatus: { zh: "压缩 94.6% 噪声 ✓", en: "94.6% Noise Cut ✓" },
+          sandboxStatus: { zh: "原始日志留存遥测", en: "Raw length logged" },
+          apiStatus: { zh: "一眼看到 0.55 == 0.4!", en: "Sees 0.55 == 0.4!" },
+          storeStatus: { zh: "7720c -> 416c (94.6%)", en: "7720c -> 416c (94.6%)" },
+          verifierStatus: { zh: "省 ~1,800 tok/轮", en: "Saves ~1.8k tok/turn" },
+          snr: {
+            raw: 7720, delivered: 416, cut: 94.6,
+            rawText: "[DEBUG] pricing_suite worker=0 cache_shard=0x0000 loaded_rule_table=pricing_v2_region_us_east_0 elapsed_us=120\n[DEBUG] pricing_suite worker=1 cache_shard=0x0001 loaded_rule_table=pricing_v2_region_us_east_1 elapsed_us=121\n... (88 more noisy lines omitted) ...\nE   AssertionError: assert 0.55 == 0.4",
+            deliveredText: '{\n  "status": "FAILED",\n  "exit_code": 1,\n  "summary": "1 failed in 0.12s",\n  "failed_tests": ["FAILED tests/test_pricing.py::test_coupon_stacking_and_order_total"],\n  "locations": ["tests/test_pricing.py:19: AssertionError"],\n  "assertion_highlights": ["E   assert 0.55 == 0.4"],\n  "next_action_hint": "Read referenced file/line and apply patch_file."\n}'
+          },
+          recovery: { level: "L1", fp: "run_tests_structured:ASSERT_FAIL", streak: "1 / 2", fuse: "1 / 5" },
+          logs: [
+            "[ACI] distill_pytest_output: 7,720 chars -> 416 chars (94.6% noise eliminated!)",
+            "[EventStore] ToolResultEvent(raw_chars=7720, delivered_chars=416)"
+          ]
+        }
+      ],
+
+      loop_recovery: [
+        {
+          turn: "ERR #1",
+          profile: "poka_yoke",
+          title: { zh: "第 1 次报错 → 指纹归类 + Level 1 模式指引", en: "Error #1 → Fingerprinting + Level 1 Pattern Hint" },
+          heading: { zh: "1. classify_error_fingerprint() 归一化报错，触发 L1 轻量指引", en: "1. Normalize Error Fingerprint & Append L1 Pattern Hint" },
+          desc: {
+            zh: "模型盲猜 old_text 导致 patch_file 报 not found。ErrorRecoveryGuard 将其归一化为稳定指纹 patch_file:MATCH_NOT_FOUND（streak=1, fuse=1），在工具输出尾部追加 L1 排查提示，同时写入 RecoveryInterventionEvent。",
+            en: "A guessed old_text fails patch_file. ErrorRecoveryGuard normalizes it to 'patch_file:MATCH_NOT_FOUND' (streak=1, fuse=1), appends a concise L1 hint at the tail, and logs RecoveryInterventionEvent."
+          },
+          lines: "recovery.py L57–L156",
+          code: {
+            zh: `fp = classify_error_fingerprint("patch_file", raw_output)\n# fp == "patch_file:MATCH_NOT_FOUND"  (streak=1 -> action="pattern_hint")\naugmented = f"{raw_output}\\n\\n[RECOVERY HINT] {hint}"  # 追加在尾部，不碰 system 前缀！`,
+            en: `fp = classify_error_fingerprint("patch_file", raw_output)\n# fp == "patch_file:MATCH_NOT_FOUND"  (streak=1 -> action="pattern_hint")\naugmented = f"{raw_output}\\n\\n[RECOVERY HINT] {hint}"  # tail-only, KV Cache safe!`
+          },
+          activeNodes: ["aci", "recovery", "store"],
+          tone: "warning",
+          routes: [
+            { edge: "aci_to_recovery", label: { zh: "ERROR: old_text not found", en: "ERROR: old_text not found" }, tone: "warning" },
+            { edge: "recovery_to_store", label: { zh: "L1 pattern_hint", en: "L1 pattern_hint" }, tone: "warning" }
+          ],
+          aciTitle: "Poka-Yoke ACI", aciFile: "aci_tools.py", aciStatus: { zh: "未匹配 old_text", en: "old_text miss" },
+          sandboxStatus: { zh: "磁盘未改动 ✓", en: "Disk untouched ✓" },
+          apiStatus: { zh: "KV Prefix 100% 完好 ✓", en: "KV Prefix 100% Intact ✓" },
+          storeStatus: { zh: "记录 L1 Intervention", en: "Logged L1 Intervention" },
+          verifierStatus: { zh: "监控中", en: "Monitoring" },
+          snr: {
+            raw: 112, delivered: 235, cut: 0,
+            rawText: "ERROR: old_text not found in 'src/pricing/engine.py'.",
+            deliveredText: "ERROR: old_text not found in 'src/pricing/engine.py'.\n\n[RECOVERY HINT] Target text did not uniquely match. Call read_file on that region and copy exact whitespace + 3 lines of context."
+          },
+          recovery: { level: "L1", fp: "patch_file:MATCH_NOT_FOUND", streak: "1 / 2", fuse: "1 / 5" },
+          logs: [
+            "[poka_yoke T02] -> patch_file(old_text='NONEXISTENT') => ERROR",
+            "[RECOVERY:PATTERN_HINT] fp=patch_file:MATCH_NOT_FOUND repeat=1"
+          ]
+        },
+        {
+          turn: "ERR #2",
+          profile: "poka_yoke",
+          title: { zh: "同一指纹连击第 2 次 → 触发 Level 2 死循环打断（LOOP BREAKER）", en: "2nd Identical Fingerprint → Level 2 LOOP BREAKER" },
+          heading: { zh: "2. 强行打断固执重试，命令模型停止盲改、先回读源码", en: "2. Force-Break Doom Loop Without Invalidating Prefix KV Cache" },
+          desc: {
+            zh: "模型下一轮又犯同类错，same_fingerprint_streak 达到 2！ErrorRecoveryGuard 升级至 Level 2（loop_break），在 tool 消息尾部注入高优先级 [HARNESS RECOVERY INTERVENTION]，打破模型的确认偏差死循环。",
+            en: "The next turn hits the exact same fingerprint (streak=2 >= threshold). ErrorRecoveryGuard escalates to Level 2 (loop_break), injecting a directive inside the tail tool observation—breaking confirmation bias while preserving Prefix KV Cache!"
+          },
+          lines: "recovery.py L132–L147 · harness.py L218–L254",
+          code: {
+            zh: `if self._same_fingerprint_streak >= self.repeat_break_threshold:\n    guidance = "LOOP BREAKER: STOP repeating the same hypothesis! Re-read source first."\n    return RecoveryDecision(action="loop_break", augmented_output=...)`,
+            en: `if self._same_fingerprint_streak >= self.repeat_break_threshold:\n    guidance = "LOOP BREAKER: STOP repeating the same hypothesis! Re-read source first."\n    return RecoveryDecision(action="loop_break", augmented_output=...)`
+          },
+          callout: {
+            tone: "warning",
+            text: {
+              zh: "关键架构细节：为什么把干预指令拼在 role='tool' 尾部而不是修改 system prompt？因为修改 system prompt 会击穿整条 DeepSeek Prefix KV Cache，而追加在尾部能 100% 复用前面全部缓存！",
+              en: "Key architectural detail: why append the intervention to the tail role='tool' message instead of mutating system_prompt? Mutating the prefix busts DeepSeek's entire KV Cache; appending at the tail keeps 100% cache reuse!"
+            }
+          },
+          activeNodes: ["recovery", "store", "api"],
+          tone: "purple",
+          routes: [
+            { edge: "aci_to_recovery", label: { zh: "same fp streak=2!", en: "same fp streak=2!" }, tone: "error" },
+            { edge: "recovery_to_store", label: { zh: "L2 LOOP BREAKER", en: "L2 LOOP BREAKER" }, tone: "purple" },
+            { edge: "store_to_api", label: { zh: "Tail Intervention (KV Hit!)", en: "Tail Intervention (KV Hit!)" }, tone: "purple" }
+          ],
+          aciTitle: "Poka-Yoke ACI", aciFile: "aci_tools.py", aciStatus: { zh: "重复匹配失败", en: "Repeat miss" },
+          sandboxStatus: { zh: "磁盘安全 ✓", en: "Disk safe ✓" },
+          apiStatus: { zh: "KV Hit ✓ + 收到强干预", en: "KV Hit ✓ + Intervention" },
+          storeStatus: { zh: "记录 L2 loop_break", en: "Logged L2 loop_break" },
+          verifierStatus: { zh: "监控中", en: "Monitoring" },
+          snr: {
+            raw: 112, delivered: 368, cut: 0,
+            rawText: "ERROR: old_text not found in 'src/pricing/engine.py'.",
+            deliveredText: "ERROR: old_text not found in 'src/pricing/engine.py'.\n\n[HARNESS RECOVERY INTERVENTION]\nLOOP BREAKER: Fingerprint 'patch_file:MATCH_NOT_FOUND' repeated 2 times in a row. STOP repeating the same hypothesis! First re-read the exact source & test files..."
+          },
+          recovery: { level: "L2", fp: "patch_file:MATCH_NOT_FOUND", streak: "2 / 2 (TRIPPED!)", fuse: "2 / 5" },
+          logs: [
+            "[poka_yoke T03] -> patch_file(old_text='NONEXISTENT') => ERROR",
+            "[RECOVERY:LOOP_BREAK] fp=patch_file:MATCH_NOT_FOUND repeat=2 -> injected tail directive!",
+            "[KV Cache] SHARED_SYSTEM_PROMPT byte-identical across all turns ✓"
+          ]
+        },
+        {
+          turn: "FUSE TRIP",
+          profile: "poka_yoke",
+          title: { zh: "最坏兜底：连续 5 次报错 → Level 3 熔断止损（Circuit Break）", en: "Worst-Case Safety Net: 5 Errors → Level 3 Circuit Break" },
+          heading: { zh: "3. 如果模型彻底卡死，及时熔断退出（status='circuit_broken'）", en: "3. Abort Cleanly Before Burning 25 Turns of API Budget" },
+          desc: {
+            zh: "若经 L2 干预后模型仍连续报错达到 max_consecutive_errors 上限，ErrorRecoveryGuard 触发 Level 3（should_abort=True），主循环立即提交 SessionEndEvent(status='circuit_broken') 并保存完整排障报告，绝不白烧预算。",
+            en: "If errors still keep climbing to max_consecutive_errors, ErrorRecoveryGuard returns should_abort=True (Level 3). The loop commits SessionEndEvent(status='circuit_broken') immediately—protecting budget and preserving full trace forensics."
+          },
+          lines: "recovery.py L117–L130 · harness.py L256–L263",
+          code: {
+            zh: `if self._consecutive_errors >= self.max_consecutive_errors:\n    return RecoveryDecision(action="circuit_break", should_abort=True, ...)\n# harness.py 立即写 SessionEndEvent(status="circuit_broken") 并安全返回`,
+            en: `if self._consecutive_errors >= self.max_consecutive_errors:\n    return RecoveryDecision(action="circuit_break", should_abort=True, ...)\n# harness.py immediately commits SessionEndEvent(status="circuit_broken")`
+          },
+          activeNodes: ["recovery", "runner", "store", "verifier"],
+          tone: "error",
+          routes: [
+            { edge: "recovery_to_runner", label: { zh: "should_abort=True!", en: "should_abort=True!" }, tone: "error" },
+            { edge: "store_to_verifier", label: { zh: "status=circuit_broken", en: "status=circuit_broken" }, tone: "error" }
+          ],
+          aciTitle: "Poka-Yoke ACI", aciFile: "aci_tools.py", aciStatus: { zh: "停止派发", en: "Halted" },
+          sandboxStatus: { zh: "零脏文件 ✓", en: "Zero corruption ✓" },
+          apiStatus: { zh: "已止损省下后续轮次", en: "Budget protected!" },
+          storeStatus: { zh: "status=circuit_broken", en: "status=circuit_broken" },
+          verifierStatus: { zh: "归档 ab_comparison.json", en: "Archived to JSON" },
+          snr: {
+            raw: 112, delivered: 295, cut: 0,
+            rawText: "ERROR: old_text not found in 'src/pricing/engine.py'.",
+            deliveredText: "ERROR: old_text not found...\n\n[HARNESS CIRCUIT BREAK] Circuit breaker tripped after 5 consecutive tool errors. Aborting session to prevent runaway token burn."
+          },
+          recovery: { level: "L3", fp: "patch_file:MATCH_NOT_FOUND", streak: "5 / 2", fuse: "5 / 5 (ABORT!)" },
+          logs: [
+            "[RECOVERY:CIRCUIT_BREAK] consecutive_errors=5 -> should_abort=True",
+            "[EventStore] SessionEndEvent(status='circuit_broken') flushed to events.jsonl",
+            "Saved ~7+ wasted LLM turns and preserved full trace_readable.md for post-mortem."
+          ]
+        }
+      ]
+    };
+
+    // =========================================================================
+    // State & DOM
+    // =========================================================================
+    const ALL_NODES = ["runner", "aci", "recovery", "store", "sandbox", "api", "verifier"];
+    const ALL_EDGES = [
+      "runner_to_aci", "aci_to_sandbox", "sandbox_to_aci", "aci_to_recovery",
+      "recovery_to_runner", "recovery_to_store", "runner_to_store",
+      "store_to_api", "api_to_store", "store_to_verifier"
+    ];
+
+    let currentLang = "zh";
+    let currentTheme = "dark";
+    let currentMode = "naive_failure";
+    let currentStep = 0;
+    let currentPayloadTab = "delivered";
+    let isPlaying = false;
+    let playTimer = null;
+    let playIntervalMs = 2900;
+    let selectedNodeId = null;
+    let rafId = null;
+
+    try {
+      const sl = localStorage.getItem("lab03_walkthrough_lang");
+      if (sl === "zh" || sl === "en") currentLang = sl;
+      const st = localStorage.getItem("lab03_walkthrough_theme");
+      if (st === "dark" || st === "light") currentTheme = st;
+    } catch (_) {}
+
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      title: $("ui-title"), subtitle: $("ui-subtitle"),
+      langZh: $("lang-zh"), langEn: $("lang-en"),
+      btnTheme: $("btn-theme"), themeIcon: $("theme-icon"), themeLabel: $("ui-theme-label"),
+      modeBtns: Array.from(document.querySelectorAll(".mode-pill")),
+      btnPlay: $("btn-play"), iconPlay: $("icon-play"), iconPause: $("icon-pause"), uiPlayLabel: $("ui-play-label"),
+      btnPrev: $("btn-prev"), btnNext: $("btn-next"), btnReset: $("btn-reset"),
+      kbdHint: $("ui-kbd-hint"), speedLabel: $("ui-speed-label"), speedSelect: $("speed-select"),
+      optSlow: $("opt-slow"), optMed: $("opt-med"), optFast: $("opt-fast"),
+      stepCounter: $("step-counter"), timelineDots: $("timeline-dots"),
+      turnBadge: $("turn-badge"), stageTitle: $("stage-title"), clickHint: $("ui-click-hint"),
+      nodeInspector: $("node-inspector"), niTitle: $("ni-title"), niDesc: $("ni-desc"), niClose: $("ni-close"),
+      stepHeading: $("step-heading"), stepDesc: $("step-desc"), stepLines: $("step-lines"),
+      stepCallout: $("step-callout"), stepCode: $("step-code"),
+      runnerProfileText: $("runner-profile-text"), aciNodeTitle: $("aci-node-title"), aciNodeFile: $("aci-node-file"),
+      aciStatusText: $("aci-status-text"), recoveryStatusText: $("recovery-status-text"),
+      storeStatusText: $("store-status-text"), sandboxStatusText: $("sandbox-status-text"),
+      apiStatusText: $("api-status-text"), verifierStatusText: $("verifier-status-text"),
+      packetGroup: $("packet-group"), packetHalo: $("packet-halo"), packetDot: $("packet-dot"),
+      packetTag: $("packet-tag"), packetTagBg: $("packet-tag-bg"), packetTagText: $("packet-tag-text"),
+      snrTitle: $("ui-snr-title"), snrBadge: $("snr-badge"), snrBarSignal: $("snr-bar-signal"), snrBarCut: $("snr-bar-cut"),
+      statRaw: $("stat-raw"), statDelivered: $("stat-delivered"), statCut: $("stat-cut"),
+      payloadTabs: Array.from(document.querySelectorAll(".payload-tab")), payloadPre: $("payload-pre"),
+      recTitle: $("ui-rec-title"), recLevelBadge: $("rec-level-badge"),
+      ladderL1: $("ladder-l1"), ladderL2: $("ladder-l2"), ladderL3: $("ladder-l3"),
+      recFpVal: $("rec-fp-val"), recStreakVal: $("rec-streak-val"), recFuseVal: $("rec-fuse-val"),
+      consoleTitle: $("ui-console-title"), profilePill: $("profile-pill"), consoleOutput: $("console-output")
+    };
+
+    function toneToVar(tone) {
+      if (tone === "success") return "var(--success)";
+      if (tone === "warning") return "var(--warning)";
+      if (tone === "error") return "var(--error)";
+      if (tone === "purple") return "var(--purple)";
+      return "var(--primary)";
+    }
+
+    function toneToTint(tone) {
+      if (tone === "success") return "tint-success";
+      if (tone === "warning") return "tint-warning";
+      if (tone === "error") return "tint-error";
+      if (tone === "purple") return "tint-purple";
+      return "tint-primary";
+    }
+
+    function applyTheme() {
+      document.documentElement.setAttribute("data-theme", currentTheme);
+      const dict = UI_I18N[currentLang];
+      els.themeIcon.textContent = currentTheme === "dark" ? "☀" : "☾";
+      els.themeLabel.textContent = currentTheme === "dark" ? dict.themeLight : dict.themeDark;
+    }
+
+    function applyStaticChrome() {
+      const dict = UI_I18N[currentLang];
+      document.documentElement.lang = currentLang === "zh" ? "zh-CN" : "en";
+      document.title = dict.pageTitle;
+      els.title.textContent = dict.title;
+      els.subtitle.textContent = dict.subtitle;
+      els.langZh.classList.toggle("active", currentLang === "zh");
+      els.langEn.classList.toggle("active", currentLang === "en");
+
+      $("tab-naive_failure").textContent = dict.tabs.naive_failure;
+      $("tab-poka_yoke_ast").textContent = dict.tabs.poka_yoke_ast;
+      $("tab-noise_distill").textContent = dict.tabs.noise_distill;
+      $("tab-loop_recovery").textContent = dict.tabs.loop_recovery;
+
+      els.btnPrev.textContent = dict.prev;
+      els.btnNext.textContent = dict.next;
+      els.btnReset.textContent = dict.reset;
+      els.kbdHint.textContent = dict.kbdHint;
+      els.speedLabel.textContent = dict.speedLabel;
+      els.optSlow.textContent = dict.speedSlow;
+      els.optMed.textContent = dict.speedMed;
+      els.optFast.textContent = dict.speedFast;
+      els.clickHint.textContent = dict.clickHint;
+      els.niClose.textContent = dict.close;
+
+      $("svg-zone-core").textContent = dict.svgZoneCore;
+      $("svg-zone-sandbox").textContent = dict.svgZoneSandbox;
+      $("svg-zone-api").textContent = dict.svgZoneApi;
+      $("svg-zone-ab").textContent = dict.svgZoneAb;
+      $("svg-sub-runner").textContent = dict.svgSubRunner;
+
+      els.snrTitle.textContent = dict.snrTitle;
+      $("ui-lbl-raw").textContent = dict.lblRaw;
+      $("ui-lbl-delivered").textContent = dict.lblDelivered;
+      $("ui-lbl-cut").textContent = dict.lblCut;
+      $("btn-ptab-delivered").textContent = dict.ptabDelivered;
+      $("btn-ptab-raw").textContent = dict.ptabRaw;
+
+      els.recTitle.textContent = dict.recTitle;
+      $("ui-lbl-fp").textContent = dict.lblFp;
+      $("ui-lbl-streak").textContent = dict.lblStreak;
+      $("ui-lbl-fuse").textContent = dict.lblFuse;
+      els.consoleTitle.textContent = dict.consoleTitle;
+
+      applyTheme();
+      updatePlayButton();
+      renderNodeInspector();
+    }
+
+    function renderNodeInspector() {
+      if (!selectedNodeId || !NODE_INFO[selectedNodeId]) {
+        els.nodeInspector.classList.add("hidden");
+        return;
+      }
+      const info = NODE_INFO[selectedNodeId];
+      els.niTitle.textContent = t(info.title);
+      els.niDesc.textContent = t(info.desc);
+      els.nodeInspector.classList.remove("hidden");
+    }
+
+    function renderTimeline() {
+      const steps = SCENARIOS[currentMode];
+      els.timelineDots.innerHTML = "";
+      steps.forEach((s, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "timeline-dot mono";
+        btn.textContent = `${idx + 1}. ${s.turn}`;
+        if (idx === currentStep) {
+          btn.classList.add(toneToTint(s.tone));
+          btn.style.color = toneToVar(s.tone);
+          btn.style.fontWeight = "700";
+        } else if (idx < currentStep) {
+          btn.style.color = "var(--text)";
+        }
+        btn.addEventListener("click", () => { stopPlayback(); currentStep = idx; render(); });
+        els.timelineDots.appendChild(btn);
+      });
+    }
+
+    function renderDiagram(step) {
+      const color = toneToVar(step.tone);
+      ALL_NODES.forEach(nodeId => {
+        const ring = document.getElementById(`ring-${nodeId}`);
+        const card = document.querySelector(`#node-${nodeId} .node-card-rect`);
+        const isActive = step.activeNodes.includes(nodeId);
+        ring.setAttribute("stroke", isActive ? color : "transparent");
+        ring.classList.toggle("node-pulse", isActive);
+        card.setAttribute("stroke", isActive ? color : "var(--border)");
+      });
+
+      const routeMap = new Map((step.routes || []).map(r => [r.edge, r]));
+      ALL_EDGES.forEach(edgeId => {
+        const path = document.getElementById(`edge-${edgeId}`);
+        if (!path) return;
+        const route = routeMap.get(edgeId);
+        if (route) {
+          const rTone = route.tone || step.tone;
+          path.setAttribute("stroke", toneToVar(rTone));
+          path.setAttribute("stroke-width", "2.6");
+          path.setAttribute("marker-end", `url(#arrow-${rTone})`);
+          path.classList.add("active-edge");
+        } else {
+          path.setAttribute("stroke", "var(--border)");
+          path.setAttribute("stroke-width", "1.6");
+          path.setAttribute("marker-end", "url(#arrow-idle)");
+          path.classList.remove("active-edge");
+        }
+      });
+
+      els.runnerProfileText.textContent = `profile=${step.profile}`;
+      els.aciNodeTitle.textContent = step.aciTitle;
+      els.aciNodeFile.textContent = step.aciFile;
+      els.aciStatusText.textContent = t(step.aciStatus);
+      els.recoveryStatusText.textContent = `streak=${step.recovery.streak} · fuse=${step.recovery.fuse}`;
+      els.storeStatusText.textContent = t(step.storeStatus);
+      els.sandboxStatusText.textContent = t(step.sandboxStatus);
+      els.apiStatusText.textContent = t(step.apiStatus);
+      els.verifierStatusText.textContent = t(step.verifierStatus);
+
+      animateRoutes(step.routes || []);
+    }
+
+    function animateRoutes(routes) {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      if (!routes || routes.length === 0) { els.packetGroup.setAttribute("opacity", "0"); return; }
+
+      els.packetGroup.setAttribute("opacity", "1");
+      const segDuration = 1150;
+      const startTime = performance.now();
+
+      function tick(now) {
+        const elapsed = now - startTime;
+        const totalDur = segDuration * routes.length;
+        const loopT = elapsed % totalDur;
+        const idx = Math.min(routes.length - 1, Math.floor(loopT / segDuration));
+        const localT = (loopT - idx * segDuration) / segDuration;
+        const eased = localT < 0.5 ? 2 * localT * localT : 1 - Math.pow(-2 * localT + 2, 2) / 2;
+
+        const route = routes[idx];
+        const pathEl = document.getElementById(`edge-${route.edge}`);
+        if (pathEl) {
+          const pt = pathEl.getPointAtLength(pathEl.getTotalLength() * eased);
+          const color = toneToVar(route.tone || "primary");
+          els.packetDot.setAttribute("cx", pt.x); els.packetDot.setAttribute("cy", pt.y); els.packetDot.setAttribute("fill", color);
+          els.packetHalo.setAttribute("cx", pt.x); els.packetHalo.setAttribute("cy", pt.y); els.packetHalo.setAttribute("fill", color);
+
+          const label = t(route.label) || "";
+          let textPx = 0;
+          for (const ch of label) textPx += ch.charCodeAt(0) > 255 ? 12.5 : 7.4;
+          const approxWidth = Math.max(96, Math.min(250, textPx + 20));
+          const halfW = approxWidth / 2;
+          const clampedX = Math.max(halfW + 10, Math.min(758 - halfW, pt.x));
+          const offsetY = pt.y < 52 ? 28 : -18;
+
+          els.packetTag.setAttribute("transform", `translate(${clampedX}, ${pt.y + offsetY})`);
+          els.packetTagBg.setAttribute("x", -halfW);
+          els.packetTagBg.setAttribute("width", approxWidth);
+          els.packetTagBg.setAttribute("stroke", color);
+          els.packetTagText.textContent = label;
+        }
+        rafId = requestAnimationFrame(tick);
+      }
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function renderSnrAndRecovery(step) {
+      const { raw, delivered, cut, rawText, deliveredText } = step.snr;
+      els.statRaw.textContent = raw;
+      els.statDelivered.textContent = delivered;
+      els.statCut.textContent = `${cut}%`;
+
+      if (cut >= 50) {
+        els.snrBadge.textContent = `-${cut}% NOISE CUT`;
+        els.snrBadge.className = "badge-rect mono tint-success";
+        els.snrBadge.style.color = "var(--success)";
+        els.snrBarSignal.style.width = `${Math.max(4, 100 - cut)}%`;
+        els.snrBarSignal.style.backgroundColor = "var(--success)";
+        els.snrBarCut.style.width = `${cut}%`;
+      } else if (raw > 3000) {
+        els.snrBadge.textContent = "0% (RAW SPAM!)";
+        els.snrBadge.className = "badge-rect mono tint-error";
+        els.snrBadge.style.color = "var(--error)";
+        els.snrBarSignal.style.width = "100%";
+        els.snrBarSignal.style.backgroundColor = "var(--error)";
+        els.snrBarCut.style.width = "0%";
+      } else {
+        els.snrBadge.textContent = `${cut}% cut`;
+        els.snrBadge.className = "badge-rect mono tint-muted";
+        els.snrBadge.style.color = "var(--text-muted)";
+        els.snrBarSignal.style.width = "100%";
+        els.snrBarSignal.style.backgroundColor = "var(--primary)";
+        els.snrBarCut.style.width = "0%";
+      }
+
+      els.payloadTabs.forEach(b => b.classList.toggle("active", b.dataset.ptab === currentPayloadTab));
+      els.payloadPre.textContent = currentPayloadTab === "raw" ? rawText : deliveredText;
+
+      // Recovery FSM
+      const r = step.recovery;
+      els.recLevelBadge.textContent = r.level;
+      els.recFpVal.textContent = r.fp;
+      els.recStreakVal.textContent = r.streak;
+      els.recFuseVal.textContent = r.fuse;
+
+      const setPill = (el, active, tone) => {
+        el.className = `ladder-pill ${active ? toneToTint(tone) : ""}`;
+        el.style.color = active ? toneToVar(tone) : "var(--text-muted)";
+        el.style.fontWeight = active ? "700" : "500";
+      };
+      setPill(els.ladderL1, r.level === "L1", "warning");
+      setPill(els.ladderL2, r.level === "L2", "purple");
+      setPill(els.ladderL3, r.level === "L3", "error");
+
+      if (r.level === "L1") { els.recLevelBadge.className = "badge-rect mono tint-warning"; els.recLevelBadge.style.color = "var(--warning)"; }
+      else if (r.level === "L2") { els.recLevelBadge.className = "badge-rect mono tint-purple"; els.recLevelBadge.style.color = "var(--purple)"; }
+      else if (r.level === "L3") { els.recLevelBadge.className = "badge-rect mono tint-error"; els.recLevelBadge.style.color = "var(--error)"; }
+      else { els.recLevelBadge.className = "badge-rect mono tint-muted"; els.recLevelBadge.style.color = "var(--text-muted)"; }
+    }
+
+    function renderConsole(step) {
+      els.profilePill.textContent = `profile=${step.profile}`;
+      els.profilePill.className = `badge-rect mono ${step.profile === "naive" ? "tint-error" : "tint-success"}`;
+      els.profilePill.style.color = step.profile === "naive" ? "var(--error)" : "var(--success)";
+
+      els.consoleOutput.innerHTML = "";
+      (step.logs || []).forEach(line => {
+        const div = document.createElement("div");
+        div.className = "console-line";
+        if (line.includes("ERROR") || line.includes("CIRCUIT_BREAK") || line.includes("FileNotFoundError") || line.includes("BROKEN")) {
+          div.style.color = "var(--error)"; div.style.fontWeight = "700";
+        } else if (line.includes("LOOP_BREAK")) {
+          div.style.color = "var(--purple)"; div.style.fontWeight = "700";
+        } else if (line.includes("94.6%") || line.includes("OK") || line.includes("preserved") || line.includes("✓")) {
+          div.style.color = "var(--success)";
+        } else if (line.includes("PATTERN_HINT")) {
+          div.style.color = "var(--warning)";
+        }
+        div.textContent = line || "\u00A0";
+        els.consoleOutput.appendChild(div);
+      });
+      els.consoleOutput.scrollTop = els.consoleOutput.scrollHeight;
+    }
+
+    function render() {
+      const steps = SCENARIOS[currentMode];
+      const step = steps[currentStep];
+
+      els.stepCounter.textContent = `Step ${currentStep + 1} / ${steps.length}`;
+      els.btnPrev.disabled = currentStep === 0;
+      els.btnNext.disabled = currentStep === steps.length - 1;
+
+      els.turnBadge.textContent = step.turn;
+      els.turnBadge.className = `badge-rect mono ${toneToTint(step.tone)}`;
+      els.turnBadge.style.color = toneToVar(step.tone);
+      els.stageTitle.textContent = t(step.title);
+
+      els.stepHeading.textContent = t(step.heading);
+      els.stepDesc.textContent = t(step.desc);
+      els.stepLines.textContent = step.lines;
+      els.stepCode.textContent = t(step.code);
+
+      if (step.callout) {
+        els.stepCallout.className = `callout ${toneToTint(step.callout.tone)}`;
+        els.stepCallout.textContent = t(step.callout.text);
+      } else {
+        els.stepCallout.className = "callout hidden";
+      }
+
+      renderTimeline();
+      renderDiagram(step);
+      renderSnrAndRecovery(step);
+      renderConsole(step);
+    }
+
+    function updatePlayButton() {
+      const dict = UI_I18N[currentLang];
+      els.iconPlay.classList.toggle("hidden", isPlaying);
+      els.iconPause.classList.toggle("hidden", !isPlaying);
+      els.uiPlayLabel.textContent = isPlaying ? dict.pause : dict.play;
+    }
+
+    function stopPlayback() {
+      isPlaying = false;
+      if (playTimer) { clearInterval(playTimer); playTimer = null; }
+      updatePlayButton();
+    }
+
+    function startPlayback() {
+      const steps = SCENARIOS[currentMode];
+      if (currentStep >= steps.length - 1) { currentStep = 0; render(); }
+      isPlaying = true;
+      updatePlayButton();
+      if (playTimer) clearInterval(playTimer);
+      playTimer = setInterval(() => {
+        const list = SCENARIOS[currentMode];
+        if (currentStep < list.length - 1) { currentStep += 1; render(); }
+        else stopPlayback();
+      }, playIntervalMs);
+    }
+
+    function setLanguage(lang) {
+      if (lang !== "zh" && lang !== "en") return;
+      currentLang = lang;
+      try { localStorage.setItem("lab03_walkthrough_lang", lang); } catch (_) {}
+      applyStaticChrome();
+      render();
+    }
+
+    els.langZh.addEventListener("click", () => setLanguage("zh"));
+    els.langEn.addEventListener("click", () => setLanguage("en"));
+    els.btnTheme.addEventListener("click", () => {
+      currentTheme = currentTheme === "dark" ? "light" : "dark";
+      try { localStorage.setItem("lab03_walkthrough_theme", currentTheme); } catch (_) {}
+      applyTheme();
+    });
+    els.btnPlay.addEventListener("click", () => isPlaying ? stopPlayback() : startPlayback());
+    els.btnPrev.addEventListener("click", () => { stopPlayback(); if (currentStep > 0) { currentStep -= 1; render(); } });
+    els.btnNext.addEventListener("click", () => { stopPlayback(); if (currentStep < SCENARIOS[currentMode].length - 1) { currentStep += 1; render(); } });
+    els.btnReset.addEventListener("click", () => { stopPlayback(); currentStep = 0; render(); });
+    els.speedSelect.addEventListener("change", (e) => { playIntervalMs = Number(e.target.value) || 2900; if (isPlaying) startPlayback(); });
+    els.modeBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        stopPlayback();
+        currentMode = btn.dataset.mode;
+        currentStep = 0;
+        els.modeBtns.forEach(b => b.classList.toggle("active", b.dataset.mode === currentMode));
+        render();
+      });
+    });
+    els.payloadTabs.forEach(btn => {
+      btn.addEventListener("click", () => {
+        currentPayloadTab = btn.dataset.ptab;
+        renderSnrAndRecovery(SCENARIOS[currentMode][currentStep]);
+      });
+    });
+    ALL_NODES.forEach(nodeId => {
+      const el = document.getElementById(`node-${nodeId}`);
+      if (el) el.addEventListener("click", () => { selectedNodeId = selectedNodeId === nodeId ? null : nodeId; renderNodeInspector(); });
+    });
+    els.niClose.addEventListener("click", () => { selectedNodeId = null; renderNodeInspector(); });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.target && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+      if (e.key === "ArrowRight") { e.preventDefault(); stopPlayback(); if (currentStep < SCENARIOS[currentMode].length - 1) { currentStep += 1; render(); } }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); stopPlayback(); if (currentStep > 0) { currentStep -= 1; render(); } }
+      else if (e.key === " ") { e.preventDefault(); if (isPlaying) stopPlayback(); else startPlayback(); }
+    });
+
+    applyStaticChrome();
+    render();
+  </script>
+</body>
+</html>
